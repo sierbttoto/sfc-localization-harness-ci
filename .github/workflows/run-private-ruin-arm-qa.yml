@@ -155,11 +155,11 @@ jobs:
           required_glyph_metrics = {
               "expected_glyph_count": 24,
               "expected_tile_slots": 96,
-              "nonblank_tiles": 94,
-              "expected_blank_tiles": 2,
+              "nonblank_tiles": 96,
+              "expected_blank_tiles": 0,
               "expected_blank_quadrant": "BR",
-              "expected_blank_glyph_count": 2,
-              "expected_blank_glyphs": ["子", "了"],
+              "expected_blank_glyph_count": 0,
+              "expected_blank_glyphs": [],
               "all_96_slots_classified": True,
           }
           if (
@@ -171,13 +171,13 @@ jobs:
               if key == "expected_glyph_count":
                   continue
               if static_glyphs.get(key) != value:
-                  errors.append(f"Candidate static report {key} does not match the required 94/2 result.")
+                  errors.append(f"Candidate static report {key} does not match the required 96/0 opening-dialogue selection.")
           selection_metrics = {
-              "expected_nonblank_tile_count": 94,
-              "expected_blank_tile_count": 2,
+              "expected_nonblank_tile_count": 96,
+              "expected_blank_tile_count": 0,
               "expected_blank_quadrant": "BR",
-              "expected_blank_glyph_count": 2,
-              "expected_blank_glyphs": ["子", "了"],
+              "expected_blank_glyph_count": 0,
+              "expected_blank_glyphs": [],
           }
           for key, value in selection_metrics.items():
               if selection.get(key) != value:
