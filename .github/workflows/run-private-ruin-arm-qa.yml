@@ -98,7 +98,6 @@ jobs:
           ROM_PATH="$RUNNER_TEMP/ruin-arm-candidate.sfc"
           CURL_LOG="$RUNNER_TEMP/rom-download-error.log"
           export ROM_PATH
-          trap 'rm -f "$ROM_PATH" "$CURL_LOG"' EXIT
           # This must be the first and only HTTP request to the single-use URL.
           if ! curl --fail --location --silent --show-error \
               --output "$ROM_PATH" "$DROPBOX_ROM_DOWNLOAD_URL" 2>"$CURL_LOG"; then
@@ -166,6 +165,7 @@ jobs:
           set +x
           QA_BRANCH="qa/ruin-arm-snes9x-${GITHUB_RUN_ID}"
           QA_DIR="private-project/nextgen/games/ruin-arm-zhTW/qa_runs/${GITHUB_RUN_ID}"
+          export QA_DIR
           mkdir -p "$QA_DIR"
           cp -a "$OUT"/. "$QA_DIR"/
           python - <<'PY'
