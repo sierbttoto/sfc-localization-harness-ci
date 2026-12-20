@@ -50,7 +50,7 @@ workflow logs show only pass counts or generic failure messages.
 3. Name the secret `PRIVATE_REPO_READ_TOKEN` and paste the token value. Never
    paste the token into a chat, issue, commit, or workflow file.
 4. Open **Actions → Private Project Integration CI → Run workflow**. The default
-   ref is `integrate/public-engine-submodule`; a commit SHA can also be entered
+   ref is `feat/ruin-arm-nextgen-adapter`; a commit SHA can also be entered
    to validate an exact snapshot.
 
 The workflow is manual-only and its checkout step uses `persist-credentials: false`.
