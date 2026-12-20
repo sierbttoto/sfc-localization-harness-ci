@@ -6,3 +6,5 @@ Purpose: replay the corrected six-checkpoint opening-dialogue scenario, then ver
 The workflow validates existing GitHub Secrets and dispatches private QA without writing transfer URLs into repository content.
 
 Dispatch revised job using private one-time transfer manifest; keep ROMs and VRA evidence in private QA scope.
+
+Run revised no-input cold-boot scan; capture 23 Snes9x checkpoints and verify candidate-bound 96 tile slots even if image comparison has no text match.
