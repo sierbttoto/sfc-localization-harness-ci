@@ -594,6 +594,10 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$QA_BRANCH"
           git add "nextgen/games/ruin-arm-zhTW/qa_runs/${GITHUB_RUN_ID}"
+          # Git ignore rules may exclude binary files; force-add only raw VRAM dumps, never ROM/BPS/state files.
+          while IFS= read -r -d '' vram_file; do
+            git add -f "$vram_file"
+          done < <(find "nextgen/games/ruin-arm-zhTW/qa_runs/${GITHUB_RUN_ID}" -type f -name '*.vram.bin' -print0)
           git commit -m "Add private Ruin Arm diagnostic evidence ${GITHUB_RUN_ID}"
           git push origin "$QA_BRANCH"
           echo "Diagnostic screenshots, VRAM dumps, missing glyph IDs and reports pushed only to private branch $QA_BRANCH. This does not assert release QA passed."
