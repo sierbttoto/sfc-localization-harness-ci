@@ -17,3 +17,5 @@ Run full private regression after adding world-map bank-D1 assembly output and h
 Run regression after optional world-map Asar hooks and manifest-bound candidate-builder integration.
 
 Retry full private regression after aligning generated world-map assembly test with build definitions.
+
+Run full private pytest suite after optional world-map Asar smoke integration.
