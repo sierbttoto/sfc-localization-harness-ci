@@ -1,10 +1,8 @@
-name: Stable-Retro Snes9x PyPI Probe
-# Private runner + full kana scan + separate diacritic overlay regression snapshot: 2026-12-20.
+name: Stable-Retro Snes9x Reproducible QA Probe
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
     paths:
       - ".github/workflows/stable-retro-snes9x-probe.yml"
       - "tools/runtime/snes9x_pypi_probe.py"
@@ -15,40 +13,13 @@ permissions:
 
 jobs:
   snes9x-pypi-probe:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
     steps:
-      - name: Checkout
+      - name: Checkout public CI
         uses: actions/checkout@v4
 
-      - name: Set up Python 3.13
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-          cache: pip
-
-      - name: Install Stable-Retro from PyPI
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install --only-binary=:all: "stable-retro==1.0.2" numpy pillow pytest
-
-      - name: Verify Snes9x core is bundled
-        run: |
-          python - <<'PY'
-          from pathlib import Path
-          import stable_retro
-          system = stable_retro.get_romfile_system("probe.sfc")
-          info = stable_retro.get_system_info(system)
-          core_path = Path(stable_retro.get_core_path(system))
-          assert info["lib"].lower() == "snes9x", info
-          assert core_path.is_file(), core_path
-          print("Stable-Retro:", stable_retro.__version__)
-          print("System:", system)
-          print("Core:", core_path)
-          print("Buttons:", info["buttons"])
-          PY
-
-      - name: Check out the private Ruin Arm runner source
+      - name: Checkout private Harness test tools
         uses: actions/checkout@v4
         with:
           repository: sierbttoto/sfc-localization-harness
@@ -57,33 +28,98 @@ jobs:
           path: private-project
           persist-credentials: false
 
-      # Validate private runner controls, tile decoder, and bundled Unifont Tsource template pack.
-      - name: Test private Stable-Retro runner and kana VRAM matcher
+      - name: Set up pinned Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13.18"
+          cache: pip
+          cache-dependency-path: private-project/nextgen/requirements-runtime.txt
+
+      - name: Create isolated virtual environment
+        shell: bash
+        run: |
+          python -m venv "$RUNNER_TEMP/sfcqa-venv"
+          echo "$RUNNER_TEMP/sfcqa-venv/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/sfcqa-venv/bin/python" --version
+          "$RUNNER_TEMP/sfcqa-venv/bin/python" -m pip --version
+
+      - name: Install fully pinned runtime from private lock
+        run: |
+          python -m pip install --only-binary=:all: --requirement private-project/nextgen/requirements-runtime.txt
+
+      - name: Verify Stable-Retro and bundled Snes9x core provenance
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import hashlib
+          import importlib.metadata
+          import stable_retro
+          system = stable_retro.get_romfile_system("synthetic.sfc")
+          info = stable_retro.get_system_info(system)
+          core = Path(stable_retro.get_core_path(system)).resolve()
+          package = Path(stable_retro.__file__).resolve().parent
+          assert core.is_file(), core
+          assert info["lib"].lower() == "snes9x", info
+          assert core.is_relative_to(package), f"Core is outside stable-retro package: {core}"
+          digest = hashlib.sha256(core.read_bytes()).hexdigest()
+          print("Python:", __import__("platform").python_version())
+          print("Stable-Retro:", importlib.metadata.version("stable-retro"))
+          print("Snes9x core:", info["lib"])
+          print("Core version:", info.get("version", "query through core API below"))
+          print("Core path:", core)
+          print("Core bytes:", core.stat().st_size)
+          print("Core SHA-256:", digest)
+          print("Core source: file located within installed stable-retro wheel package")
+          PY
+
+      - name: Test private replay, VRA parser, VWF tiles, matcher and BPS helpers
         run: |
           python -m pytest -q --disable-warnings \
             private-project/nextgen/tests/test_ruin_arm_stable_retro_runner.py \
-            private-project/nextgen/tests/test_kana_vram_match.py
+            private-project/nextgen/tests/test_kana_vram_match.py \
+            private-project/nextgen/tests/test_snes9x_state.py \
+            private-project/nextgen/tests/test_scene_replay_qa.py \
+            private-project/nextgen/tests/test_expected_glyph_tiles.py \
+            private-project/nextgen/tests/test_bps_roundtrip_qa.py \
+            private-project/nextgen/tests/test_scene_frame_comparison.py
 
-      - name: Boot synthetic SNES ROM, step 120 frames and capture PNG plus VRAM
+      - name: Boot synthetic SNES ROM, capture framebuffer, live VRAM and savestate VRA
+        env:
+          PRIVATE_SNES9X_TOOLS: private-project/nextgen/games/ruin-arm-zhTW/tools
         run: python tools/runtime/snes9x_pypi_probe.py
 
-      - name: Run full kana scan against synthetic 64 KiB Snes9x VRAM
+      - name: Record Python lock, pip freeze and Snes9x core SHA-256
         run: |
-          VRAM="artifacts/stable-retro-snes9x-probe/snes9x-probe-vram.bin"
-          test -s "$VRAM"
+          CORE="$(python - <<'PY'
+          import stable_retro
+          from pathlib import Path
+          system = stable_retro.get_romfile_system("artifacts/stable-retro-snes9x-probe/synthetic-snes-probe.sfc")
+          print(Path(stable_retro.get_core_path(system)).resolve())
+          PY
+          )"
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/runtime_environment.py \
+            --rom artifacts/stable-retro-snes9x-probe/synthetic-snes-probe.sfc \
+            --core "$CORE" \
+            --lock private-project/nextgen/requirements-runtime.txt \
+            --out artifacts/stable-retro-snes9x-probe/environment
+
+      - name: Run full kana scan against synthetic savestate VRA
+        run: |
+          VRA="artifacts/stable-retro-snes9x-probe/snes9x-probe-vra.bin"
+          test -s "$VRA"
           python private-project/nextgen/games/ruin-arm-zhTW/tools/kana_vram_match.py \
             --template-pack private-project/nextgen/games/ruin-arm-zhTW/data/unifont-tsource-18.0.02-kana-templates.json.gz.b64 \
-            --tile-dump "$VRAM" --width-tiles 1 --height-tiles 2 \
+            --tile-dump "$VRA" --width-tiles 1 --height-tiles 2 \
             --ink-index 1 --background-index 3 --scan-all --stride-tiles 1 \
             --top-k 3 --max-shift 0 --min-ink-pixels 4 \
             --report artifacts/stable-retro-snes9x-probe/synthetic-kana-scan.json
           test -s artifacts/stable-retro-snes9x-probe/synthetic-kana-scan.json
 
-      - name: Upload synthetic emulator and kana evidence
+      - name: Upload synthetic-only emulator and environment evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: stable-retro-snes9x-pypi-probe
+          name: stable-retro-snes9x-reproducible-probe
           path: artifacts/stable-retro-snes9x-probe/
           if-no-files-found: warn
           retention-days: 7
