@@ -6,7 +6,7 @@ on:
       private_ref:
         description: Private project branch or commit to validate
         required: true
-        default: integrate/public-engine-submodule
+        default: feat/ruin-arm-nextgen-adapter
         type: string
 
 permissions:
