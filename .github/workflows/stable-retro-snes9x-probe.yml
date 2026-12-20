@@ -29,7 +29,7 @@ jobs:
       - name: Install Stable-Retro from PyPI
         run: |
           python -m pip install --upgrade pip
-          python -m pip install --only-binary=:all: "stable-retro==1.0.2" numpy pillow
+          python -m pip install --only-binary=:all: "stable-retro==1.0.2" numpy pillow pytest
 
       - name: Verify Snes9x core is bundled
         run: |
@@ -46,6 +46,20 @@ jobs:
           print("Core:", core_path)
           print("Buttons:", info["buttons"])
           PY
+
+      - name: Check out the private Ruin Arm runner source
+        uses: actions/checkout@v4
+        with:
+          repository: sierbttoto/sfc-localization-harness
+          ref: feat/ruin-arm-nextgen-adapter
+          token: ${{ secrets.PRIVATE_REPO_READ_TOKEN }}
+          path: private-project
+          persist-credentials: false
+
+      - name: Test private Stable-Retro frame scheduler and controls
+        run: |
+          python -m pytest -q --disable-warnings \
+            private-project/nextgen/tests/test_ruin_arm_stable_retro_runner.py
 
       - name: Boot synthetic SNES ROM, step 120 frames and capture PNG
         run: python tools/runtime/snes9x_pypi_probe.py
