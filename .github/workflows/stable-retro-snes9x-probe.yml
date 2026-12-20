@@ -1,5 +1,5 @@
 name: Stable-Retro Snes9x PyPI Probe
-# Private project runner + bundled kana-template regression snapshot: 2026-12-20.
+# Private runner + full kana scan + separate diacritic overlay regression snapshot: 2026-12-20.
 
 on:
   push:
