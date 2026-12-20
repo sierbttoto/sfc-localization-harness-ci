@@ -354,6 +354,7 @@ jobs:
             > "$RUNNER_TEMP/patched-scene-run-summary.json"
 
       - name: Compare original and patched screenshots from identical inputs
+        id: scene_comparison
         run: |
           set +x
           python private-project/nextgen/games/ruin-arm-zhTW/tools/compare_scene_frames.py \
@@ -363,6 +364,94 @@ jobs:
             --expected-different opening_dialogue_text \
             --expected-different opening_dialogue_second_message \
             > "$RUNNER_TEMP/scene-comparison-summary.json"
+
+      - name: Preserve private scene screenshots and VRAM diagnostics even when a gate fails
+        if: always()
+        shell: bash
+        env:
+          BASE_SHA256: \${{ inputs.base_rom_sha256 }}
+          CANDIDATE_SHA256: \${{ inputs.candidate_sha256 }}
+          SCENE_COMPARISON_OUTCOME: \${{ steps.scene_comparison.outcome }}
+        run: |
+          set +x
+          QA_BRANCH="qa/ruin-arm-diagnostic-\${GITHUB_RUN_ID}"
+          QA_DIR="private-project/nextgen/games/ruin-arm-zhTW/qa_diagnostics/\${GITHUB_RUN_ID}"
+          mkdir -p "$QA_DIR/original" "$QA_DIR/patched-from-bps" "$QA_DIR/diff"
+
+          for side in original patched-from-bps; do
+            source_dir="$RUNNER_TEMP/ruin-arm-scenes/$side"
+            if [ -d "$source_dir" ]; then
+              for f in "$source_dir"/scene-*.png "$source_dir"/scene-*.vram.bin; do
+                [ -f "$f" ] || continue
+                cp "$f" "$QA_DIR/$side/"
+              done
+              if [ -f "$source_dir/scene-runtime-manifest.json" ]; then
+                cp "$source_dir/scene-runtime-manifest.json" "$QA_DIR/$side/"
+              fi
+            fi
+          done
+
+          diff_dir="$RUNNER_TEMP/ruin-arm-scenes/diff"
+          if [ -d "$diff_dir" ]; then
+            for f in "$diff_dir"/*.png "$diff_dir"/scene-comparison.json; do
+              [ -f "$f" ] || continue
+              cp "$f" "$QA_DIR/diff/"
+            done
+          fi
+          if [ -f "$RUNNER_TEMP/scene-comparison-summary.json" ]; then
+            cp "$RUNNER_TEMP/scene-comparison-summary.json" "$QA_DIR/"
+          fi
+
+          export QA_DIR
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          qa = Path(os.environ["QA_DIR"])
+          report_path = qa / "diff" / "scene-comparison.json"
+          comparison = None
+          if report_path.is_file():
+              comparison = json.loads(report_path.read_text(encoding="utf-8"))
+          record = {
+              "workflow_run_id": os.environ["GITHUB_RUN_ID"],
+              "workflow_run_attempt": os.environ["GITHUB_RUN_ATTEMPT"],
+              "base_rom_sha256": os.environ["BASE_SHA256"],
+              "candidate_sha256": os.environ["CANDIDATE_SHA256"],
+              "scene_comparison_step_outcome": os.environ.get("SCENE_COMPARISON_OUTCOME"),
+              "scene_comparison_report_status": comparison.get("status") if comparison else "report_missing",
+              "expected_different_but_identical": comparison.get("expected_different_but_identical", []) if comparison else [],
+              "expected_identical_but_changed": comparison.get("expected_identical_but_changed", []) if comparison else [],
+              "private_diagnostic_images_saved": sorted(
+                  str(p.relative_to(qa)) for p in qa.rglob("*.png")
+              ),
+              "private_vram_dumps_saved": sorted(
+                  str(p.relative_to(qa)) for p in qa.rglob("*.vram.bin")
+              ),
+              "rom_and_bps_binaries_included": False,
+              "savestates_included": False,
+              "visibility": "private Harness repository only"
+          }
+          (qa / "diagnostic-context.json").write_text(
+              json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+          )
+          print(json.dumps(record, ensure_ascii=False, indent=2))
+          PY
+
+          if find "$QA_DIR" -type f \( -iname '*.sfc' -o -iname '*.smc' -o -iname '*.bps' -o -iname '*.state' \) | grep -q .; then
+            echo "::error::ROM, BPS, and savestate binaries must not be committed as diagnostic evidence."
+            exit 1
+          fi
+          if ! find "$QA_DIR" -type f | grep -q .; then
+            echo "No scene diagnostics were produced; nothing to preserve."
+            exit 0
+          fi
+          cd private-project
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$QA_BRANCH"
+          git add "nextgen/games/ruin-arm-zhTW/qa_diagnostics/\${GITHUB_RUN_ID}"
+          git commit -m "Preserve private Ruin Arm scene diagnostics \${GITHUB_RUN_ID}"
+          git push origin "$QA_BRANCH"
+          echo "Scene PNGs, comparison report and VRAM dumps preserved only in the private Harness branch $QA_BRANCH."
 
       - name: Build the candidate-bound 96-tile manifest and verify all nonblank glyph tiles in scene VRA dumps
         env:
