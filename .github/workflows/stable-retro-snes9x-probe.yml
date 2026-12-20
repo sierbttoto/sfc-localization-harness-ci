@@ -1,0 +1,60 @@
+name: Stable-Retro Snes9x PyPI Probe
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/stable-retro-snes9x-probe.yml"
+      - "tools/runtime/snes9x_pypi_probe.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  snes9x-pypi-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install Stable-Retro from PyPI
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --only-binary=:all: "stable-retro==1.0.2" numpy pillow
+
+      - name: Verify Snes9x core is bundled
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import stable_retro
+          system = stable_retro.get_romfile_system("probe.sfc")
+          info = stable_retro.get_system_info(system)
+          core_path = Path(stable_retro.get_core_path(system))
+          assert info["lib"].lower() == "snes9x", info
+          assert core_path.is_file(), core_path
+          print("Stable-Retro:", stable_retro.__version__)
+          print("System:", system)
+          print("Core:", core_path)
+          print("Buttons:", info["buttons"])
+          PY
+
+      - name: Boot synthetic SNES ROM, step 120 frames and capture PNG
+        run: python tools/runtime/snes9x_pypi_probe.py
+
+      - name: Upload real emulator probe evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stable-retro-snes9x-pypi-probe
+          path: artifacts/stable-retro-snes9x-probe/
+          if-no-files-found: warn
+          retention-days: 7
