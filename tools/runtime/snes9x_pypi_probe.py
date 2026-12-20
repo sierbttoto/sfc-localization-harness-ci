@@ -13,9 +13,30 @@ import stable_retro
 
 def build_probe_rom(path: Path) -> None:
     rom = bytearray([0xFF]) * 0x8000
-    rom[0:2] = bytes((0x80, 0xFE))  # BRA -2: harmless infinite loop at $8000
+    # Reset code: enter native mode, force blank, write CGRAM[0]=red,
+    # then enable the display at full brightness and loop forever.
+    code = bytes.fromhex(
+        "78"          # SEI
+        "18"          # CLC
+        "FB"          # XCE
+        "C230"        # REP #$30
+        "E220"        # SEP #$20 (8-bit accumulator for byte-wide PPU registers)
+        "A980"        # LDA #$80 (force blank)
+        "8D0021"      # STA $2100
+        "A900"        # LDA #$00 (CGRAM address 0)
+        "8D2121"      # STA $2121
+        "A91F"        # LDA #$1F (red low byte)
+        "8D2221"      # STA $2122
+        "A900"        # LDA #$00 (red high byte)
+        "8D2221"      # STA $2122
+        "A90F"        # LDA #$0F (full brightness, display on)
+        "8D0021"      # STA $2100
+        "80FE"        # BRA -2
+    )
+    rom[:len(code)] = code
     header = 0x7FC0
-    rom[header:header + 21] = b"STABLE RETRO SFC PROBE".ljust(21, b" ")
+    title = b"STABLE RETRO SFC PROBE"[:21]
+    rom[header:header + 21] = title.ljust(21, b" ")
     rom[header + 21] = 0x20
     rom[header + 22] = 0x00
     rom[header + 23] = 0x05
@@ -25,6 +46,7 @@ def build_probe_rom(path: Path) -> None:
     rom[header + 27] = 0x00
     rom[header + 28:header + 32] = bytes((0xCB, 0xED, 0x34, 0x12))
     rom[0x7FFC:0x7FFE] = bytes((0x00, 0x80))
+    assert len(rom) == 0x8000
     path.write_bytes(rom)
 
 
