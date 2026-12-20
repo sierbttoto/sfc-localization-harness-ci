@@ -10,7 +10,7 @@ on:
       private_ref:
         description: Private project branch or commit to validate
         required: true
-        default: integrate/public-engine-submodule
+        default: feat/ruin-arm-nextgen-adapter
         type: string
 
 permissions:
@@ -39,7 +39,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: sierbttoto/sfc-localization-harness
-          ref: ${{ inputs.private_ref || 'integrate/public-engine-submodule' }}
+          ref: ${{ inputs.private_ref || 'feat/ruin-arm-nextgen-adapter' }}
           token: ${{ secrets.PRIVATE_REPO_READ_TOKEN }}
           path: private-project
           submodules: recursive
