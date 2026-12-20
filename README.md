@@ -92,8 +92,8 @@ It captures a real 256×224 framebuffer and probes libretro memory IDs, includin
 The same workflow checks out the private Harness read-only and runs the private
 frame-scheduler, input-mask, 2bpp tile decoder, BDF/kana matcher, and prebuilt
 Unifont Tsource template tests. Current passing run:
-https://github.com/sierbttoto/sfc-localization-harness-ci/actions/runs/50606164437
-(21 tests passed; synthetic ROM only; Snes9x exported a 65,536-byte VIDEO_RAM dump via libretro memory id 3).
+https://github.com/sierbttoto/sfc-localization-harness-ci/actions/runs/50606637648
+(23 tests passed; synthetic ROM only; Snes9x exported a 65,536-byte VIDEO_RAM dump via libretro memory id 3, and the full 8×16 kana scan CLI completed).
 
 ## Private Ruin Arm emulator QA
 
