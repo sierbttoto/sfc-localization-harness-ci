@@ -1,6 +1,7 @@
 """Probe Stable-Retro's bundled Snes9x core with a synthetic, non-game LoROM."""
 from __future__ import annotations
 
+import ctypes
 import hashlib
 import json
 from pathlib import Path
@@ -82,6 +83,29 @@ def main() -> int:
         Image.fromarray(rgb, mode="RGB").resize(
             (rgb.shape[1] * 3, rgb.shape[0] * 3), Image.Resampling.NEAREST
         ).save(out / "snes9x-probe-frame.png")
+
+        # Libretro defines RETRO_MEMORY_VIDEO_RAM=3. The core is already loaded
+        # by Stable-Retro; dlopen of the same .so shares its process-global core.
+        memory_report = {}
+        try:
+            core = ctypes.CDLL(str(core_path))
+            get_size = core.retro_get_memory_size
+            get_size.argtypes = [ctypes.c_uint]
+            get_size.restype = ctypes.c_size_t
+            get_data = core.retro_get_memory_data
+            get_data.argtypes = [ctypes.c_uint]
+            get_data.restype = ctypes.c_void_p
+            for memory_id, label in ((0, "save_ram"), (1, "rtc"), (2, "system_ram"), (3, "video_ram")):
+                size = int(get_size(memory_id))
+                ptr = get_data(memory_id)
+                memory_report[label] = {"size_bytes": size, "available": bool(ptr and size)}
+                if memory_id == 3 and ptr and size:
+                    vram = ctypes.string_at(ptr, size)
+                    (out / "snes9x-probe-vram.bin").write_bytes(vram)
+                    memory_report[label]["sha256"] = hashlib.sha256(vram).hexdigest()
+        except (AttributeError, OSError) as exc:
+            memory_report["api_error"] = type(exc).__name__
+
         report = {
             "status": "passed",
             "stable_retro_version": stable_retro.__version__.strip(),
@@ -96,6 +120,7 @@ def main() -> int:
             "framebuffer_shape": list(rgb.shape),
             "buttons": core_info["buttons"],
             "screenshot_sha256": sha256(out / "snes9x-probe-frame.png"),
+            "libretro_memory": memory_report,
             "elapsed_seconds": round(time.time() - started, 3),
             "note": "Synthetic homebrew probe only; no commercial game ROM was used."
         }
