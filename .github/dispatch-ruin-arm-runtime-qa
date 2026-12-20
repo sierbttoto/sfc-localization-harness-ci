@@ -28,3 +28,5 @@ Re-run the same 60-frame village house-approach interaction scan with partial 96
 Continue the first verified village conversation for eight additional A-page advances. Preserve every screenshot and force-archive all .vram.bin dumps privately. Compare the selected 24 glyphs / 96 tiles with actual dialogue VRAM; diagnostic only until all 94 nonblank masks are verified.
 
 Continue the first village dialogue through pages 10-17; preserve all screenshots and raw VRAM dumps privately and keep the 96-tile release gate strict.
+
+Run the verified first-village opening dialogue sequence through all 9 page checkpoints and check all 96 nonblank glyph quadrants from messages 1032/102D/1033 in actual Snes9x VRA snapshots. Archive diagnostics privately if any tile is missing.
