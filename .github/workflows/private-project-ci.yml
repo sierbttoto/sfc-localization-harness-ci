@@ -124,6 +124,7 @@ jobs:
           status=$?
           set -e
           if [ "$status" -ne 0 ]; then
+            grep -E '^(Smoke failure type|Assembly source line numbers|Assembler diagnostic codes|Write audit PC):' "$RUNNER_TEMP/private-asar-smoke.log" || true
             echo "::error::Synthetic VWF Asar smoke test failed. Only error class, line numbers and numeric diagnostics are reported."
             exit "$status"
           fi
