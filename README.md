@@ -143,9 +143,11 @@ Generate each Dropbox URL immediately before dispatch. The first HTTP GET consum
 Current expected identities:
 
 - Pristine base: 2,621,440 bytes; SHA-256 `5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364`.
-- Candidate: 4,194,304 bytes; SHA-256 `28fad78df98881dc6b55f61fe3513bd55f2da61b452a73d41a8d734f02cd13e2`.
+- Latest recorded VWF candidate: 4,194,304 bytes; SHA-256 `3b8894427e58178043711030e077f76b9d58479c425886bea43f1aaa4be4a2ba`; atlas SHA-256 `8d7cfe11eafe2092910cf95554cedcc3e09590feab9595cfb52c70e7fb404494`.
 
-The Dropbox `/RuinArm-QA/` folder exists, but the source/candidate ROMs have not yet been uploaded there and these three Actions secrets are not configured. Therefore **real-game QA has not run**. The latest proof is synthetic-only.
+**Candidate-binding blocker:** the current 24-glyph selection and scene scenario are still pinned to the earlier candidate SHA `28fad78df98881dc6b55f61fe3513bd55f2da61b452a73d41a8d734f02cd13e2` and atlas SHA `3b37e9ee75596985c8cad685276055f6272c60b8504c71c165ab3e8418dd9b88`. Do not dispatch until the glyph selection is regenerated and its 94/2 classification is checked against the exact latest candidate. The manual workflow now defaults to the latest VWF candidate and includes a preflight that rejects this mismatch before consuming any single-use Dropbox URLs.
+
+The Dropbox `/RuinArm-QA/` folder was checked on 2026-12-20 and is currently empty. The three Actions secrets are required for dispatch; their current configuration cannot be inspected through this read-only workflow view. Therefore **real-game QA has not run**. The latest completed proof is synthetic-only.
 
 ### Reproducible runtime and licensing
 
