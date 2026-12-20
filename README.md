@@ -143,11 +143,12 @@ Generate each Dropbox URL immediately before dispatch. The first HTTP GET consum
 Current expected identities:
 
 - Pristine base: 2,621,440 bytes; SHA-256 `5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364`.
-- Latest recorded VWF candidate: 4,194,304 bytes; SHA-256 `3b8894427e58178043711030e077f76b9d58479c425886bea43f1aaa4be4a2ba`; atlas SHA-256 `8d7cfe11eafe2092910cf95554cedcc3e09590feab9595cfb52c70e7fb404494`.
+- Active Unifont Tsource 16px candidate: 4,194,304 bytes; CRC32 `23B8D3CD`; SHA-256 `28fad78df98881dc6b55f61fe3513bd55f2da61b452a73d41a8d734f02cd13e2`; atlas SHA-256 `3b37e9ee75596985c8cad685276055f6272c60b8504c71c165ab3e8418dd9b88`.
+- Earlier VWF-only intermediate candidate: SHA-256 `3b8894427e58178043711030e077f76b9d58479c425886bea43f1aaa4be4a2ba`; this is a separate 12px build, not the active 16px QA target.
 
-**Candidate-binding blocker:** the current 24-glyph selection and scene scenario are still pinned to the earlier candidate SHA `28fad78df98881dc6b55f61fe3513bd55f2da61b452a73d41a8d734f02cd13e2` and atlas SHA `3b37e9ee75596985c8cad685276055f6272c60b8504c71c165ab3e8418dd9b88`. Do not dispatch until the glyph selection is regenerated and its 94/2 classification is checked against the exact latest candidate. The manual workflow now defaults to the latest VWF candidate and includes a preflight that rejects this mismatch before consuming any single-use Dropbox URLs.
+The exact 24-glyph subset is now rebound to the 28fad candidate and its map/atlas hashes. Static ROM-byte inspection confirms 96 positions = **94 nonblank + 2 expected blank BR** (`子` / `05F0-BR`, `了` / `049D-BR`). The workflow defaults to the 28fad candidate and preflights candidate, base ROM, atlas, glyph code map, selected entries, blank-glyph identities and both-scene script before requesting any single-use Dropbox URL.
 
-The Dropbox `/RuinArm-QA/` folder was checked on 2026-12-20 and is currently empty. The three Actions secrets are required for dispatch; their current configuration cannot be inspected through this read-only workflow view. Therefore **real-game QA has not run**. The latest completed proof is synthetic-only.
+The Dropbox `/RuinArm-QA/` folder was checked on 2026-12-20 and is currently empty. The required Actions secrets also need to be present before dispatch. Therefore **real-game Snes9x QA, BPS round-trip, scene replay and VRA verification have not run**. Completed evidence is the real candidate's static binary/glyph check plus synthetic hosted-runner tests; those are not interchangeable with gameplay evidence.
 
 ### Reproducible runtime and licensing
 
