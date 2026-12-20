@@ -9,3 +9,5 @@ Retry after adding sanitized failure summaries.
 Retry after synchronizing name-entry scene sequence assertions.
 
 Run private regression after name-entry grid builder and quadrant tests were added.
+
+Run the full private regression suite after adding world-map bitmap resource decoding and tile/font coverage tests.
