@@ -1,0 +1,206 @@
+name: Private Ruin Arm Snes9x QA
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_sha256:
+        description: Expected SHA-256 of the private 4 MiB candidate ROM
+        required: true
+        default: 28fad78df98881dc6b55f61fe3513bd55f2da61b452a73d41a8d734f02cd13e2
+        type: string
+      frames:
+        description: Number of SNES frames to execute
+        required: true
+        default: "1800"
+        type: string
+      capture_every:
+        description: Capture PNG and VRAM every N frames
+        required: true
+        default: "60"
+        type: string
+      buttons:
+        description: Optional frame schedule, e.g. START:0-3,A:120-123 (do not put secrets here)
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  private-rom-runtime-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Require private transfer and private write credentials
+        shell: bash
+        env:
+          DROPBOX_ROM_DOWNLOAD_URL: ${{ secrets.DROPBOX_ROM_DOWNLOAD_URL }}
+          PRIVATE_REPO_WRITE_TOKEN: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN }}
+        run: |
+          set +x
+          if [ -z "$DROPBOX_ROM_DOWNLOAD_URL" ]; then
+            echo "::error::Missing DROPBOX_ROM_DOWNLOAD_URL secret. Add a fresh one-time Dropbox download URL immediately before dispatch."
+            exit 1
+          fi
+          if [ -z "$PRIVATE_REPO_WRITE_TOKEN" ]; then
+            echo "::error::Missing PRIVATE_REPO_WRITE_TOKEN secret. Add a fine-grained token with Contents: read/write only for sierbttoto/sfc-localization-harness."
+            exit 1
+          fi
+          echo "::add-mask::$DROPBOX_ROM_DOWNLOAD_URL"
+          echo "::add-mask::$PRIVATE_REPO_WRITE_TOKEN"
+          python - <<'PY'
+          import os
+          from urllib.parse import urlparse
+          value = os.environ["DROPBOX_ROM_DOWNLOAD_URL"]
+          parsed = urlparse(value)
+          host = (parsed.hostname or "").lower()
+          allowed = host == "dropbox.com" or host.endswith(".dropbox.com") or host == "dropboxusercontent.com" or host.endswith(".dropboxusercontent.com")
+          if parsed.scheme != "https" or not allowed or not parsed.query:
+              raise SystemExit("DROPBOX_ROM_DOWNLOAD_URL must be a single-use HTTPS Dropbox download URL.")
+          print("Private transfer URL format validated; URL contents are masked.")
+          PY
+
+      - name: Check out the private Harness
+        uses: actions/checkout@v4
+        with:
+          repository: sierbttoto/sfc-localization-harness
+          ref: feat/ruin-arm-nextgen-adapter
+          token: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN }}
+          path: private-project
+          persist-credentials: true
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install runtime from PyPI
+        working-directory: private-project/nextgen
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-runtime.txt
+
+      - name: Test private runner and kana matcher
+        run: |
+          python -m pytest -q --disable-warnings \
+            private-project/nextgen/tests/test_ruin_arm_stable_retro_runner.py \
+            private-project/nextgen/tests/test_kana_vram_match.py
+
+      - name: Download private candidate once and verify its identity
+        shell: bash
+        env:
+          DROPBOX_ROM_DOWNLOAD_URL: ${{ secrets.DROPBOX_ROM_DOWNLOAD_URL }}
+          EXPECTED_SHA256: ${{ inputs.candidate_sha256 }}
+        run: |
+          set +x
+          ROM_PATH="$RUNNER_TEMP/ruin-arm-candidate.sfc"
+          CURL_LOG="$RUNNER_TEMP/rom-download-error.log"
+          export ROM_PATH
+          trap 'rm -f "$ROM_PATH" "$CURL_LOG"' EXIT
+          # This must be the first and only HTTP request to the single-use URL.
+          if ! curl --fail --location --silent --show-error \
+              --output "$ROM_PATH" "$DROPBOX_ROM_DOWNLOAD_URL" 2>"$CURL_LOG"; then
+            echo "::error::The one-time Dropbox download failed or expired. Generate a fresh URL and rerun."
+            exit 1
+          fi
+          python - <<'PY'
+          import hashlib, os
+          from pathlib import Path
+          p = Path(os.environ["ROM_PATH"])
+          expected = os.environ["EXPECTED_SHA256"].strip().lower()
+          data_hash = hashlib.sha256(p.read_bytes()).hexdigest()
+          size = p.stat().st_size
+          if size != 4_194_304:
+              raise SystemExit(f"Candidate size mismatch: {size} bytes; expected 4194304.")
+          if data_hash != expected:
+              raise SystemExit(f"Candidate SHA-256 mismatch: got {data_hash}.")
+          print(f"Private ROM identity verified: size={size}, sha256={data_hash}")
+          PY
+          echo "ROM_PATH=$ROM_PATH" >> "$GITHUB_ENV"
+
+      - name: Execute Snes9x and capture private screenshots plus VRAM
+        env:
+          ROM_PATH: ${{ runner.temp }}/ruin-arm-candidate.sfc
+          EXPECTED_SHA256: ${{ inputs.candidate_sha256 }}
+          FRAMES: ${{ inputs.frames }}
+          CAPTURE_EVERY: ${{ inputs.capture_every }}
+          BUTTONS: ${{ inputs.buttons }}
+        run: |
+          set +x
+          OUT="$RUNNER_TEMP/ruin-arm-runtime"
+          mkdir -p "$OUT"
+          ARGS=(--rom "$ROM_PATH" --out "$OUT" --frames "$FRAMES" --capture-every "$CAPTURE_EVERY" --expected-sha256 "$EXPECTED_SHA256")
+          if [ -n "$BUTTONS" ]; then ARGS+=(--buttons "$BUTTONS"); fi
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/run_stable_retro_snes.py "${ARGS[@]}" > "$RUNNER_TEMP/runner-summary.json"
+          test -s "$OUT/runtime-manifest.json"
+          test "$(find "$OUT" -maxdepth 1 -name 'frame-*.png' | wc -l)" -ge 1
+          echo "Private Snes9x frame execution and capture completed."
+
+      - name: Rank kana candidates from the final Snes9x VRAM dump
+        env:
+          OUT: ${{ runner.temp }}/ruin-arm-runtime
+        run: |
+          set +x
+          LAST_VRAM="$(find "$OUT" -maxdepth 1 -name 'vram-frame-*.bin' | sort | tail -n 1)"
+          if [ -z "$LAST_VRAM" ]; then
+            echo "::warning::The Snes9x core did not expose a VIDEO_RAM dump in this run."
+            exit 0
+          fi
+          PACK="private-project/nextgen/games/ruin-arm-zhTW/data/unifont-tsource-18.0.02-kana-templates.json.gz.b64"
+          MATCHER="private-project/nextgen/games/ruin-arm-zhTW/tools/kana_vram_match.py"
+          python "$MATCHER" --template-pack "$PACK" --tile-dump "$LAST_VRAM" \
+            --width-tiles 1 --height-tiles 2 --tile-order row-major \
+            --ink-index 1 --background-index 3 --scan-all --stride-tiles 1 \
+            --top-k 5 --max-shift 0 --min-ink-pixels 4 \
+            --report "$OUT/kana-vram-candidates-8x16.json"
+
+      - name: Commit QA evidence to the private Harness only
+        shell: bash
+        env:
+          ROM_PATH: ${{ runner.temp }}/ruin-arm-candidate.sfc
+          OUT: ${{ runner.temp }}/ruin-arm-runtime
+          EXPECTED_SHA256: ${{ inputs.candidate_sha256 }}
+        run: |
+          set +x
+          QA_BRANCH="qa/ruin-arm-snes9x-${GITHUB_RUN_ID}"
+          QA_DIR="private-project/nextgen/games/ruin-arm-zhTW/qa_runs/${GITHUB_RUN_ID}"
+          mkdir -p "$QA_DIR"
+          cp -a "$OUT"/. "$QA_DIR"/
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          qa = Path(os.environ["QA_DIR"])
+          qa.mkdir(parents=True, exist_ok=True)
+          (qa / "qa-context.json").write_text(json.dumps({
+              "workflow_run_id": os.environ["GITHUB_RUN_ID"],
+              "workflow_run_attempt": os.environ["GITHUB_RUN_ATTEMPT"],
+              "candidate_sha256": os.environ["EXPECTED_SHA256"],
+              "candidate_filename": "private candidate (not retained)",
+              "test_scope": "Stable-Retro/Snes9x frame execution, PNG capture, optional libretro VRAM and kana ranking",
+              "rom_retained": False,
+              "public_artifact_uploaded": False,
+              "scene_correctness": "requires visual review of private captured frames; frame execution alone is not a scene pass"
+          }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          PY
+          if find "$QA_DIR" -type f \( -iname '*.sfc' -o -iname '*.smc' \) | grep -q .; then
+            echo "::error::ROM files must never be committed as QA evidence."
+            exit 1
+          fi
+          cd private-project
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$QA_BRANCH"
+          git add "nextgen/games/ruin-arm-zhTW/qa_runs/${GITHUB_RUN_ID}"
+          git commit -m "Add private Ruin Arm Snes9x QA evidence run ${GITHUB_RUN_ID}"
+          git push origin "$QA_BRANCH"
+          echo "Private QA evidence committed to branch $QA_BRANCH; ROM binary was not retained."
+
+      - name: Remove temporary game ROM
+        if: always()
+        shell: bash
+        run: |
+          set +x
+          rm -f "$RUNNER_TEMP/ruin-arm-candidate.sfc" "$RUNNER_TEMP/rom-download-error.log"
+          echo "Temporary candidate cleanup requested; runner workspace will be discarded."
