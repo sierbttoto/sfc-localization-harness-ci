@@ -110,7 +110,7 @@ jobs:
           static_glyphs = candidate_qa.get("glyph_selection_static", {})
           errors = []
 
-          if candidate_qa.get("status") != "combined_choice_spacing_and_currency_digit_candidate_static_qa_passed_runtime_pending":
+          if candidate_qa.get("status") != "combined_choice_spacing_and_currency_digit_static_qa_passed_opening_village_runtime_subset_passed_full_game_qa_pending":
               errors.append("The Unifont 16px candidate static-QA identity report is not in the expected passed/pending state.")
 
           bindings = {
