@@ -56,10 +56,11 @@ jobs:
           path: private-project
           persist-credentials: false
 
-      - name: Test private Stable-Retro frame scheduler and controls
+      - name: Test private Stable-Retro runner and kana VRAM matcher
         run: |
           python -m pytest -q --disable-warnings \
-            private-project/nextgen/tests/test_ruin_arm_stable_retro_runner.py
+            private-project/nextgen/tests/test_ruin_arm_stable_retro_runner.py \
+            private-project/nextgen/tests/test_kana_vram_match.py
 
       - name: Boot synthetic SNES ROM, step 120 frames and capture PNG
         run: python tools/runtime/snes9x_pypi_probe.py
