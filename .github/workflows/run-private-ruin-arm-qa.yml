@@ -377,6 +377,8 @@ jobs:
               "nonblank_tiles_found": glyph_report.get("nonblank_tiles_found"),
               "nonblank_tiles_missing": glyph_report.get("nonblank_tiles_missing"),
               "expected_blank_tiles": glyph_report.get("expected_blank_tiles"),
+              "expected_blank_glyphs": glyph_report.get("expected_blank_glyphs"),
+              "blank_glyphs": [item.get("character") for item in glyph_report.get("blank_glyphs", [])],
               "all_96_slots_accounted_for": glyph_report.get("all_96_slots_accounted_for"),
           }
           if glyph_metrics != {
@@ -386,9 +388,11 @@ jobs:
               "nonblank_tiles_found": 94,
               "nonblank_tiles_missing": 0,
               "expected_blank_tiles": 2,
+              "expected_blank_glyphs": ["子", "了"],
+              "blank_glyphs": ["子", "了"],
               "all_96_slots_accounted_for": True,
           }:
-              raise SystemExit(f"Glyph evidence does not match the required 94/2 classification: {glyph_metrics}")
+              raise SystemExit(f"Glyph evidence does not match the required 94/2 candidate and blank-glyph identities: {glyph_metrics}")
           if not bps_report.get("assertions", {}).get("applied_bytes_identical_to_candidate", False):
               raise SystemExit("BPS round-trip report does not prove exact candidate byte identity.")
           required_scenes = {"opening_dialogue_text", "opening_dialogue_second_message"}
