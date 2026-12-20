@@ -13,3 +13,5 @@ Run private regression after name-entry grid builder and quadrant tests were add
 Run the full private regression suite after adding world-map bitmap resource decoding and tile/font coverage tests.
 
 Run full private regression after adding world-map bank-D1 assembly output and hook-signature preflight.
+
+Run regression after optional world-map Asar hooks and manifest-bound candidate-builder integration.
