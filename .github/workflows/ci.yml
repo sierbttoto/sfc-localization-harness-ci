@@ -29,6 +29,28 @@ jobs:
       - name: Run game-agnostic test suite
         run: python -m pytest -q
 
+  nextgen-python-tests:
+    name: NextGen Python ${{ matrix.python-version }} tests (synthetic only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: nextgen/pyproject.toml
+      - name: Install NextGen package and test dependencies
+        working-directory: nextgen
+        run: python -m pip install --upgrade pip && python -m pip install -e ".[dev]"
+      - name: Run synthetic-only NextGen regression suite
+        working-directory: nextgen
+        run: python -m pytest -q
+
   asar-smoke:
     name: Build Asar 1.91 and assemble synthetic patch
     runs-on: ubuntu-latest

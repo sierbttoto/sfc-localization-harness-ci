@@ -1,0 +1,36 @@
+# nextgen / sfcloc
+
+通用、遊戲無關的 SFC 繁體中文化自動化引擎（Python ≥ 3.11，零執行期依賴）。
+設計文件：[docs/nextgen](../docs/nextgen/README.md)。
+
+```text
+nextgen/
+  sfcloc/            引擎（rom, text, font, translate, qa, patch, adapters, pipeline）
+  games/_template/   新遊戲範本（game.toml、碼表、術語表）
+  agents/            AI 代理工作契約（翻譯、逆向、QA 審查）
+  configs/           外部工具環境變數與預期版本
+  workflows/         需外部二進位的 CI 範本（模擬器 QA）
+  tests/             pytest；含合成 ROM 端對端測試
+```
+
+## 快速開始
+
+```bash
+cd nextgen
+pip install -e ".[dev]"        # 或直接 python -m pytest（pythonpath 已設定）
+python -m pytest -q
+
+python -m sfcloc stages
+cp -r games/_template games/my-game      # 編輯 game.toml、encoding/ja.tbl
+python -m sfcloc run games/my-game --rom /path/to/original.sfc
+#   -> 停在 `translate waiting`，workspace/text/batches/*.json 交給 AI 代理
+#   -> 代理寫出 games/my-game/text/translations.json（{id: 繁中}）
+python -m sfcloc run games/my-game --rom /path/to/original.sfc
+```
+
+## 規則
+
+- 原版 ROM 只讀；所有產物在 `games/<id>/workspace/`（已 `.gitignore`）。
+- 不提交 ROM、抽出的日文原文、補丁。
+- 階段未過閘門不得為 `done`；`skipped` / `waiting` / `not_implemented` 不算完成。
+- 通用引擎中不得出現任何特定遊戲位址。
