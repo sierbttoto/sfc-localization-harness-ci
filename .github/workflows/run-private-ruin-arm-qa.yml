@@ -260,6 +260,33 @@ jobs:
           from pathlib import Path
           qa = Path(os.environ["QA_DIR"])
           qa.mkdir(parents=True, exist_ok=True)
+          glyph_report = json.loads((qa / "glyph-tiles-96-vra-report.json").read_text(encoding="utf-8"))
+          bps_report = json.loads((qa / "bps-roundtrip-report.json").read_text(encoding="utf-8"))
+          scene_report = json.loads((qa / "diff" / "scene-comparison.json").read_text(encoding="utf-8"))
+          glyph_metrics = {
+              "status": glyph_report.get("status"),
+              "expected_tile_slots": glyph_report.get("expected_tile_slots"),
+              "nonblank_expected_tiles": glyph_report.get("nonblank_expected_tiles"),
+              "nonblank_tiles_found": glyph_report.get("nonblank_tiles_found"),
+              "nonblank_tiles_missing": glyph_report.get("nonblank_tiles_missing"),
+              "expected_blank_tiles": glyph_report.get("expected_blank_tiles"),
+              "all_96_slots_accounted_for": glyph_report.get("all_96_slots_accounted_for"),
+          }
+          if glyph_metrics != {
+              "status": "passed",
+              "expected_tile_slots": 96,
+              "nonblank_expected_tiles": 94,
+              "nonblank_tiles_found": 94,
+              "nonblank_tiles_missing": 0,
+              "expected_blank_tiles": 2,
+              "all_96_slots_accounted_for": True,
+          }:
+              raise SystemExit(f"Glyph evidence does not match the required 94/2 classification: {glyph_metrics}")
+          if not bps_report.get("assertions", {}).get("applied_bytes_identical_to_candidate", False):
+              raise SystemExit("BPS round-trip report does not prove exact candidate byte identity.")
+          required_scenes = {"opening_dialogue_text", "opening_dialogue_second_message"}
+          if scene_report.get("status") != "passed" or not required_scenes.issubset(set(scene_report.get("expected_different_scenes", []))):
+              raise SystemExit("The two opening dialogue checkpoints did not both pass visual comparison.")
           record = {
               "workflow_run_id": os.environ["GITHUB_RUN_ID"],
               "workflow_run_attempt": os.environ["GITHUB_RUN_ATTEMPT"],
@@ -270,7 +297,15 @@ jobs:
               "scene_savestates_saved": True,
               "vra_blocks_extracted_from_snes9x_savestates": True,
               "expected_glyph_tiles": 96,
+              "expected_nonblank_glyph_tiles": 94,
+              "nonblank_glyph_tiles_found": 94,
+              "nonblank_glyph_tiles_missing": 0,
+              "expected_blank_glyph_tiles": 2,
               "blank_quadrants_are_not_positive_evidence": True,
+              "glyph_vra_verification_status": glyph_metrics["status"],
+              "bps_roundtrip_bytes_identical_to_candidate": True,
+              "scene_comparison_status": scene_report["status"],
+              "separately_saved_dialogue_scenes": sorted(required_scenes),
               "scene_comparison_requires_dialogue_images_to_differ": True,
               "game_roms_retained": False,
               "public_artifacts_uploaded": False,
