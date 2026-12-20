@@ -5,11 +5,16 @@ import ctypes
 import hashlib
 import json
 from pathlib import Path
+import sys
 import time
 
 import numpy as np
 from PIL import Image
 import stable_retro
+
+private_tools = Path(__import__("os").environ["PRIVATE_SNES9X_TOOLS"]).resolve()
+sys.path.insert(0, str(private_tools))
+from snes9x_state import Snes9xLibretroBridge, parse_snes9x_state
 
 
 def build_probe_rom(path: Path) -> None:
@@ -84,34 +89,48 @@ def main() -> int:
             (rgb.shape[1] * 3, rgb.shape[0] * 3), Image.Resampling.NEAREST
         ).save(out / "snes9x-probe-frame.png")
 
-        # Libretro defines RETRO_MEMORY_VIDEO_RAM=3. The core is already loaded
-        # by Stable-Retro; dlopen of the same .so shares its process-global core.
-        memory_report = {}
-        try:
-            core = ctypes.CDLL(str(core_path))
-            get_size = core.retro_get_memory_size
-            get_size.argtypes = [ctypes.c_uint]
-            get_size.restype = ctypes.c_size_t
-            get_data = core.retro_get_memory_data
-            get_data.argtypes = [ctypes.c_uint]
-            get_data.restype = ctypes.c_void_p
-            for memory_id, label in ((0, "save_ram"), (1, "rtc"), (2, "system_ram"), (3, "video_ram")):
-                size = int(get_size(memory_id))
-                ptr = get_data(memory_id)
-                memory_report[label] = {"size_bytes": size, "available": bool(ptr and size)}
-                if memory_id == 3 and ptr and size:
-                    vram = ctypes.string_at(ptr, size)
-                    (out / "snes9x-probe-vram.bin").write_bytes(vram)
-                    memory_report[label]["sha256"] = hashlib.sha256(vram).hexdigest()
-        except (AttributeError, OSError) as exc:
-            memory_report["api_error"] = type(exc).__name__
+        # The Snes9x core exports both live memory and snapshot APIs. Capture
+        # a real snapshot and independently extract its documented VRA block.
+        bridge = Snes9xLibretroBridge(core_path)
+        system_info = bridge.system_info()
+        vram = bridge.video_ram()
+        (out / "snes9x-probe-vram.bin").write_bytes(vram)
+        state = bridge.serialize()
+        state_path = out / "snes9x-probe.state"
+        state_path.write_bytes(state)
+        blocks = parse_snes9x_state(state)
+        state_vra = blocks["VRA"]
+        if state_vra != vram:
+            raise RuntimeError("Savestate VRA block differs from live RETRO_MEMORY_VIDEO_RAM")
+        (out / "snes9x-probe-vra.bin").write_bytes(state_vra)
+        memory_report = {
+            "video_ram": {
+                "size_bytes": len(vram),
+                "available": True,
+                "sha256": hashlib.sha256(vram).hexdigest(),
+            },
+            "savestate": {
+                "filename": state_path.name,
+                "size_bytes": len(state),
+                "sha256": hashlib.sha256(state).hexdigest(),
+                "snapshot_version": state.split(b"\n", 1)[0].decode("ascii", "replace"),
+                "vra_size_bytes": len(state_vra),
+                "vra_sha256": hashlib.sha256(state_vra).hexdigest(),
+                "vra_matches_live_video_ram": True,
+            },
+            "system_info": system_info,
+        }
 
         report = {
             "status": "passed",
             "stable_retro_version": stable_retro.__version__.strip(),
+            "python_version": __import__("platform").python_version(),
             "system": system,
             "core": core_info.get("lib"),
             "core_path_exists": core_path.is_file(),
+            "core_size_bytes": core_path.stat().st_size,
+            "core_sha256": sha256(core_path),
+            "core_system_info": system_info,
             "rom": rom.name,
             "rom_size_bytes": rom.stat().st_size,
             "rom_sha256": sha256(rom),
