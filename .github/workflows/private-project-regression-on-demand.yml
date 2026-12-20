@@ -56,12 +56,14 @@ jobs:
         shell: bash
         run: |
           set +e
-          python -m pytest -q --tb=no --disable-warnings > "$RUNNER_TEMP/private-pytest.log" 2>&1
+          python -m pytest -q -r fE --tb=short --disable-warnings > "$RUNNER_TEMP/private-pytest.log" 2>&1
           status=$?
           set -e
           summary="$(grep -Eo '[0-9]+ passed(, [0-9]+ skipped)?' "$RUNNER_TEMP/private-pytest.log" | tail -n 1 || true)"
           if [ "$status" -ne 0 ]; then
-            echo "::error::Private NextGen synthetic regression suite failed (exit code $status). Details are suppressed."
+            echo "::error::Private NextGen synthetic regression suite failed (exit code $status)."
+            echo "Sanitized failure summary (test IDs and short assertion context only):"
+            grep -E '^(FAILED|ERROR) |^E   |^E ' "$RUNNER_TEMP/private-pytest.log" | tail -n 60 || true
             exit "$status"
           fi
           echo "Private NextGen synthetic regression suite passed: ${summary:-summary unavailable}."
