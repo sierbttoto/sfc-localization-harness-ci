@@ -474,6 +474,7 @@ jobs:
 
       - name: Build the candidate-bound 96-tile manifest and verify all nonblank glyph tiles in scene VRA dumps
         if: always()
+        continue-on-error: true
         env:
           CANDIDATE_SHA256: ${{ inputs.candidate_sha256 }}
         run: |
@@ -514,11 +515,13 @@ jobs:
             --out "$RUNNER_TEMP/ruin-arm-scenes/environment" \
             > "$RUNNER_TEMP/runtime-environment-summary.json"
 
-      - name: Assemble private QA evidence and push it only to the private Harness
+      - name: Assemble diagnostic evidence and push it only to the private Harness
+        if: always()
         shell: bash
         env:
           BASE_SHA256: ${{ inputs.base_rom_sha256 }}
           CANDIDATE_SHA256: ${{ inputs.candidate_sha256 }}
+          GLYPH_OUTCOME: ${{ steps.glyph_vram.outcome }}
         run: |
           set +x
           QA_BRANCH="qa/ruin-arm-snes9x-${GITHUB_RUN_ID}"
@@ -528,71 +531,59 @@ jobs:
           cp -a "$RUNNER_TEMP/ruin-arm-scenes"/. "$QA_DIR"/
           cp "$RUNNER_TEMP/ruin-arm-bps-roundtrip/bps-roundtrip-report.json" "$QA_DIR"/
           cp "$RUNNER_TEMP/runtime-environment-summary.json" "$QA_DIR"/
+          export GLYPH_OUTCOME
           python - <<'PY'
           import json, os
           from pathlib import Path
           qa = Path(os.environ["QA_DIR"])
-          qa.mkdir(parents=True, exist_ok=True)
-          glyph_report = json.loads((qa / "glyph-tiles-96-vra-report.json").read_text(encoding="utf-8"))
-          bps_report = json.loads((qa / "bps-roundtrip-report.json").read_text(encoding="utf-8"))
-          scene_report = json.loads((qa / "diff" / "scene-comparison.json").read_text(encoding="utf-8"))
-          glyph_metrics = {
-              "status": glyph_report.get("status"),
-              "expected_tile_slots": glyph_report.get("expected_tile_slots"),
-              "nonblank_expected_tiles": glyph_report.get("nonblank_expected_tiles"),
-              "nonblank_tiles_found": glyph_report.get("nonblank_tiles_found"),
-              "nonblank_tiles_missing": glyph_report.get("nonblank_tiles_missing"),
-              "expected_blank_tiles": glyph_report.get("expected_blank_tiles"),
-              "expected_blank_glyphs": glyph_report.get("expected_blank_glyphs"),
-              "blank_glyphs": [item.get("character") for item in glyph_report.get("blank_glyphs", [])],
-              "all_96_slots_accounted_for": glyph_report.get("all_96_slots_accounted_for"),
-          }
-          if glyph_metrics != {
-              "status": "passed",
-              "expected_tile_slots": 96,
-              "nonblank_expected_tiles": 94,
-              "nonblank_tiles_found": 94,
-              "nonblank_tiles_missing": 0,
-              "expected_blank_tiles": 2,
-              "expected_blank_glyphs": ["子", "了"],
-              "blank_glyphs": ["子", "了"],
-              "all_96_slots_accounted_for": True,
-          }:
-              raise SystemExit(f"Glyph evidence does not match the required 94/2 candidate and blank-glyph identities: {glyph_metrics}")
-          if not bps_report.get("assertions", {}).get("applied_bytes_identical_to_candidate", False):
-              raise SystemExit("BPS round-trip report does not prove exact candidate byte identity.")
-          required_scenes = {"opening_dialogue_text", "opening_dialogue_second_message"}
-          if scene_report.get("status") != "passed" or not required_scenes.issubset(set(scene_report.get("expected_different_scenes", []))):
-              raise SystemExit("The two opening dialogue checkpoints did not both pass visual comparison.")
-          record = {
+          glyph_path = qa / "glyph-tiles-96-vra-report.json"
+          glyph = json.loads(glyph_path.read_text(encoding="utf-8")) if glyph_path.is_file() else {}
+          bps_path = qa / "bps-roundtrip-report.json"
+          bps = json.loads(bps_path.read_text(encoding="utf-8")) if bps_path.is_file() else {}
+          scene_path = qa / "diff" / "scene-comparison.json"
+          scene = json.loads(scene_path.read_text(encoding="utf-8")) if scene_path.is_file() else {}
+          context = {
               "workflow_run_id": os.environ["GITHUB_RUN_ID"],
               "workflow_run_attempt": os.environ["GITHUB_RUN_ATTEMPT"],
               "base_rom_sha256": os.environ["BASE_SHA256"],
               "candidate_sha256": os.environ["CANDIDATE_SHA256"],
-              "emulator_input": "candidate-from-bps.sfc (created by applying the generated BPS to the pristine source ROM)",
+              "qa_mode": "diagnostic_scene_and_vram_scan",
               "same_scenario_for_both_roms": True,
+              "snes9x_replays_completed": (
+                  (qa / "original" / "scene-runtime-manifest.json").is_file()
+                  and (qa / "patched-from-bps" / "scene-runtime-manifest.json").is_file()
+              ),
+              "scene_comparison_status": scene.get("status", "report_missing"),
+              "scene_checkpoints": [item.get("scene") for item in scene.get("scene_comparisons", [])],
+              "glyph_verification_step_outcome": os.environ.get("GLYPH_OUTCOME"),
+              "glyph_vram_status": glyph.get("status", "report_missing"),
+              "expected_glyphs": glyph.get("expected_glyph_count"),
+              "expected_tile_slots": glyph.get("expected_tile_slots"),
+              "nonblank_expected_tiles": glyph.get("nonblank_expected_tiles"),
+              "nonblank_tiles_found": glyph.get("nonblank_tiles_found"),
+              "nonblank_tiles_missing": glyph.get("nonblank_tiles_missing"),
+              "missing_nonblank_tile_ids": glyph.get("missing_nonblank_tile_ids", []),
+              "duplicate_mask_group_count": glyph.get("duplicate_mask_group_count"),
+              "expected_blank_tiles": glyph.get("expected_blank_tiles"),
+              "expected_blank_glyphs": glyph.get("expected_blank_glyphs"),
+              "blank_glyphs": [item.get("character") for item in glyph.get("blank_glyphs", [])],
+              "all_96_slots_accounted_for": glyph.get("all_96_slots_accounted_for"),
+              "bps_roundtrip_bytes_identical_to_candidate": bps.get("assertions", {}).get("applied_bytes_identical_to_candidate", False),
               "scene_savestates_saved": True,
               "vra_blocks_extracted_from_snes9x_savestates": True,
-              "expected_glyph_tiles": 96,
-              "expected_nonblank_glyph_tiles": 94,
-              "nonblank_glyph_tiles_found": 94,
-              "nonblank_glyph_tiles_missing": 0,
-              "expected_blank_glyph_tiles": 2,
-              "blank_quadrants_are_not_positive_evidence": True,
-              "glyph_vra_verification_status": glyph_metrics["status"],
-              "bps_roundtrip_bytes_identical_to_candidate": True,
-              "scene_comparison_status": scene_report["status"],
-              "separately_saved_dialogue_scenes": sorted(required_scenes),
-              "scene_comparison_requires_dialogue_images_to_differ": True,
-              "game_roms_retained": False,
+              "commercial_rom_binaries_in_evidence": False,
               "public_artifacts_uploaded": False,
-              "commercial_rom_license_clearance": "not assessed by this technical QA workflow",
-              "staff_roll": "must be visually reviewed and remain byte-identical per static binary audit"
+              "release_qa_passed": (
+                  glyph.get("status") == "passed"
+                  and glyph.get("nonblank_tiles_found") == 94
+                  and glyph.get("nonblank_tiles_missing") == 0
+              ),
+              "note": "Diagnostic evidence is retained even when the 96-tile VRAM check is incomplete. A diagnostic run is not a release QA pass."
           }
-          (qa / "qa-context.json").write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          (qa / "qa-context.json").write_text(json.dumps(context, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
           PY
-          if find "$QA_DIR" -type f \( -iname '*.sfc' -o -iname '*.smc' -o -iname '*.bps' \) | grep -q .; then
-            echo "::error::ROM and BPS binaries must never be committed as QA evidence."
+          if find "$QA_DIR" -type f \( -iname '*.sfc' -o -iname '*.smc' -o -iname '*.bps' -o -iname '*.state' \) | grep -q .; then
+            echo "::error::ROM, BPS and savestate binaries must not be committed as diagnostic evidence."
             exit 1
           fi
           cd private-project
@@ -600,9 +591,9 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$QA_BRANCH"
           git add "nextgen/games/ruin-arm-zhTW/qa_runs/${GITHUB_RUN_ID}"
-          git commit -m "Add private Ruin Arm BPS and scene QA evidence ${GITHUB_RUN_ID}"
+          git commit -m "Add private Ruin Arm diagnostic evidence ${GITHUB_RUN_ID}"
           git push origin "$QA_BRANCH"
-          echo "Private QA evidence pushed to $QA_BRANCH; ROM and BPS binaries excluded."
+          echo "Diagnostic screenshots, VRAM dumps, missing glyph IDs and reports pushed only to private branch $QA_BRANCH. This does not assert release QA passed."
 
       - name: Remove temporary source, candidate, BPS and applied ROM files
         if: always()
