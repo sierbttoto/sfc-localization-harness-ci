@@ -1,0 +1,5 @@
+Private Harness synthetic regression dispatch marker
+Requested: 2026-12-20
+Private ref: feat/ruin-arm-nextgen-adapter
+Purpose: run the full synthetic NextGen pytest suite on the public hosted runner.
+This workflow does not download or use any commercial ROM, BPS patch, Dropbox link or emulator savestate.
