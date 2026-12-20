@@ -583,6 +583,8 @@ jobs:
           }
           (qa / "qa-context.json").write_text(json.dumps(context, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
           PY
+          # Savestates are diagnostic intermediates only; retain screenshots, VRA dumps and JSON reports.
+          find "$QA_DIR" -type f -iname '*.state' -delete
           if find "$QA_DIR" -type f \( -iname '*.sfc' -o -iname '*.smc' -o -iname '*.bps' -o -iname '*.state' \) | grep -q .; then
             echo "::error::ROM, BPS and savestate binaries must not be committed as diagnostic evidence."
             exit 1
