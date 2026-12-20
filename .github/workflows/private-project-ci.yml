@@ -1,5 +1,5 @@
 name: Private Project Integration CI
-# Validate ordered special-menu translation JSON against its glyph-code mapping plan.
+# Verify strict 12px special-menu glyph advances, ordered mapping, and emulator-bound apply gate.
 # Retry after repository owner added read-only private checkout secret.
 
 on:
