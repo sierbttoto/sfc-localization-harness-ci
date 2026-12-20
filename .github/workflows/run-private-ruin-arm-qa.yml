@@ -191,7 +191,7 @@ jobs:
                   print(" - " + item)
               raise SystemExit(1)
 
-          print("Unifont 16px candidate, source ROM, scene script, glyph code map and 94/2 atlas selection all match.")
+          print("Unifont 16px candidate, source ROM, scene script, exact glyph map and 96/0 opening-dialogue atlas selection all match.")
 
           PY
 
@@ -377,6 +377,8 @@ jobs:
             --original-dir "$RUNNER_TEMP/ruin-arm-scenes/original" \
             --patched-dir "$RUNNER_TEMP/ruin-arm-scenes/patched-from-bps" \
             --out-dir "$RUNNER_TEMP/ruin-arm-scenes/diff" \
+            --expected-different village_right_talk_600 \
+            --expected-different village_down_talk_600 \
             > "$RUNNER_TEMP/scene-comparison-summary.json"
 
       - name: Preserve private scene screenshots and VRAM diagnostics even when a gate fails
@@ -528,10 +530,28 @@ jobs:
           QA_BRANCH="qa/ruin-arm-snes9x-${GITHUB_RUN_ID}"
           QA_DIR="private-project/nextgen/games/ruin-arm-zhTW/qa_runs/${GITHUB_RUN_ID}"
           export QA_DIR
-          mkdir -p "$QA_DIR"
-          cp -a "$RUNNER_TEMP/ruin-arm-scenes"/. "$QA_DIR"/
-          cp "$RUNNER_TEMP/ruin-arm-bps-roundtrip/bps-roundtrip-report.json" "$QA_DIR"/
-          cp "$RUNNER_TEMP/runtime-environment-summary.json" "$QA_DIR"/
+          mkdir -p "$QA_DIR/original" "$QA_DIR/patched-from-bps" "$QA_DIR/diff"
+          # Copy only sanitized evidence. Savestates, ROMs and BPS binaries are never copied.
+          for side in original patched-from-bps; do
+            SRC="$RUNNER_TEMP/ruin-arm-scenes/$side"
+            for f in "$SRC"/scene-*.png "$SRC"/scene-*.vram.bin "$SRC"/scene-runtime-manifest.json; do
+              [ -f "$f" ] || continue
+              cp "$f" "$QA_DIR/$side/"
+            done
+          done
+          for f in "$RUNNER_TEMP/ruin-arm-scenes/diff"/*.png "$RUNNER_TEMP/ruin-arm-scenes/diff/scene-comparison.json"; do
+            [ -f "$f" ] || continue
+            cp "$f" "$QA_DIR/diff/"
+          done
+          for f in \
+            "$RUNNER_TEMP/ruin-arm-scenes/glyph-tiles-96-manifest.json" \
+            "$RUNNER_TEMP/ruin-arm-scenes/glyph-tiles-96-vra-report.json" \
+            "$RUNNER_TEMP/scene-comparison-summary.json" \
+            "$RUNNER_TEMP/ruin-arm-bps-roundtrip/bps-roundtrip-report.json" \
+            "$RUNNER_TEMP/runtime-environment-summary.json"; do
+            [ -f "$f" ] || continue
+            cp "$f" "$QA_DIR/"
+          done
           export GLYPH_OUTCOME
           python - <<'PY'
           import json, os
@@ -575,11 +595,16 @@ jobs:
               "commercial_rom_binaries_in_evidence": False,
               "public_artifacts_uploaded": False,
               "release_qa_passed": (
-                  glyph.get("status") == "passed"
-                  and glyph.get("nonblank_tiles_found") == 94
+                  scene.get("status") == "passed"
+                  and not scene.get("expected_different_but_identical", [])
+                  and glyph.get("status") == "passed"
+                  and glyph.get("expected_tile_slots") == 96
+                  and glyph.get("nonblank_tiles_found") == 96
                   and glyph.get("nonblank_tiles_missing") == 0
+                  and glyph.get("expected_blank_tiles") == 0
+                  and glyph.get("all_96_slots_accounted_for") is True
               ),
-              "note": "Diagnostic evidence is retained even when the 96-tile VRAM check is incomplete. A diagnostic run is not a release QA pass."
+              "note": "This opening-village QA gate requires both known dialogue checkpoints to differ and all 96 selected nonblank glyph tiles to appear in actual candidate Snes9x VRA captures. It is not a full-game release approval."
           }
           (qa / "qa-context.json").write_text(json.dumps(context, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
           PY
@@ -598,7 +623,7 @@ jobs:
           while IFS= read -r -d '' vram_file; do
             git add -f "$vram_file"
           done < <(find "nextgen/games/ruin-arm-zhTW/qa_runs/${GITHUB_RUN_ID}" -type f -name '*.vram.bin' -print0)
-          git commit -m "Add private Ruin Arm diagnostic evidence ${GITHUB_RUN_ID}"
+          git commit -m "Add private Ruin Arm opening-dialogue QA evidence ${GITHUB_RUN_ID}"
           git push origin "$QA_BRANCH"
           echo "Diagnostic screenshots, VRAM dumps, missing glyph IDs and reports pushed only to private branch $QA_BRANCH. This does not assert release QA passed."
 
