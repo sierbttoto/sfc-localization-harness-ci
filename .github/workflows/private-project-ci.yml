@@ -1,4 +1,5 @@
 name: Private Project Integration CI
+# Validate private project target commit f6247004e7c896214ab98ae83ba26b02653c4b98; diagnostics are sanitized.
 # Retry after repository owner added read-only private checkout secret.
 
 on:
