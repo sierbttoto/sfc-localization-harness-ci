@@ -563,12 +563,51 @@ jobs:
           bps = json.loads(bps_path.read_text(encoding="utf-8")) if bps_path.is_file() else {}
           scene_path = qa / "diff" / "scene-comparison.json"
           scene = json.loads(scene_path.read_text(encoding="utf-8")) if scene_path.is_file() else {}
+          selection_path = Path("private-project/nextgen/games/ruin-arm-zhTW/qa/glyph-tiles-96-selection.json")
+          code_map_path = Path("private-project/font-assets/opening-village-glyph-code-map.json")
+          selection = json.loads(selection_path.read_text(encoding="utf-8")) if selection_path.is_file() else {}
+          code_map = json.loads(code_map_path.read_text(encoding="utf-8")) if code_map_path.is_file() else {}
+          # Page 3 is a blank transition. These are the actual text-bearing opening-village checkpoints.
+          expected_dialogue_scenes = [
+              "village_right_talk_600",
+              "village_down_talk_600",
+              "village_dialogue_page_2",
+              *[f"village_dialogue_page_{n}" for n in range(4, 18)],
+          ]
+          comparison_by_scene = {
+              item.get("scene"): item for item in scene.get("scene_comparisons", [])
+          }
+          missing_dialogue_scenes = [
+              scene_id for scene_id in expected_dialogue_scenes
+              if scene_id not in comparison_by_scene
+          ]
+          identical_dialogue_scenes = [
+              scene_id for scene_id in expected_dialogue_scenes
+              if scene_id in comparison_by_scene and comparison_by_scene[scene_id].get("identical") is True
+          ]
+          dialogue_visual_passed = (
+              scene.get("status") == "passed"
+              and not missing_dialogue_scenes
+              and not identical_dialogue_scenes
+          )
+          bps_passed = bps.get("assertions", {}).get("applied_bytes_identical_to_candidate", False)
+          glyph_passed = (
+              glyph.get("status") == "passed"
+              and glyph.get("expected_glyph_count") == 24
+              and glyph.get("expected_tile_slots") == 96
+              and glyph.get("nonblank_expected_tiles") == 96
+              and glyph.get("nonblank_tiles_found") == 96
+              and glyph.get("nonblank_tiles_missing") == 0
+              and glyph.get("expected_blank_tiles") == 0
+              and glyph.get("all_96_slots_accounted_for") is True
+          )
+          opening_dialogue_passed = dialogue_visual_passed and glyph_passed and bps_passed
           context = {
               "workflow_run_id": os.environ["GITHUB_RUN_ID"],
               "workflow_run_attempt": os.environ["GITHUB_RUN_ATTEMPT"],
               "base_rom_sha256": os.environ["BASE_SHA256"],
               "candidate_sha256": os.environ["CANDIDATE_SHA256"],
-              "qa_mode": "diagnostic_scene_and_vram_scan",
+              "qa_mode": "targeted_opening_village_dialogue_and_96_tile_live_vram",
               "same_scenario_for_both_roms": True,
               "snes9x_replays_completed": (
                   (qa / "original" / "scene-runtime-manifest.json").is_file()
@@ -576,6 +615,10 @@ jobs:
               ),
               "scene_comparison_status": scene.get("status", "report_missing"),
               "scene_checkpoints": [item.get("scene") for item in scene.get("scene_comparisons", [])],
+              "targeted_dialogue_checkpoints": expected_dialogue_scenes,
+              "missing_dialogue_checkpoints": missing_dialogue_scenes,
+              "identical_dialogue_checkpoints": identical_dialogue_scenes,
+              "dialogue_visual_qa_passed": dialogue_visual_passed,
               "glyph_verification_step_outcome": os.environ.get("GLYPH_OUTCOME"),
               "glyph_vram_status": glyph.get("status", "report_missing"),
               "expected_glyphs": glyph.get("expected_glyph_count"),
@@ -584,27 +627,30 @@ jobs:
               "nonblank_tiles_found": glyph.get("nonblank_tiles_found"),
               "nonblank_tiles_missing": glyph.get("nonblank_tiles_missing"),
               "missing_nonblank_tile_ids": glyph.get("missing_nonblank_tile_ids", []),
-              "duplicate_mask_group_count": glyph.get("duplicate_mask_group_count"),
               "expected_blank_tiles": glyph.get("expected_blank_tiles"),
-              "expected_blank_glyphs": glyph.get("expected_blank_glyphs"),
               "blank_glyphs": [item.get("character") for item in glyph.get("blank_glyphs", [])],
               "all_96_slots_accounted_for": glyph.get("all_96_slots_accounted_for"),
-              "bps_roundtrip_bytes_identical_to_candidate": bps.get("assertions", {}).get("applied_bytes_identical_to_candidate", False),
+              "glyph_selection_source_translation_ids": selection.get("source_translation_ids", []),
+              "glyph_selection_characters": [item.get("character") for item in selection.get("glyphs", [])],
+              "glyph_code_map": {
+                  "path": "font-assets/opening-village-glyph-code-map.json",
+                  "matched": code_map.get("matched"),
+                  "unique_source_characters": code_map.get("unique_glyphs_in_source_text"),
+                  "candidate_sha256": code_map.get("candidate_sha256"),
+                  "candidate_atlas_sha256": code_map.get("candidate_atlas_sha256"),
+                  "method": code_map.get("method"),
+              },
+              "bps_roundtrip_bytes_identical_to_candidate": bps_passed,
+              "opening_dialogue_qa_passed": opening_dialogue_passed,
+              "opening_dialogue_qa_status": "passed" if opening_dialogue_passed else "incomplete",
               "scene_savestates_saved": True,
               "vra_blocks_extracted_from_snes9x_savestates": True,
+              "candidate_vram_dump_count": len(list((qa / "patched-from-bps").glob("*.vram.bin"))),
               "commercial_rom_binaries_in_evidence": False,
               "public_artifacts_uploaded": False,
-              "release_qa_passed": (
-                  scene.get("status") == "passed"
-                  and not scene.get("expected_different_but_identical", [])
-                  and glyph.get("status") == "passed"
-                  and glyph.get("expected_tile_slots") == 96
-                  and glyph.get("nonblank_tiles_found") == 96
-                  and glyph.get("nonblank_tiles_missing") == 0
-                  and glyph.get("expected_blank_tiles") == 0
-                  and glyph.get("all_96_slots_accounted_for") is True
-              ),
-              "note": "This opening-village QA gate requires both known dialogue checkpoints to differ and all 96 selected nonblank glyph tiles to appear in actual candidate Snes9x VRA captures. It is not a full-game release approval."
+              "full_game_release_qa_passed": False,
+              "release_qa_passed": False,
+              "note": "Opening-village dialogue and its selected 24-glyph/96-tile live VRAM test are a targeted QA milestone. This is not a full-game release approval."
           }
           (qa / "qa-context.json").write_text(json.dumps(context, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
           PY
