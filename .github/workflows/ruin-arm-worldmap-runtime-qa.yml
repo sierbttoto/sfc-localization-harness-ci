@@ -1,0 +1,329 @@
+name: Private Ruin Arm World Map Snes9x QA
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_sha256:
+        description: SHA-256 of the combined name-entry + world-map candidate
+        required: true
+        default: 8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92
+        type: string
+      base_rom_sha256:
+        description: SHA-256 of the pristine Japanese base ROM
+        required: true
+        default: 5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  world-map-runtime-qa:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out this public QA runner
+        uses: actions/checkout@v4
+
+      - name: Require the private Harness write token
+        shell: bash
+        env:
+          PRIVATE_REPO_WRITE_TOKEN: \${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
+        run: |
+          set +x
+          if [ -z "$PRIVATE_REPO_WRITE_TOKEN" ]; then
+            echo "::error::Missing private repository QA write token."
+            exit 1
+          fi
+          echo "::add-mask::$PRIVATE_REPO_WRITE_TOKEN"
+
+      - name: Check and mask one-time Dropbox URLs
+        shell: bash
+        env:
+          WORLD_MAP_BASE_URL: \${{ secrets.DROPBOX_RUIN_ARM_WORLD_MAP_BASE_URL }}
+          WORLD_MAP_CANDIDATE_URL: \${{ secrets.DROPBOX_RUIN_ARM_WORLD_MAP_CANDIDATE_URL }}
+        run: |
+          set +x
+          python - <<'PY'
+          import os
+          from urllib.parse import urlparse
+
+          names = ("WORLD_MAP_BASE_URL", "WORLD_MAP_CANDIDATE_URL")
+          for name in names:
+              value = os.environ.get(name, "")
+              if not value or "\n" in value or "\r" in value:
+                  raise SystemExit(f"{name} is missing or malformed.")
+              parsed = urlparse(value)
+              host = (parsed.hostname or "").lower()
+              allowed = (
+                  host == "dropbox.com" or host.endswith(".dropbox.com")
+                  or host == "dropboxusercontent.com" or host.endswith(".dropboxusercontent.com")
+                  or host == "dropboxapi.com" or host.endswith(".dropboxapi.com")
+              )
+              if parsed.scheme != "https" or not allowed or not parsed.query:
+                  raise SystemExit(f"{name} must be a one-time HTTPS Dropbox download URL.")
+              print("::add-mask::" + value)
+              with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+                  env.write(name + "=" + value + "\n")
+          print("Both single-use Dropbox URLs are present and masked.")
+          PY
+
+      - name: Check out private localization project
+        uses: actions/checkout@v4
+        with:
+          repository: sierbttoto/sfc-localization-harness
+          ref: feat/ruin-arm-nextgen-adapter
+          token: \${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
+          path: private-project
+          persist-credentials: true
+
+      - name: Verify candidate, map report and scene-script bindings
+        shell: bash
+        env:
+          EXPECTED_CANDIDATE_SHA256: \${{ inputs.candidate_sha256 }}
+          EXPECTED_BASE_SHA256: \${{ inputs.base_rom_sha256 }}
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+
+          game = Path("private-project/nextgen/games/ruin-arm-zhTW")
+          combined = json.loads((game / "analysis/name-entry-worldmap-combined-candidate-2026-12-20.json").read_text(encoding="utf-8"))
+          scenario = json.loads((game / "qa/ruin-arm-worldmap-overlay-open-v1.json").read_text(encoding="utf-8"))
+          map_report = json.loads((game / "analysis/worldmap-overlay-candidate-build-2026-12-20.json").read_text(encoding="utf-8"))
+          expected_candidate = os.environ["EXPECTED_CANDIDATE_SHA256"].lower()
+          expected_base = os.environ["EXPECTED_BASE_SHA256"].lower()
+          errors = []
+
+          if combined.get("output_candidate", {}).get("sha256", "").lower() != expected_candidate:
+              errors.append("Combined candidate report does not match the requested candidate SHA-256.")
+          if scenario.get("candidate_sha256", "").lower() != expected_candidate:
+              errors.append("World-map scene script is not bound to the requested candidate SHA-256.")
+          if scenario.get("base_rom_sha256", "").lower() != expected_base:
+              errors.append("World-map scene script is not bound to the requested base ROM SHA-256.")
+          if map_report.get("status") != "worldmap_overlay_assembled_static_audit_passed_emulator_qa_pending":
+              errors.append("World-map static assembly report is not in the expected passed/pending state.")
+          if map_report.get("audit", {}).get("staff_roll_unchanged") is not True:
+              errors.append("Staff Roll preservation attestation is missing.")
+          if map_report.get("audit", {}).get("dictionary_unchanged") is not True:
+              errors.append("Dictionary preservation attestation is missing.")
+          if map_report.get("audit", {}).get("unapproved_changed_bytes") != 0:
+              errors.append("World-map candidate has unapproved changed bytes.")
+          world_map = combined.get("world_map", {})
+          if world_map.get("labels") != 13 or world_map.get("glyphs") != 44:
+              errors.append("Combined candidate does not declare the expected 13 labels and 44 glyphs.")
+          if world_map.get("allocated_tiles") != 102 or world_map.get("reserved_tiles") != 21:
+              errors.append("Combined candidate tile allocation does not match the static audit.")
+          if combined.get("audit", {}).get("staff_roll_unchanged") is not True:
+              errors.append("Combined-candidate Staff Roll preservation attestation is missing.")
+          if combined.get("audit", {}).get("dictionary_unchanged") is not True:
+              errors.append("Combined-candidate dictionary preservation attestation is missing.")
+
+          checkpoints = {step.get("scene") for step in scenario.get("steps", []) if step.get("scene")}
+          required = {
+              "world_map_open", "world_map_first_card_or_travel_prompt",
+              *{f"world_map_card_scan_{i:02d}" for i in range(1, 14)}
+          }
+          missing = sorted(required - checkpoints)
+          if missing:
+              errors.append("World-map scenario is missing expected checkpoints: " + ", ".join(missing))
+
+          if errors:
+              print("::error::World-map QA preflight blocked:")
+              for error in errors:
+                  print(" - " + error)
+              raise SystemExit(1)
+          print(f"Candidate binding passed. World-map scenario contains {len(checkpoints)} named checkpoints.")
+          print("Staff Roll and dictionary preservation attestations are present; no ROM has been modified.")
+          PY
+
+      - name: Set up pinned Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13.18"
+          cache: pip
+          cache-dependency-path: private-project/nextgen/requirements-runtime.txt
+
+      - name: Install pinned Snes9x runtime
+        working-directory: private-project/nextgen
+        run: python -m pip install --only-binary=:all: --requirement requirements-runtime.txt
+
+      - name: Run runtime-tool regression tests
+        run: |
+          python -m pytest -q --disable-warnings \
+            private-project/nextgen/tests/test_ruin_arm_stable_retro_runner.py \
+            private-project/nextgen/tests/test_kana_vram_match.py \
+            private-project/nextgen/tests/test_snes9x_state.py \
+            private-project/nextgen/tests/test_scene_replay_qa.py \
+            private-project/nextgen/tests/test_expected_glyph_tiles.py \
+            private-project/nextgen/tests/test_bps_roundtrip_qa.py \
+            private-project/nextgen/tests/test_scene_frame_comparison.py
+
+      - name: Download pristine ROM and combined candidate once
+        shell: bash
+        env:
+          EXPECTED_CANDIDATE_SHA256: \${{ inputs.candidate_sha256 }}
+          EXPECTED_BASE_SHA256: \${{ inputs.base_rom_sha256 }}
+        run: |
+          set +x
+          BASE="$RUNNER_TEMP/ruin-arm-pristine-japanese.sfc"
+          CANDIDATE="$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc"
+          if ! curl --fail --location --silent --show-error --output "$BASE" "$WORLD_MAP_BASE_URL"; then
+            echo "::error::Pristine ROM download failed or the one-time URL expired."
+            exit 1
+          fi
+          if ! curl --fail --location --silent --show-error --output "$CANDIDATE" "$WORLD_MAP_CANDIDATE_URL"; then
+            echo "::error::Combined candidate download failed or the one-time URL expired."
+            exit 1
+          fi
+          export BASE CANDIDATE
+          python - <<'PY'
+          import hashlib, os
+          from pathlib import Path
+          checks = (
+              ("BASE", 2_621_440, os.environ["EXPECTED_BASE_SHA256"].lower()),
+              ("CANDIDATE", 4_194_304, os.environ["EXPECTED_CANDIDATE_SHA256"].lower()),
+          )
+          for name, expected_size, expected_hash in checks:
+              path = Path(os.environ[name])
+              raw_hash = hashlib.sha256(path.read_bytes()).hexdigest()
+              if path.stat().st_size != expected_size:
+                  raise SystemExit(f"{name} size mismatch: {path.stat().st_size}")
+              if raw_hash != expected_hash:
+                  raise SystemExit(f"{name} SHA-256 mismatch: {raw_hash}")
+              print(f"{name} identity verified: {path.stat().st_size} bytes; SHA-256 {raw_hash}")
+          PY
+
+      - name: Verify BPS round-trip without creating a release patch
+        env:
+          BASE_SHA256: \${{ inputs.base_rom_sha256 }}
+          CANDIDATE_SHA256: \${{ inputs.candidate_sha256 }}
+        run: |
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/verify_bps_roundtrip.py \
+            --source "$RUNNER_TEMP/ruin-arm-pristine-japanese.sfc" \
+            --candidate "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
+            --out-dir "$RUNNER_TEMP/ruin-arm-worldmap-bps-check" \
+            --expected-source-sha256 "$BASE_SHA256" \
+            --expected-candidate-sha256 "$CANDIDATE_SHA256" \
+            > "$RUNNER_TEMP/worldmap-bps-roundtrip-summary.json"
+          test -s "$RUNNER_TEMP/ruin-arm-worldmap-bps-check/candidate-from-bps.sfc"
+          export CANDIDATE="$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc"
+          export APPLIED="$RUNNER_TEMP/ruin-arm-worldmap-bps-check/candidate-from-bps.sfc"
+          python - <<'PY'
+          import hashlib, os
+          from pathlib import Path
+          candidate = Path(os.environ["CANDIDATE"])
+          applied = Path(os.environ["APPLIED"])
+          if hashlib.sha256(candidate.read_bytes()).digest() != hashlib.sha256(applied.read_bytes()).digest():
+              raise SystemExit("BPS-applied output is not byte-identical to the combined candidate.")
+          print("BPS round-trip output is byte-identical to the combined candidate.")
+          PY
+
+      - name: Run world-map scenario on the exact combined candidate
+        env:
+          EXPECTED_CANDIDATE_SHA256: \${{ inputs.candidate_sha256 }}
+        run: |
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py \
+            --rom "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
+            --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-overlay-open-v1.json \
+            --out "$RUNNER_TEMP/ruin-arm-worldmap-scenes" \
+            --expected-sha256 "$EXPECTED_CANDIDATE_SHA256" \
+            > "$RUNNER_TEMP/worldmap-scene-run-summary.json"
+
+      - name: Audit checkpoint captures and live VRAM snapshots
+        run: |
+          export QA_OUTPUT="$RUNNER_TEMP/ruin-arm-worldmap-scenes"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+
+          output = Path(os.environ["QA_OUTPUT"])
+          game = Path("private-project/nextgen/games/ruin-arm-zhTW")
+          scenario = json.loads((game / "qa/ruin-arm-worldmap-overlay-open-v1.json").read_text(encoding="utf-8"))
+          manifest = json.loads((output / "scene-runtime-manifest.json").read_text(encoding="utf-8"))
+          scenes = {entry["id"]: entry for entry in manifest.get("scenes", [])}
+          expected = [step["scene"] for step in scenario["steps"] if step.get("scene")]
+          missing = [name for name in expected if name not in scenes]
+          if missing:
+              raise SystemExit("Missing named scene captures: " + ", ".join(missing))
+          missing_png = [name for name in expected if not (output / scenes[name]["screenshot"]).is_file()]
+          missing_vra = [name for name in expected if not (output / scenes[name].get("vram_file", "")).is_file()]
+          if missing_png or missing_vra:
+              raise SystemExit(f"Missing PNG captures: {missing_png}; missing VRA dumps: {missing_vra}")
+          if manifest.get("all_saved_vra_equal_live_video_ram") is not True:
+              raise SystemExit("At least one savestate VRA block did not match live VIDEO_RAM.")
+          card_names = [f"world_map_card_scan_{index:02d}" for index in range(1, 14)]
+          summary = {
+              "status": "runtime_scene_capture_and_vra_integrity_passed_visual_label_review_pending",
+              "candidate_sha256": manifest["rom"]["sha256"],
+              "scenario_sha256": manifest["scenario"]["sha256"],
+              "runtime": manifest["runtime"],
+              "frames_executed": manifest["frames_executed"],
+              "named_checkpoints_expected": len(expected),
+              "named_checkpoints_captured": len(scenes),
+              "missing_checkpoints": missing,
+              "world_map_card_scan_checkpoints": card_names,
+              "world_map_card_scan_png_sha256": {
+                  name: scenes[name]["screenshot_sha256"] for name in card_names
+              },
+              "saved_vra_equal_live_video_ram": manifest["all_saved_vra_equal_live_video_ram"],
+              "world_map_visual_text_review": "pending; checkpoint labels are not machine-recognized",
+              "travel_prompt_yes_no_visual_review": "pending; inspect world_map_first_card_or_travel_prompt and adjacent checkpoints",
+              "scene_reached_semantically_verified": False,
+              "staff_roll_modified": False,
+              "dictionary_modified": False,
+              "rom_modified": False,
+              "release_bps_created": False,
+              "release_ready": False,
+              "note": "This job proves exact ROM identity, BPS byte round-trip, deterministic scene execution, screenshot/VRA capture and VRA/live VIDEO_RAM equality. It does not claim that all 13 labels or the Yes/No prompt were visually confirmed."
+          }
+          (output / "worldmap-runtime-qa-summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          print(json.dumps(summary, ensure_ascii=False, indent=2))
+          PY
+
+      - name: Push sanitized screenshots, VRA dumps and reports to private Harness
+        if: always()
+        shell: bash
+        env:
+          PRIVATE_REPO_WRITE_TOKEN: \${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
+        run: |
+          set +x
+          SRC="$RUNNER_TEMP/ruin-arm-worldmap-scenes"
+          if [ ! -d "$SRC" ] || [ ! -f "$SRC/scene-runtime-manifest.json" ]; then
+            echo "No world-map runtime evidence was produced; skipping private evidence commit."
+            exit 0
+          fi
+          QA_BRANCH="qa/ruin-arm-worldmap-\${GITHUB_RUN_ID}"
+          QA_DIR="private-project/nextgen/games/ruin-arm-zhTW/qa_runs/\${GITHUB_RUN_ID}-worldmap"
+          mkdir -p "$QA_DIR"
+          cp "$SRC"/scene-*.png "$QA_DIR/" 2>/dev/null || true
+          cp "$SRC"/scene-*.vram.bin "$QA_DIR/" 2>/dev/null || true
+          cp "$SRC/scene-runtime-manifest.json" "$QA_DIR/" 2>/dev/null || true
+          cp "$SRC/worldmap-runtime-qa-summary.json" "$QA_DIR/" 2>/dev/null || true
+          cp "$RUNNER_TEMP/worldmap-bps-roundtrip-summary.json" "$QA_DIR/" 2>/dev/null || true
+          cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-overlay-open-v1.json "$QA_DIR/" 2>/dev/null || true
+          find "$QA_DIR" -type f -name '*.state' -delete
+          if find "$QA_DIR" -type f \( -iname '*.sfc' -o -iname '*.smc' -o -iname '*.bps' -o -iname '*.state' \) | grep -q .; then
+            echo "::error::ROM, BPS and savestate binaries must not be committed as QA evidence."
+            exit 1
+          fi
+          cd private-project
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$QA_BRANCH"
+          git add "nextgen/games/ruin-arm-zhTW/qa_runs/\${GITHUB_RUN_ID}-worldmap"
+          git commit -m "Add private Ruin Arm world-map QA evidence \${GITHUB_RUN_ID}"
+          git push origin "$QA_BRANCH"
+          echo "Sanitized world-map QA evidence pushed only to private Harness branch $QA_BRANCH."
+
+      - name: Remove temporary ROM, BPS and savestate files
+        if: always()
+        shell: bash
+        run: |
+          set +x
+          rm -f "$RUNNER_TEMP/ruin-arm-pristine-japanese.sfc" \
+            "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
+            "$RUNNER_TEMP/ruin-arm-worldmap-bps-check/candidate-from-bps.sfc" \
+            "$RUNNER_TEMP/ruin-arm-worldmap-bps-check/candidate-roundtrip-test.bps"
+          find "$RUNNER_TEMP/ruin-arm-worldmap-scenes" -type f -name '*.state' -delete 2>/dev/null || true
+          echo "Temporary ROM, BPS and savestate files removed."
