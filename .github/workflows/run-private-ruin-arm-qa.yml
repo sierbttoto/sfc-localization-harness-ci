@@ -475,6 +475,7 @@ jobs:
       - name: Build the candidate-bound 96-tile manifest and verify all nonblank glyph tiles in scene VRA dumps
         if: always()
         continue-on-error: true
+        id: glyph_vram
         env:
           CANDIDATE_SHA256: ${{ inputs.candidate_sha256 }}
         run: |
