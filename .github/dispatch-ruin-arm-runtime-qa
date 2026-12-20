@@ -10,3 +10,5 @@ Dispatch revised job using private one-time transfer manifest; keep ROMs and VRA
 Run revised no-input cold-boot scan; capture 23 Snes9x checkpoints and verify candidate-bound 96 tile slots even if image comparison has no text match.
 
 Next calibration: cold boot to frame 8000 title logo, then START and staged A presses with screenshots after each input; continue independent 96-glyph VRAM verification.
+
+Test one additional START after the title/copyright screen; preserve scene images and VRAM evidence, keep the 96-tile check independent.
