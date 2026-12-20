@@ -1,4 +1,5 @@
 name: Stable-Retro Snes9x Reproducible QA Probe
+# Regression set: venv pins, core fingerprint, savestate VRA, BPS round-trip and 96 glyph tiles.
 
 on:
   push:
