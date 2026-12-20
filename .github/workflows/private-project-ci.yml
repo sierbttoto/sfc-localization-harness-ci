@@ -99,13 +99,13 @@ jobs:
         working-directory: private-project/nextgen/games/ruin-arm-zhTW
         run: |
           set +e
-          python - <<'PY' > "$RUNNER_TEMP/private-asar-smoke.log" 2>&1
-          import re, sys
+          ASAR_BIN="$ASAR_BIN" python - <<'PY' > "$RUNNER_TEMP/private-asar-smoke.log" 2>&1
+          import os, re, sys
           from pathlib import Path
           sys.path.insert(0, str(Path("tools").resolve()))
           from smoke_assemble_vwf import smoke_assemble
           try:
-              report = smoke_assemble(Path("$ASAR_BIN"))
+              report = smoke_assemble(Path(os.environ["ASAR_BIN"]))
               print("Synthetic VWF Asar assembly and write-range audit passed.")
               print("Hook sites written:", len(report["hook_sites_written"]))
               print("Unapproved writes:", report["write_range_audit"]["unapproved_writes"])
