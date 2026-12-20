@@ -56,6 +56,7 @@ jobs:
           path: private-project
           persist-credentials: false
 
+      # Validate private runner controls, tile decoder, and bundled Unifont Tsource template pack.
       - name: Test private Stable-Retro runner and kana VRAM matcher
         run: |
           python -m pytest -q --disable-warnings \
