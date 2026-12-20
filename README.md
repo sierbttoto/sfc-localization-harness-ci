@@ -89,17 +89,36 @@ are installed from the private Harness's exact `==` lock file; the artifact
 contains `pip-freeze.txt`, the lock SHA-256, Python/pip versions, Stable-Retro
 version, Snes9x core version, core path/provenance and core SHA-256.
 
-It boots a synthetic 32 KiB SNES ROM, records a 256×224 framebuffer, reads
-`RETRO_MEMORY_VIDEO_RAM=3` and serializes a Snes9x savestate. The documented
-`VRA:` block is extracted from that savestate and checked byte-for-byte against
-the live 65,536-byte VIDEO_RAM buffer. The public artifact contains synthetic
-test data only.
+The runtime lock pins pip 26.2.2, Stable-Retro 1.0.2, NumPy 2.5.5,
+Pillow 13.0.0, pytest 9.2.0 and all observed transitive dependencies. The
+runner records `pip freeze --all`, the lock/freeze SHA-256, and the Snes9x
+core metadata. The tested core is the wheel-bundled
+`stable_retro/cores/snes9x_libretro.so`, version **1.54.1 4d6b1f43**,
+3,871,360 bytes, SHA-256
+`e73550d6da1ca3f1ea221cba9563ad9093ab7646a609a461598f33a3d8989ebe`; its
+presence in the installed wheel RECORD is verified.
+
+The synthetic 32 KiB SNES probe records a 256×224 framebuffer, reads
+`RETRO_MEMORY_VIDEO_RAM=3` and serializes a Snes9x savestate. For snapshot
+`#!s9xsnp:0009`, the `VRA:` block (65,536 bytes) is extracted and checked
+byte-for-byte against live VIDEO_RAM; both hashes were
+`de2f256064a0af797747c2b97505dc0b9f3df0de4f489eac731c23ae9ca9cc31`.
+The latest run is
+https://github.com/sierbttoto/sfc-localization-harness-ci/actions/runs/50609185530
+(**Run #14: 45 passed, 0 failed**). Its public artifact contains synthetic test
+data only.
 
 The same workflow checks out the private Harness read-only and runs the private
 frame scheduler, scene-script parser, savestate/VRA parser, BPS round-trip tests,
 scene image-diff tests, 96-tile verifier tests, 2bpp decoder and Unifont kana
 matcher. Public CI never receives the commercial Ruin Arm ROM, translation
 corpus, screenshots, game savestates or real-game VRAM.
+
+**License warning:** Stable-Retro's MIT wrapper license does not change the
+separate Snes9x core license. Upstream libretro documentation marks Snes9x
+non-commercial. Do not redistribute the core or use it commercially without
+permission from the relevant rights holders:
+https://docs.libretro.com/library/snes9x/
 
 ## Private Ruin Arm emulator QA
 
