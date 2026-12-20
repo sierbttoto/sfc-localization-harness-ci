@@ -57,7 +57,17 @@ def test_render_char_with_pillow(tmp_path):
     fonts = glob.glob("/usr/share/fonts/**/*.ttf", recursive=True)
     if not fonts:
         pytest.skip("no TTF font installed")
-    bm = render_char("A", fonts[0], 16)
+    font_path = None
+    for candidate in fonts:
+        try:
+            ImageFont.truetype(candidate, 16)
+        except OSError:
+            continue
+        font_path = candidate
+        break
+    if font_path is None:
+        pytest.skip("no scalable TTF font available")
+    bm = render_char("A", font_path, 16)
     assert len(bm) == 16 and any(any(r) for r in bm)
 
 
