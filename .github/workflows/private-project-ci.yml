@@ -1,6 +1,8 @@
 name: Private Project Integration CI
 
 on:
+  push:
+    branches: [run-private-project-validation]
   workflow_dispatch:
     inputs:
       private_ref:
@@ -35,7 +37,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: sierbttoto/sfc-localization-harness
-          ref: ${{ inputs.private_ref }}
+          ref: ${{ inputs.private_ref || 'integrate/public-engine-submodule' }}
           token: ${{ secrets.PRIVATE_REPO_READ_TOKEN }}
           path: private-project
           submodules: recursive
