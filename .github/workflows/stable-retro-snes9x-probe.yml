@@ -1,6 +1,7 @@
 name: Stable-Retro Snes9x Reproducible QA Probe
 # Regression set: venv pins, core fingerprint, savestate VRA, BPS round-trip and 96 glyph tiles.
 # Runtime lock now pins pip 26.2.2 and verifies it alongside all transitive dependencies.
+# Private glyph QA regression: 96 selected slots must classify as 94 nonblank + 2 expected blank BR quadrants.
 # Duplicate masks require distinct VRAM indices; glyph selection binds candidate, atlas and code-map hashes.
 
 on:
