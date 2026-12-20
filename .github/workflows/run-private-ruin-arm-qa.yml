@@ -87,16 +87,24 @@ jobs:
           expected_candidate = os.environ["EXPECTED_CANDIDATE_SHA256"].lower()
           expected_base = os.environ["EXPECTED_BASE_SHA256"].lower()
 
-          atlas_rows = [
+          atlas_hash_rows = [
+              item for item in readback.get("assertions", [])
+              if item.get("id") == "font_atlas_payload_length"
+          ]
+          atlas_readback_rows = [
               item for item in readback.get("assertions", [])
               if item.get("id") == "font_atlas_payload_readback"
           ]
           errors = []
-          if len(atlas_rows) != 1:
-              errors.append("candidate binary readback must contain exactly one font_atlas_payload_readback assertion")
+          if len(atlas_hash_rows) != 1:
+              errors.append("candidate binary readback must contain exactly one font_atlas_payload_length assertion")
               latest_atlas_sha = None
           else:
-              latest_atlas_sha = str(atlas_rows[0].get("sha256", "")).lower()
+              latest_atlas_sha = str(atlas_hash_rows[0].get("sha256", "")).lower()
+              if atlas_hash_rows[0].get("status") != "passed" or atlas_hash_rows[0].get("bytes") != 131072:
+                  errors.append("latest VWF candidate 4-bank font atlas length/hash assertion is not passed")
+          if len(atlas_readback_rows) != 1 or atlas_readback_rows[0].get("status") != "passed":
+              errors.append("latest VWF candidate font atlas readback assertion is not passed")
 
           bindings = {
               "workflow input candidate": expected_candidate,
