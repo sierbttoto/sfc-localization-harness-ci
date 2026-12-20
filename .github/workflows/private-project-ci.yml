@@ -1,5 +1,5 @@
 name: Private Project Integration CI
-# Final private regression after candidate-builder and candidate-bound emulator QA gate changes; diagnostics are sanitized.
+# Validate new fixed-UI overlay applicator and its source/protected-range regression tests; diagnostics are sanitized.
 # Retry after repository owner added read-only private checkout secret.
 
 on:
