@@ -151,11 +151,13 @@ jobs:
             > "$RUNNER_TEMP/bps-roundtrip-summary.json"
           test -s "$RUNNER_TEMP/ruin-arm-bps-roundtrip/candidate-roundtrip-test.bps"
           test -s "$RUNNER_TEMP/ruin-arm-bps-roundtrip/candidate-from-bps.sfc"
+          export APPLIED_ROM="$RUNNER_TEMP/ruin-arm-bps-roundtrip/candidate-from-bps.sfc"
+          export EXPECTED_APPLIED_SHA256="$CANDIDATE_SHA256"
           python - <<'PY'
-          import hashlib
+          import hashlib, os
           from pathlib import Path
-          p = Path("$RUNNER_TEMP/ruin-arm-bps-roundtrip/candidate-from-bps.sfc")
-          expected = "$CANDIDATE_SHA256"
+          p = Path(os.environ["APPLIED_ROM"])
+          expected = os.environ["EXPECTED_APPLIED_SHA256"].lower()
           actual = hashlib.sha256(p.read_bytes()).hexdigest()
           if actual != expected:
               raise SystemExit(f"BPS-applied ROM is not the candidate: {actual}")
@@ -248,6 +250,7 @@ jobs:
           set +x
           QA_BRANCH="qa/ruin-arm-snes9x-${GITHUB_RUN_ID}"
           QA_DIR="private-project/nextgen/games/ruin-arm-zhTW/qa_runs/${GITHUB_RUN_ID}"
+          export QA_DIR
           mkdir -p "$QA_DIR"
           cp -a "$RUNNER_TEMP/ruin-arm-scenes"/. "$QA_DIR"/
           cp "$RUNNER_TEMP/ruin-arm-bps-roundtrip/bps-roundtrip-report.json" "$QA_DIR"/
