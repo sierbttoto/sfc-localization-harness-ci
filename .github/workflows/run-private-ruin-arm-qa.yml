@@ -99,7 +99,7 @@ jobs:
 
           game = Path("private-project/nextgen/games/ruin-arm-zhTW")
           selection = json.loads((game / "qa/glyph-tiles-96-selection.json").read_text(encoding="utf-8"))
-          scenario = json.loads((game / "qa/ruin-arm-village-house-approach-v2.json").read_text(encoding="utf-8"))
+          scenario = json.loads((game / "qa/ruin-arm-first-dialogue-continuation-v1.json").read_text(encoding="utf-8"))
           candidate_qa = json.loads((game / "analysis/unifont16-candidate-static-qa.json").read_text(encoding="utf-8"))
           expected_candidate = os.environ["EXPECTED_CANDIDATE_SHA256"].lower()
           expected_base = os.environ["EXPECTED_BASE_SHA256"].lower()
@@ -351,7 +351,7 @@ jobs:
           set +x
           python private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py \
             --rom "$RUNNER_TEMP/ruin-arm-pristine-japanese.sfc" \
-            --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-village-house-approach-v2.json \
+            --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-first-dialogue-continuation-v1.json \
             --out "$RUNNER_TEMP/ruin-arm-scenes/original" \
             --expected-sha256 "$BASE_SHA256" \
             > "$RUNNER_TEMP/original-scene-run-summary.json"
@@ -364,7 +364,7 @@ jobs:
           APPLIED="$RUNNER_TEMP/ruin-arm-bps-roundtrip/candidate-from-bps.sfc"
           python private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py \
             --rom "$APPLIED" \
-            --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-village-house-approach-v2.json \
+            --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-first-dialogue-continuation-v1.json \
             --out "$RUNNER_TEMP/ruin-arm-scenes/patched-from-bps" \
             --expected-sha256 "$CANDIDATE_SHA256" \
             > "$RUNNER_TEMP/patched-scene-run-summary.json"
