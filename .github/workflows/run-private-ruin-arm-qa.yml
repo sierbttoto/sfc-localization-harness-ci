@@ -22,37 +22,18 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - name: Require private transfer and write credentials
+      - name: Require private repository write credentials
         shell: bash
         env:
-          DROPBOX_ROM_DOWNLOAD_URL: ${{ secrets.DROPBOX_ROM_DOWNLOAD_URL }}
-          DROPBOX_BASE_ROM_DOWNLOAD_URL: ${{ secrets.DROPBOX_BASE_ROM_DOWNLOAD_URL }}
           PRIVATE_REPO_WRITE_TOKEN: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
         run: |
           set +x
-          for name in DROPBOX_ROM_DOWNLOAD_URL DROPBOX_BASE_ROM_DOWNLOAD_URL PRIVATE_REPO_WRITE_TOKEN; do
-            value="${!name}"
-            if [ -z "$value" ]; then
-              echo "::error::Missing required GitHub Actions secret: $name"
-              exit 1
-            fi
-            echo "::add-mask::$value"
-          done
-          python - <<'PY'
-          import os
-          from urllib.parse import urlparse
-          for name in ("DROPBOX_ROM_DOWNLOAD_URL", "DROPBOX_BASE_ROM_DOWNLOAD_URL"):
-              parsed = urlparse(os.environ[name])
-              host = (parsed.hostname or "").lower()
-              allowed = (
-                  host == "dropbox.com" or host.endswith(".dropbox.com")
-                  or host == "dropboxusercontent.com" or host.endswith(".dropboxusercontent.com")
-                  or host == "dropboxapi.com" or host.endswith(".dropboxapi.com")
-              )
-              if parsed.scheme != "https" or not allowed or not parsed.query:
-                  raise SystemExit(f"{name} must be a single-use HTTPS Dropbox download URL.")
-          print("Both private one-time transfer URLs passed host/HTTPS validation; URL contents remain masked.")
-          PY
+          if [ -z "$PRIVATE_REPO_WRITE_TOKEN" ]; then
+            echo "::error::Missing private repository QA write credential."
+            exit 1
+          fi
+          echo "::add-mask::$PRIVATE_REPO_WRITE_TOKEN"
+          echo "Private repository credential is present and masked."
 
       - name: Check out the private Harness
         uses: actions/checkout@v4
@@ -62,6 +43,43 @@ jobs:
           token: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
           path: private-project
           persist-credentials: true
+
+      - name: Load and mask one-time Dropbox URLs from the private QA manifest
+        shell: bash
+        env:
+          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 }}
+          EXPECTED_BASE_SHA256: ${{ inputs.base_rom_sha256 }}
+        run: |
+          set +x
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          from urllib.parse import urlparse
+          path = Path("private-project/nextgen/games/ruin-arm-zhTW/qa/runtime-transfer-once.json")
+          data = json.loads(path.read_text(encoding="utf-8"))
+          entries = (
+              ("DROPBOX_BASE_ROM_DOWNLOAD_URL", data.get("base_rom_download_url"), os.environ["EXPECTED_BASE_SHA256"].lower(), data.get("base_rom_sha256", "").lower()),
+              ("DROPBOX_ROM_DOWNLOAD_URL", data.get("candidate_rom_download_url"), os.environ["EXPECTED_CANDIDATE_SHA256"].lower(), data.get("candidate_sha256", "").lower()),
+          )
+          for name, url, expected_hash, manifest_hash in entries:
+              if manifest_hash != expected_hash:
+                  raise SystemExit(f"{name} manifest SHA-256 does not match the workflow input.")
+              if not isinstance(url, str) or not url or "\n" in url or "\r" in url:
+                  raise SystemExit(f"{name} is missing or malformed.")
+              parsed = urlparse(url)
+              host = (parsed.hostname or "").lower()
+              allowed = (
+                  host == "dropbox.com" or host.endswith(".dropbox.com")
+                  or host == "dropboxusercontent.com" or host.endswith(".dropboxusercontent.com")
+                  or host == "dropboxapi.com" or host.endswith(".dropboxapi.com")
+              )
+              if parsed.scheme != "https" or not allowed or not parsed.query:
+                  raise SystemExit(f"{name} is not a valid one-time HTTPS Dropbox URL.")
+              print("::add-mask::" + url)
+              with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+                  env.write(name + "=" + url + "\n")
+          print("Private transfer manifest verified; both one-time URLs are masked.")
+          PY
 
       - name: Set up pinned Python
         uses: actions/setup-python@v5
@@ -261,8 +279,6 @@ jobs:
       - name: Download pristine source and candidate once, then verify both identities
         shell: bash
         env:
-          DROPBOX_ROM_DOWNLOAD_URL: ${{ secrets.DROPBOX_ROM_DOWNLOAD_URL }}
-          DROPBOX_BASE_ROM_DOWNLOAD_URL: ${{ secrets.DROPBOX_BASE_ROM_DOWNLOAD_URL }}
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 }}
           EXPECTED_BASE_SHA256: ${{ inputs.base_rom_sha256 }}
         run: |
@@ -450,6 +466,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$QA_BRANCH"
           DIAG_REPO_PATH="nextgen/games/ruin-arm-zhTW/qa_diagnostics/$GITHUB_RUN_ID"
+          git rm -f nextgen/games/ruin-arm-zhTW/qa/runtime-transfer-once.json
           git add "$DIAG_REPO_PATH"
           while IFS= read -r -d '' vram_file; do
             git add -f "$vram_file"
