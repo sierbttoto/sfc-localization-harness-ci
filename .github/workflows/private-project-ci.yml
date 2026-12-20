@@ -77,7 +77,8 @@ jobs:
               reason="${detail##* - }"
               fingerprint="$(printf '%s' "$nodeid" | sha256sum | cut -c1-16)"
               error_type="$(printf '%s' "$reason" | grep -oE '[A-Za-z]+(Error|Exception)' | head -n 1 || true)"
-              echo "::notice::Anonymous test failure fingerprint=$fingerprint type=${error_type:-unknown}"
+              safe_reason="$(printf '%s' "$reason" | sed -E 's/[^A-Za-z0-9 _:-]/?/g' | cut -c1-100)"
+              echo "::notice::Anonymous test failure fingerprint=$fingerprint type=${error_type:-unknown} reason=${safe_reason:-unavailable}"
             done
             exit "$status"
           fi
