@@ -1,0 +1,6 @@
+Ruin Arm private runtime QA dispatch marker
+Requested: 2026-12-20
+Base SHA-256: 5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364
+Candidate SHA-256: 28fad78df98881dc6b55f61fe3513bd55f2da61b452a73d41a8d734f02cd13e2
+Purpose: rerun real Snes9x QA with private diagnostics captured on both pass and failure.
+The workflow preflight validates repository token permissions and Dropbox URL syntax before dispatch.
