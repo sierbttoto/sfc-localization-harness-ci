@@ -1,5 +1,5 @@
 name: Private Project Integration CI
-# Revalidate canonical VWF-only build and ensure fixed UI stays behind the emulator-bound overlay gate; diagnostics are sanitized.
+# Validate grouped two-glyph special-menu overlay, 578 fixed fields, and emulator-bound apply gate; diagnostics are sanitized.
 # Retry after repository owner added read-only private checkout secret.
 
 on:
