@@ -105,7 +105,7 @@ byte-for-byte against live VIDEO_RAM; both hashes were
 `de2f256064a0af797747c2b97505dc0b9f3df0de4f489eac731c23ae9ca9cc31`.
 The latest run is
 https://github.com/sierbttoto/sfc-localization-harness-ci/actions/runs/50609702242
-(**Run #15: 48 passed, 0 failed**, including duplicate-mask multiplicity checks requiring distinct VRAM tile indices). Its public artifact contains synthetic test
+(**Run #16: 51 passed, 0 failed**, including duplicate-mask multiplicity checks requiring distinct VRAM tile indices). Its public artifact contains synthetic test
 data only.
 
 The same workflow checks out the private Harness read-only and runs the private
@@ -126,7 +126,7 @@ https://docs.libretro.com/library/snes9x/
 
 The workflow reads the generated `.bps` file back from disk, applies it to the pristine source ROM, and proves the patched bytes and SHA-256 equal the candidate. **Only the ROM produced by applying the BPS to the pristine source is used as the patched emulator input.**
 
-The original source and the BPS-applied candidate run under the same frame-script JSON and Snes9x core SHA-256. Each named scene stores PNG, Snes9x savestate and the extracted `VRA:` block. The comparison stage requires the two opening-dialogue scenes to be pixel-different; it will fail if the patch appears not to affect those scenes. A candidate-bound font manifest then verifies the selected 24 CJK glyphs × four 8×8 quadrants (96 expected tile masks) across the captured patched-scene VRA dumps.
+The original source and the BPS-applied candidate run under the same frame-script JSON and Snes9x core SHA-256. Each named scene stores PNG, Snes9x savestate and the extracted `VRA:` block. The comparison stage requires the two opening-dialogue scenes to be pixel-different; it will fail if the patch appears not to affect those scenes. A candidate-bound font manifest accounts for all 96 positions across the selected 24 CJK glyphs × four 8×8 quadrants: 94 nonblank masks and two expected blank bottom-right (BR) quadrants. Only the 94 nonblank masks count as positive VRA evidence; blank slots remain listed but are never searched as success cases. Identical nonblank masks require distinct physical VRAM tile indices. The two dialogue checkpoints (`opening_dialogue_text` and `opening_dialogue_second_message`) are saved separately and both must be visibly different between the original and BPS-applied candidate.
 
 All game screenshots, savestates, VRAM dumps, environment fingerprints, BPS reports, comparison images and glyph reports are committed to a new branch in the **private** Harness repository. The public CI repo receives no commercial ROM, game screenshots, game savestates, real-game VRAM or translation content. Source ROM, candidate ROM, generated BPS and BPS-applied ROM are removed from the ephemeral runner and never committed.
 
