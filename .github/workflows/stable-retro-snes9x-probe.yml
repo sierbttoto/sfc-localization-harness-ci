@@ -64,10 +64,22 @@ jobs:
             private-project/nextgen/tests/test_ruin_arm_stable_retro_runner.py \
             private-project/nextgen/tests/test_kana_vram_match.py
 
-      - name: Boot synthetic SNES ROM, step 120 frames and capture PNG
+      - name: Boot synthetic SNES ROM, step 120 frames and capture PNG plus VRAM
         run: python tools/runtime/snes9x_pypi_probe.py
 
-      - name: Upload real emulator probe evidence
+      - name: Run full kana scan against synthetic 64 KiB Snes9x VRAM
+        run: |
+          VRAM="artifacts/stable-retro-snes9x-probe/snes9x-probe-vram.bin"
+          test -s "$VRAM"
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/kana_vram_match.py \
+            --template-pack private-project/nextgen/games/ruin-arm-zhTW/data/unifont-tsource-18.0.02-kana-templates.json.gz.b64 \
+            --tile-dump "$VRAM" --width-tiles 1 --height-tiles 2 \
+            --ink-index 1 --background-index 3 --scan-all --stride-tiles 1 \
+            --top-k 3 --max-shift 0 --min-ink-pixels 4 \
+            --report artifacts/stable-retro-snes9x-probe/synthetic-kana-scan.json
+          test -s artifacts/stable-retro-snes9x-probe/synthetic-kana-scan.json
+
+      - name: Upload synthetic emulator and kana evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
