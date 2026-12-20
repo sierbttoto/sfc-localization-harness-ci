@@ -361,6 +361,7 @@ jobs:
             --original-dir "$RUNNER_TEMP/ruin-arm-scenes/original" \
             --patched-dir "$RUNNER_TEMP/ruin-arm-scenes/patched-from-bps" \
             --out-dir "$RUNNER_TEMP/ruin-arm-scenes/diff" \
+            --expected-different sibling_name_confirmation \
             --expected-different opening_dialogue_text \
             --expected-different opening_dialogue_second_message \
             > "$RUNNER_TEMP/scene-comparison-summary.json"
@@ -369,13 +370,13 @@ jobs:
         if: always()
         shell: bash
         env:
-          BASE_SHA256: \${{ inputs.base_rom_sha256 }}
-          CANDIDATE_SHA256: \${{ inputs.candidate_sha256 }}
-          SCENE_COMPARISON_OUTCOME: \${{ steps.scene_comparison.outcome }}
+          BASE_SHA256: ${{ inputs.base_rom_sha256 }}
+          CANDIDATE_SHA256: ${{ inputs.candidate_sha256 }}
+          SCENE_COMPARISON_OUTCOME: ${{ steps.scene_comparison.outcome }}
         run: |
           set +x
-          QA_BRANCH="qa/ruin-arm-diagnostic-\${GITHUB_RUN_ID}"
-          QA_DIR="private-project/nextgen/games/ruin-arm-zhTW/qa_diagnostics/\${GITHUB_RUN_ID}"
+          QA_BRANCH="qa/ruin-arm-diagnostic-$GITHUB_RUN_ID"
+          QA_DIR="private-project/nextgen/games/ruin-arm-zhTW/qa_diagnostics/$GITHUB_RUN_ID"
           mkdir -p "$QA_DIR/original" "$QA_DIR/patched-from-bps" "$QA_DIR/diff"
 
           for side in original patched-from-bps; do
@@ -448,8 +449,12 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$QA_BRANCH"
-          git add "nextgen/games/ruin-arm-zhTW/qa_diagnostics/\${GITHUB_RUN_ID}"
-          git commit -m "Preserve private Ruin Arm scene diagnostics \${GITHUB_RUN_ID}"
+          DIAG_REPO_PATH="nextgen/games/ruin-arm-zhTW/qa_diagnostics/$GITHUB_RUN_ID"
+          git add "$DIAG_REPO_PATH"
+          while IFS= read -r -d '' vram_file; do
+            git add -f "$vram_file"
+          done < <(find "$DIAG_REPO_PATH" -type f -name '*.vram.bin' -print0)
+          git commit -m "Preserve private Ruin Arm scene diagnostics $GITHUB_RUN_ID"
           git push origin "$QA_BRANCH"
           echo "Scene PNGs, comparison report and VRAM dumps preserved only in the private Harness branch $QA_BRANCH."
 
