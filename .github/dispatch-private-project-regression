@@ -19,3 +19,4 @@ Run regression after optional world-map Asar hooks and manifest-bound candidate-
 Retry full private regression after aligning generated world-map assembly test with build definitions.
 
 Run full private pytest suite after optional world-map Asar smoke integration.
+Run private NextGen synthetic regression after adding simultaneous SELECT+A chord support and name-entry/world-map diagnostic scenarios. ROM binaries are not used.
