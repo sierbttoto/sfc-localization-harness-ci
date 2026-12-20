@@ -1,0 +1,67 @@
+name: Private Harness Regression (on demand)
+
+on:
+  push:
+    paths:
+      - ".github/dispatch-private-project-regression"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  private-project-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Require read-only private repository token
+        shell: bash
+        env:
+          PRIVATE_REPO_READ_TOKEN: ${{ secrets.PRIVATE_REPO_READ_TOKEN }}
+        run: |
+          set +x
+          if [ -z "$PRIVATE_REPO_READ_TOKEN" ]; then
+            echo "::error::Missing PRIVATE_REPO_READ_TOKEN in this public CI repository."
+            exit 1
+          fi
+          echo "::add-mask::$PRIVATE_REPO_READ_TOKEN"
+
+      - name: Check out private Harness implementation
+        uses: actions/checkout@v4
+        with:
+          repository: sierbttoto/sfc-localization-harness
+          ref: feat/ruin-arm-nextgen-adapter
+          token: ${{ secrets.PRIVATE_REPO_READ_TOKEN }}
+          path: private-project
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install private NextGen test dependencies
+        working-directory: private-project/nextgen
+        shell: bash
+        run: |
+          if ! python -m pip install --disable-pip-version-check -e ".[dev]" > "$RUNNER_TEMP/private-install.log" 2>&1; then
+            echo "::error::Private project dependency installation failed. Detailed output is suppressed."
+            exit 1
+          fi
+          echo "Private NextGen package and test dependencies installed."
+
+      - name: Run complete private synthetic regression suite
+        working-directory: private-project/nextgen
+        shell: bash
+        run: |
+          set +e
+          python -m pytest -q --tb=no --disable-warnings > "$RUNNER_TEMP/private-pytest.log" 2>&1
+          status=$?
+          set -e
+          summary="$(grep -Eo '[0-9]+ passed(, [0-9]+ skipped)?' "$RUNNER_TEMP/private-pytest.log" | tail -n 1 || true)"
+          if [ "$status" -ne 0 ]; then
+            echo "::error::Private NextGen synthetic regression suite failed (exit code $status). Details are suppressed."
+            exit "$status"
+          fi
+          echo "Private NextGen synthetic regression suite passed: ${summary:-summary unavailable}."
