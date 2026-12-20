@@ -1,5 +1,5 @@
 name: Private Project Integration CI
-# Validate merged Ruin Arm branch after guarded NextGen candidate build integration; diagnostics are sanitized.
+# Final private regression after emulator/patch stage override integration; diagnostics are sanitized.
 # Retry after repository owner added read-only private checkout secret.
 
 on:
