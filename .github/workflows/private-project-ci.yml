@@ -59,22 +59,20 @@ jobs:
           echo "Private NextGen package and test dependencies installed."
 
       - name: Run private synthetic regression suite without publishing test details
+        id: pytest
+        continue-on-error: true
         working-directory: private-project/nextgen
         run: |
           set +e
           python -m pytest -q --tb=no --disable-warnings > "$RUNNER_TEMP/private-pytest.log" 2>&1
           status=$?
           set -e
+          summary="$(grep -Eo '[0-9]+ (passed|failed|skipped|error|errors)' "$RUNNER_TEMP/private-pytest.log" | tail -n 4 | tr '\n' ' ' || true)"
           if [ "$status" -ne 0 ]; then
-            echo "::error::Private NextGen regression suite failed (exit code $status). Detailed test output is suppressed from public logs."
+            echo "::error::Private NextGen regression suite failed (exit code $status). Sanitized totals: ${summary:-unavailable}. Test names and details remain suppressed."
             exit "$status"
           fi
-          summary="$(grep -Eo '[0-9]+ passed(, [0-9]+ skipped)?' "$RUNNER_TEMP/private-pytest.log" | tail -n 1 || true)"
-          if [ -n "$summary" ]; then
-            echo "Private NextGen synthetic regression suite passed: $summary"
-          else
-            echo "Private NextGen pytest command passed; no summary line was detected."
-          fi
+          echo "Private NextGen synthetic regression suite passed: ${summary:-pytest completed; summary unavailable}"
 
       - name: Install Asar build dependencies
         run: sudo apt-get update -qq && sudo apt-get install -y -qq cmake g++
@@ -88,6 +86,14 @@ jobs:
           test -n "$ASAR_BIN"
           echo "ASAR_BIN=$ASAR_BIN" >> "$GITHUB_ENV"
           echo "Official Asar v1.91 built successfully."
+
+      - name: Enforce private regression result
+        if: always()
+        run: |
+          if [ "${{ steps.pytest.outcome }}" != "success" ]; then
+            echo "::error::Private NextGen regression tests did not pass. See sanitized totals above; private test details were not published."
+            exit 1
+          fi
 
       - name: Assemble VWF hooks on a synthetic LoROM fixture only
         working-directory: private-project/nextgen/games/ruin-arm-zhTW
