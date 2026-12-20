@@ -28,7 +28,7 @@ jobs:
       - name: Require the private Harness write token
         shell: bash
         env:
-          PRIVATE_REPO_WRITE_TOKEN: \${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
+          PRIVATE_REPO_WRITE_TOKEN: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
         run: |
           set +x
           if [ -z "$PRIVATE_REPO_WRITE_TOKEN" ]; then
@@ -40,8 +40,8 @@ jobs:
       - name: Check and mask one-time Dropbox URLs
         shell: bash
         env:
-          WORLD_MAP_BASE_URL: \${{ secrets.DROPBOX_RUIN_ARM_WORLD_MAP_BASE_URL }}
-          WORLD_MAP_CANDIDATE_URL: \${{ secrets.DROPBOX_RUIN_ARM_WORLD_MAP_CANDIDATE_URL }}
+          WORLD_MAP_BASE_URL: ${{ secrets.DROPBOX_RUIN_ARM_WORLD_MAP_BASE_URL }}
+          WORLD_MAP_CANDIDATE_URL: ${{ secrets.DROPBOX_RUIN_ARM_WORLD_MAP_CANDIDATE_URL }}
         run: |
           set +x
           python - <<'PY'
@@ -73,15 +73,15 @@ jobs:
         with:
           repository: sierbttoto/sfc-localization-harness
           ref: feat/ruin-arm-nextgen-adapter
-          token: \${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
+          token: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
           path: private-project
           persist-credentials: true
 
       - name: Verify candidate, map report and scene-script bindings
         shell: bash
         env:
-          EXPECTED_CANDIDATE_SHA256: \${{ inputs.candidate_sha256 }}
-          EXPECTED_BASE_SHA256: \${{ inputs.base_rom_sha256 }}
+          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 }}
+          EXPECTED_BASE_SHA256: ${{ inputs.base_rom_sha256 }}
         run: |
           python - <<'PY'
           import json, os
@@ -162,8 +162,8 @@ jobs:
       - name: Download pristine ROM and combined candidate once
         shell: bash
         env:
-          EXPECTED_CANDIDATE_SHA256: \${{ inputs.candidate_sha256 }}
-          EXPECTED_BASE_SHA256: \${{ inputs.base_rom_sha256 }}
+          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 }}
+          EXPECTED_BASE_SHA256: ${{ inputs.base_rom_sha256 }}
         run: |
           set +x
           BASE="$RUNNER_TEMP/ruin-arm-pristine-japanese.sfc"
@@ -196,8 +196,8 @@ jobs:
 
       - name: Verify BPS round-trip without creating a release patch
         env:
-          BASE_SHA256: \${{ inputs.base_rom_sha256 }}
-          CANDIDATE_SHA256: \${{ inputs.candidate_sha256 }}
+          BASE_SHA256: ${{ inputs.base_rom_sha256 }}
+          CANDIDATE_SHA256: ${{ inputs.candidate_sha256 }}
         run: |
           python private-project/nextgen/games/ruin-arm-zhTW/tools/verify_bps_roundtrip.py \
             --source "$RUNNER_TEMP/ruin-arm-pristine-japanese.sfc" \
@@ -221,7 +221,7 @@ jobs:
 
       - name: Run world-map scenario on the exact combined candidate
         env:
-          EXPECTED_CANDIDATE_SHA256: \${{ inputs.candidate_sha256 }}
+          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 }}
         run: |
           python private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py \
             --rom "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
@@ -285,7 +285,7 @@ jobs:
         if: always()
         shell: bash
         env:
-          PRIVATE_REPO_WRITE_TOKEN: \${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
+          PRIVATE_REPO_WRITE_TOKEN: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
         run: |
           set +x
           SRC="$RUNNER_TEMP/ruin-arm-worldmap-scenes"
@@ -293,8 +293,8 @@ jobs:
             echo "No world-map runtime evidence was produced; skipping private evidence commit."
             exit 0
           fi
-          QA_BRANCH="qa/ruin-arm-worldmap-\${GITHUB_RUN_ID}"
-          QA_DIR="private-project/nextgen/games/ruin-arm-zhTW/qa_runs/\${GITHUB_RUN_ID}-worldmap"
+          QA_BRANCH="qa/ruin-arm-worldmap-${GITHUB_RUN_ID}"
+          QA_DIR="private-project/nextgen/games/ruin-arm-zhTW/qa_runs/${GITHUB_RUN_ID}-worldmap"
           mkdir -p "$QA_DIR"
           cp "$SRC"/scene-*.png "$QA_DIR/" 2>/dev/null || true
           cp "$SRC"/scene-*.vram.bin "$QA_DIR/" 2>/dev/null || true
@@ -311,8 +311,12 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$QA_BRANCH"
-          git add "nextgen/games/ruin-arm-zhTW/qa_runs/\${GITHUB_RUN_ID}-worldmap"
-          git commit -m "Add private Ruin Arm world-map QA evidence \${GITHUB_RUN_ID}"
+          git add "nextgen/games/ruin-arm-zhTW/qa_runs/${GITHUB_RUN_ID}-worldmap"
+          # The private project ignores *.bin globally; force-add only verified VRAM evidence.
+          while IFS= read -r -d '' vram_file; do
+            git add -f "$vram_file"
+          done < <(find "nextgen/games/ruin-arm-zhTW/qa_runs/${GITHUB_RUN_ID}-worldmap" -type f -name '*.vram.bin' -print0)
+          git commit -m "Add private Ruin Arm world-map QA evidence ${GITHUB_RUN_ID}"
           git push origin "$QA_BRANCH"
           echo "Sanitized world-map QA evidence pushed only to private Harness branch $QA_BRANCH."
 
