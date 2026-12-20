@@ -6,7 +6,7 @@ on:
       candidate_sha256:
         description: SHA-256 of the private 4 MiB Japanese-to-Traditional-Chinese candidate
         required: true
-        default: 3b8894427e58178043711030e077f76b9d58479c425886bea43f1aaa4be4a2ba
+        default: 28fad78df98881dc6b55f61fe3513bd55f2da61b452a73d41a8d734f02cd13e2
         type: string
       base_rom_sha256:
         description: SHA-256 of the pristine Japanese 2.5 MiB base ROM
@@ -82,34 +82,22 @@ jobs:
           game = Path("private-project/nextgen/games/ruin-arm-zhTW")
           selection = json.loads((game / "qa/glyph-tiles-96-selection.json").read_text(encoding="utf-8"))
           scenario = json.loads((game / "qa/ruin-arm-opening-dialogue-scenario-v1.json").read_text(encoding="utf-8"))
-          assembly = json.loads((game / "analysis/vwf-candidate-assembly-report.json").read_text(encoding="utf-8"))
-          readback = json.loads((game / "analysis/candidate-binary-readback-verification-2026-12-20.json").read_text(encoding="utf-8"))
+          candidate_qa = json.loads((game / "analysis/unifont16-candidate-static-qa.json").read_text(encoding="utf-8"))
           expected_candidate = os.environ["EXPECTED_CANDIDATE_SHA256"].lower()
           expected_base = os.environ["EXPECTED_BASE_SHA256"].lower()
-
-          atlas_hash_rows = [
-              item for item in readback.get("assertions", [])
-              if item.get("id") == "font_atlas_payload_length"
-          ]
-          atlas_readback_rows = [
-              item for item in readback.get("assertions", [])
-              if item.get("id") == "font_atlas_payload_readback"
-          ]
+          candidate = candidate_qa.get("output_candidate", {})
+          source = candidate_qa.get("source_rom", {})
+          atlas = candidate_qa.get("font_atlas", {})
+          map_identity = candidate_qa.get("glyph_code_map", {})
+          static_glyphs = candidate_qa.get("glyph_selection_static", {})
           errors = []
-          if len(atlas_hash_rows) != 1:
-              errors.append("candidate binary readback must contain exactly one font_atlas_payload_length assertion")
-              latest_atlas_sha = None
-          else:
-              latest_atlas_sha = str(atlas_hash_rows[0].get("sha256", "")).lower()
-              if atlas_hash_rows[0].get("status") != "passed" or atlas_hash_rows[0].get("bytes") != 131072:
-                  errors.append("latest VWF candidate 4-bank font atlas length/hash assertion is not passed")
-          if len(atlas_readback_rows) != 1 or atlas_readback_rows[0].get("status") != "passed":
-              errors.append("latest VWF candidate font atlas readback assertion is not passed")
+
+          if candidate_qa.get("status") != "combined_choice_spacing_and_currency_digit_candidate_static_qa_passed_runtime_pending":
+              errors.append("The Unifont 16px candidate static-QA identity report is not in the expected passed/pending state.")
 
           bindings = {
               "workflow input candidate": expected_candidate,
-              "latest VWF assembly candidate": str(assembly.get("candidate_sha256", "")).lower(),
-              "candidate binary readback": str(readback.get("candidate", {}).get("sha256", "")).lower(),
+              "Unifont 16px static-QA candidate": str(candidate.get("sha256", "")).lower(),
               "glyph selection candidate": str(selection.get("candidate_sha256", "")).lower(),
               "scene scenario candidate": str(scenario.get("candidate_sha256", "")).lower(),
           }
@@ -119,19 +107,60 @@ jobs:
 
           source_hashes = {
               "workflow input base": expected_base,
-              "assembly source ROM": str(assembly.get("original_rom_sha256", "")).lower(),
-              "scenario base ROM": str(scenario.get("base_rom_sha256", "")).lower(),
+              "Unifont 16px static-QA source ROM": str(source.get("sha256", "")).lower(),
+              "scene scenario base ROM": str(scenario.get("base_rom_sha256", "")).lower(),
           }
           for label, actual in source_hashes.items():
               if actual != expected_base:
                   errors.append(f"{label} SHA-256 {actual or '<missing>'} != workflow input {expected_base}")
 
           selection_atlas = str(selection.get("candidate_atlas_reference_sha256", "")).lower()
-          if latest_atlas_sha and selection_atlas != latest_atlas_sha:
+          report_atlas = str(atlas.get("sha256", "")).lower()
+          if selection_atlas != report_atlas:
               errors.append(
                   f"glyph selection atlas SHA-256 {selection_atlas or '<missing>'} "
-                  f"!= latest VWF candidate atlas SHA-256 {latest_atlas_sha}"
+                  f"!= Unifont 16px candidate atlas SHA-256 {report_atlas or '<missing>'}"
               )
+
+          selection_map = str(selection.get("glyph_code_map_source_sha256", "")).lower()
+          report_map = str(map_identity.get("sha256", "")).lower()
+          if selection_map != report_map or selection.get("glyph_code_map_verified") is not True:
+              errors.append("Glyph selection code-map source SHA-256 or verified attestation does not match the candidate identity report.")
+
+          selected_pairs = [
+              [item.get("character"), str(item.get("code", "")).upper()]
+              for item in selection.get("glyphs", [])
+          ]
+          if selected_pairs != static_glyphs.get("entries"):
+              errors.append("The 24 selected character/code pairs differ from the independently verified candidate atlas selection.")
+
+          required_glyph_metrics = {
+              "expected_glyph_count": 24,
+              "expected_tile_slots": 96,
+              "nonblank_tiles": 94,
+              "expected_blank_tiles": 2,
+              "expected_blank_quadrant": "BR",
+              "expected_blank_glyph_count": 2,
+              "expected_blank_glyphs": ["子", "了"],
+              "all_96_slots_classified": True,
+          }
+          for key, value in required_glyph_metrics.items():
+              if selection.get("expected_glyph_count", 24) != 24 and key == "expected_glyph_count":
+                  errors.append("Glyph selection must contain exactly 24 entries.")
+              elif key not in {"expected_glyph_count"} and selection.get(
+                  {
+                      "expected_tile_slots": "expected_tile_count",
+                      "nonblank_tiles": "expected_nonblank_tile_count",
+                      "expected_blank_tiles": "expected_blank_tile_count",
+                      "expected_blank_quadrant": "expected_blank_quadrant",
+                      "expected_blank_glyph_count": "expected_blank_glyph_count",
+                      "expected_blank_glyphs": "expected_blank_glyphs",
+                  }.get(key, key),
+                  None
+              ) != value:
+                  errors.append(f"Glyph selection {key} does not match the required candidate-bound value.")
+          if len(selection.get("glyphs", [])) != 24:
+              errors.append(f"Glyph selection contains {len(selection.get('glyphs', []))} entries; expected 24.")
 
           if errors:
               print("::error::Candidate-binding preflight blocked before any Dropbox URL was requested:")
@@ -139,7 +168,8 @@ jobs:
                   print(" - " + item)
               raise SystemExit(1)
 
-          print("Candidate, source ROM, scene script and glyph atlas bindings all match.")
+          print("Unifont 16px candidate, source ROM, scene script, glyph code map and 94/2 atlas selection all match.")
+
           PY
 
       - name: Create isolated virtual environment
