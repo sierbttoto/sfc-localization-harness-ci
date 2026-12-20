@@ -1,5 +1,5 @@
 name: Private Project Integration CI
-# Re-run fixed-UI overlay applicator tests with complete 412-range synthetic manifest; diagnostics are sanitized.
+# Validate emulator-gated fixed-UI applicator signatures and matching-candidate evidence; diagnostics are sanitized.
 # Retry after repository owner added read-only private checkout secret.
 
 on:
