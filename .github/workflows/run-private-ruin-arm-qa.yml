@@ -144,20 +144,25 @@ jobs:
               "expected_blank_glyphs": ["子", "了"],
               "all_96_slots_classified": True,
           }
+          if (
+              static_glyphs.get("expected_glyph_count") != required_glyph_metrics["expected_glyph_count"]
+              or static_glyphs.get("expected_tile_slots") != required_glyph_metrics["expected_tile_slots"]
+          ):
+              errors.append("Candidate static report must classify exactly 24 glyphs and 96 tile positions.")
           for key, value in required_glyph_metrics.items():
-              if selection.get("expected_glyph_count", 24) != 24 and key == "expected_glyph_count":
-                  errors.append("Glyph selection must contain exactly 24 entries.")
-              elif key not in {"expected_glyph_count"} and selection.get(
-                  {
-                      "expected_tile_slots": "expected_tile_count",
-                      "nonblank_tiles": "expected_nonblank_tile_count",
-                      "expected_blank_tiles": "expected_blank_tile_count",
-                      "expected_blank_quadrant": "expected_blank_quadrant",
-                      "expected_blank_glyph_count": "expected_blank_glyph_count",
-                      "expected_blank_glyphs": "expected_blank_glyphs",
-                  }.get(key, key),
-                  None
-              ) != value:
+              if key == "expected_glyph_count":
+                  continue
+              if static_glyphs.get(key) != value:
+                  errors.append(f"Candidate static report {key} does not match the required 94/2 result.")
+          selection_metrics = {
+              "expected_nonblank_tile_count": 94,
+              "expected_blank_tile_count": 2,
+              "expected_blank_quadrant": "BR",
+              "expected_blank_glyph_count": 2,
+              "expected_blank_glyphs": ["子", "了"],
+          }
+          for key, value in selection_metrics.items():
+              if selection.get(key) != value:
                   errors.append(f"Glyph selection {key} does not match the required candidate-bound value.")
           if len(selection.get("glyphs", [])) != 24:
               errors.append(f"Glyph selection contains {len(selection.get('glyphs', []))} entries; expected 24.")
