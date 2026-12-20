@@ -12,3 +12,5 @@ Run revised no-input cold-boot scan; capture 23 Snes9x checkpoints and verify ca
 Next calibration: cold boot to frame 8000 title logo, then START and staged A presses with screenshots after each input; continue independent 96-glyph VRAM verification.
 
 Test one additional START after the title/copyright screen; preserve scene images and VRAM evidence, keep the 96-tile check independent.
+
+Select the verified 開始 item from the title menu, preserve post-selection story screens and VRAM, and run independent 96-tile candidate glyph checks.
