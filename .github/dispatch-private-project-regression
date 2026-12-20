@@ -7,3 +7,5 @@ This workflow does not download or use any commercial ROM, BPS patch, Dropbox li
 Retry after adding sanitized failure summaries.
 
 Retry after synchronizing name-entry scene sequence assertions.
+
+Run private regression after name-entry grid builder and quadrant tests were added.
