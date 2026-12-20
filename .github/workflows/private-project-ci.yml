@@ -1,4 +1,5 @@
 name: Private Project Integration CI
+# Retry after repository owner added read-only private checkout secret.
 
 on:
   push:
