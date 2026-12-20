@@ -105,7 +105,7 @@ byte-for-byte against live VIDEO_RAM; both hashes were
 `de2f256064a0af797747c2b97505dc0b9f3df0de4f489eac731c23ae9ca9cc31`.
 The latest run is
 https://github.com/sierbttoto/sfc-localization-harness-ci/actions/runs/50609702242
-(**Run #17: 54 passed, 0 failed**, including strict 94-nonblank / 2-expected-blank BR classification, blank-quadrant rejection, and duplicate-mask multiplicity checks requiring distinct VRAM tile indices). Its public artifact contains synthetic test
+(**Run #18: 56 passed, 0 failed**, including 94-nonblank / 2-expected-blank BR classification, exact blank-glyph identity checks for 子 and 了, blank-quadrant rejection, and duplicate-mask multiplicity checks requiring distinct VRAM tile indices). Synthetic Snes9x artifact: `17361040062`. Its public artifact contains synthetic test
 data only.
 
 The same workflow checks out the private Harness read-only and runs the private
