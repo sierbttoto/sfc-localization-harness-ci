@@ -61,3 +61,21 @@ expires or is no longer needed.
 This is an optional validation bridge, not a reason to make the private repository
 public. The private PR remains unmerged until its own integration requirements
 are satisfied.
+
+
+## Synced NextGen engine snapshot
+
+The `nextgen/` directory contains only the game-agnostic Python engine
+(`sfcloc/`), its synthetic regression tests, and its package metadata, synced
+from the private workspace's `feat/nextgen-sfc-autoloc-architecture` branch.
+
+The optional ROM-backed Breath of Fire regression test was deliberately removed
+from the public test copy. No `nextgen/games/` folder, game-specific encoding
+table, translation corpus, extracted dialogue, ROM image, relocation evidence,
+or game-specific assembly source is published here.
+
+CI runs the synced NextGen tests independently on Python 3.11, 3.12, and 3.13.
+The existing Asar job assembles a tiny generated 65c816 test patch against a
+synthetic blank ROM. Game-specific VWF assembly and private game-project checks
+remain in the private repository and are reached only through the manual,
+read-only integration workflow.
