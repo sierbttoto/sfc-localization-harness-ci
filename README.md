@@ -24,3 +24,40 @@ GitHub Actions builds official Asar v1.91 and assembles a tiny synthetic 65c816 
 
 ## Safety boundary
 This repository is not a playable-ROM builder. It contains no game ROM, game-specific relocation payload, private translation corpus, or secrets. Actual game builds and emulator QA remain in the private project repository and must be independently verified.
+
+
+## Private game-project validation (manual)
+
+The public engine CI remains fully independent of commercial game data. To validate
+the separate private Ruin Arm project without consuming its private-repository
+GitHub-hosted runner allowance, this repository also provides a **manual-only**
+workflow: `.github/workflows/private-project-ci.yml`.
+
+It checks out the private repository at a selected branch/commit, initializes its
+pinned public engine submodule, runs the private synthetic regression suite, builds
+Asar v1.91, and assembles the VWF candidate on a synthetic LoROM fixture only.
+It does **not** download or use the commercial ROM, does not create a playable ROM,
+and does not publish test logs, test names, translations, or source files. Public
+workflow logs show only pass counts or generic failure messages.
+
+### One-time setup
+
+1. Create a **fine-grained personal access token** with access to only
+   `sierbttoto/sfc-localization-harness`, granting **Contents: Read-only**.
+   Give it a short expiration (for example, 30 days). Do not use a classic PAT.
+2. In this public repository, open **Settings → Secrets and variables → Actions →
+   New repository secret**.
+3. Name the secret `PRIVATE_REPO_READ_TOKEN` and paste the token value. Never
+   paste the token into a chat, issue, commit, or workflow file.
+4. Open **Actions → Private Project Integration CI → Run workflow**. The default
+   ref is `integrate/public-engine-submodule`; a commit SHA can also be entered
+   to validate an exact snapshot.
+
+The workflow is manual-only and its checkout step uses `persist-credentials: false`.
+The credential is not passed to the test or Asar steps. If the secret is absent,
+the workflow stops with a clear setup message. Rotate or revoke the token when it
+expires or is no longer needed.
+
+This is an optional validation bridge, not a reason to make the private repository
+public. The private PR remains unmerged until its own integration requirements
+are satisfied.
