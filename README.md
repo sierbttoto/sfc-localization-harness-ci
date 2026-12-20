@@ -79,3 +79,60 @@ The existing Asar job assembles a tiny generated 65c816 test patch against a
 synthetic blank ROM. Game-specific VWF assembly and private game-project checks
 remain in the private repository and are reached only through the manual,
 read-only integration workflow.
+
+
+## Stable-Retro / Snes9x PyPI runtime
+
+The workflow `.github/workflows/stable-retro-snes9x-probe.yml` installs
+`stable-retro==1.0.2` from PyPI on a hosted Linux runner, verifies the bundled
+`snes9x_libretro.so`, and boots a synthetic 32 KiB SNES test ROM for 120 frames.
+It captures a real 256×224 framebuffer and probes libretro memory IDs, including
+`RETRO_MEMORY_VIDEO_RAM=3` (64 KiB on the tested Snes9x core).
+
+The same workflow checks out the private Harness read-only and runs the private
+frame-scheduler, input-mask, 2bpp tile decoder, BDF/kana matcher, and prebuilt
+Unifont Tsource template tests. Current passing run:
+https://github.com/sierbttoto/sfc-localization-harness-ci/actions/runs/50605646526
+(21 tests passed; synthetic ROM only).
+
+## Private Ruin Arm emulator QA
+
+`.github/workflows/run-private-ruin-arm-qa.yml` is a separate manual workflow
+for the commercial Ruin Arm candidate. It is intentionally not triggered by
+push or pull request. It downloads a single-use Dropbox URL from a GitHub Actions
+secret, checks the expected SHA-256 and exact 4 MiB file size, runs the private
+Stable-Retro/Snes9x runner, captures PNG and VRAM, ranks kana candidates using
+the private Unifont Tsource template pack, and pushes the resulting QA evidence
+to a new branch in the **private** Harness repository. It does not upload any
+game ROM, screenshots, VRAM dumps, translations, or runtime manifest to this
+public repository's Git or Actions artifacts.
+
+### One-time setup for real-game QA
+
+Before selecting **Actions → Private Ruin Arm Snes9x QA → Run workflow**, add
+these two repository secrets under **Settings → Secrets and variables → Actions**:
+
+1. `DROPBOX_ROM_DOWNLOAD_URL`: a freshly created, 900-second single-use
+   download URL for the exact candidate stored under the user's private Dropbox
+   folder `/RuinArm-QA/`. Generate it immediately before dispatch. The first
+   HTTP GET consumes the URL; do not preflight it, open it in a browser, or put
+   it in workflow inputs, issues, commits, or logs.
+2. `PRIVATE_REPO_WRITE_TOKEN`: a fine-grained PAT scoped only to
+   `sierbttoto/sfc-localization-harness`, with **Contents: Read and write**.
+   It is used to checkout the private runner source and push captured evidence
+   to a private QA branch. Do not use a classic PAT or paste the token into chat.
+
+The workflow inputs include the expected candidate SHA-256 (pre-filled with the
+current 4 MiB candidate hash), frame count, capture interval, and an optional
+frame-based button schedule. The default run is a cold-boot observation with no
+gameplay buttons. Captured evidence is committed under
+`nextgen/games/ruin-arm-zhTW/qa_runs/<run-id>/` on a private branch named
+`qa/ruin-arm-snes9x-<run-id>`. The candidate ROM itself is removed from the
+ephemeral runner before the job exits and is never committed.
+
+The one-time Dropbox URL is a bearer credential: keep it only in the Actions
+secret, generate a new URL for each attempt, and remove the staged candidate
+from Dropbox after QA is complete. The current tool session has created the
+`/RuinArm-QA/` folder but has not uploaded the candidate yet; therefore the
+real-game workflow has not been run. Only the synthetic Snes9x probe and code
+tests are presently proven.
