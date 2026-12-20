@@ -49,7 +49,7 @@ def main() -> int:
 
     emulator = stable_retro.RetroEmulator(str(rom))
     try:
-        emulator.set_av_enable(video=True, audio=False)
+        # Stable-Retro 1.0.2 keeps the core audio/video flags at their defaults.
         mask = np.zeros(len(core_info["buttons"]), dtype=np.uint8)
         for _ in range(120):
             emulator.set_button_mask(mask, 0)
