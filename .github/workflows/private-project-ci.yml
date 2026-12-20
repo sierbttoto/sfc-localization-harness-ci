@@ -1,5 +1,5 @@
 name: Private Project Integration CI
-# Revalidate the grouped special-menu overlay after audit now reports explicit zero unapproved writes.
+# Validate ordered special-menu translation JSON against its glyph-code mapping plan.
 # Retry after repository owner added read-only private checkout secret.
 
 on:
