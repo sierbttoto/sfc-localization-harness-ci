@@ -1,0 +1,53 @@
+name: SFC Localization CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python-tests:
+    name: Python ${{ matrix.python-version }} tests
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install package and test dependencies
+        run: python -m pip install --upgrade pip && python -m pip install -e ".[dev]"
+      - name: Run game-agnostic test suite
+        run: python -m pytest -q
+
+  asar-smoke:
+    name: Build Asar 1.91 and assemble synthetic patch
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: sudo apt-get update && sudo apt-get install -y cmake g++
+      - name: Build official Asar v1.91
+        run: |
+          git clone --depth 1 --branch v1.91 https://github.com/RPGHacker/asar.git /tmp/asar-src
+          cmake -S /tmp/asar-src/src -B /tmp/asar-build -DCMAKE_BUILD_TYPE=Release
+          cmake --build /tmp/asar-build --parallel 2
+          find /tmp/asar-build -type f -name asar -executable -print -quit | grep .
+      - name: Assemble tiny synthetic 65c816 patch
+        run: |
+          ASAR_BIN="$(find /tmp/asar-build -type f -name asar -executable -print -quit)"
+          mkdir -p /tmp/asar-smoke
+          cd /tmp/asar-smoke
+          python -c "from pathlib import Path; Path('blank.sfc').write_bytes(bytes([0])*32768)"
+          printf 'org $008000\ndb $EA\n' > smoke.asm
+          "$ASAR_BIN" --no-title-check smoke.asm blank.sfc
+          test -s blank.sfc

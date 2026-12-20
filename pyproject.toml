@@ -1,0 +1,20 @@
+[project]
+name = "sfcloc"
+version = "0.1.0"
+description = "Game-agnostic SFC Traditional Chinese localization automation engine"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+font = ["pillow>=10"]
+dev = ["pytest>=8", "pillow>=10"]
+
+[project.scripts]
+sfcloc = "sfcloc.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["sfcloc*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
