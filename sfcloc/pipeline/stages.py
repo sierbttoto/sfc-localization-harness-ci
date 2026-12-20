@@ -294,6 +294,9 @@ def st_qa(c: Ctx) -> StageResult:
 
 # 11 -------------------------------------------------------------------------------------
 def st_emulator(c: Ctx) -> StageResult:
+    custom = run_project_stage(c, "emulator")
+    if custom is not None:
+        return custom
     emu = c.cfg.get("emulator")
     if not emu or not emu.get("lua"):
         return StageResult("skipped", ["no [emulator] lua scripts configured; runtime verification NOT performed"])
@@ -311,6 +314,9 @@ def st_emulator(c: Ctx) -> StageResult:
 
 # 12 -------------------------------------------------------------------------------------
 def st_patch(c: Ctx) -> StageResult:
+    custom = run_project_stage(c, "patch")
+    if custom is not None:
+        return custom
     base = c.p("rom/working.sfc").read_bytes()
     tgt = c.p("build/translated.sfc").read_bytes()
     meta = json.dumps({"game": c.game_id, "base_sha256": hashes(base)["sha256"]}).encode()
