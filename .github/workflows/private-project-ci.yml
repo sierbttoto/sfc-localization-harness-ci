@@ -1,5 +1,5 @@
 name: Private Project Integration CI
-# Validate new fixed-UI overlay applicator and its source/protected-range regression tests; diagnostics are sanitized.
+# Re-run fixed-UI overlay applicator tests with complete 412-range synthetic manifest; diagnostics are sanitized.
 # Retry after repository owner added read-only private checkout secret.
 
 on:
