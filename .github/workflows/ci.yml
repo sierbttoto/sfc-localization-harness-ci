@@ -41,7 +41,10 @@ jobs:
           git clone --depth 1 --branch v1.91 https://github.com/RPGHacker/asar.git /tmp/asar-src
           cmake -S /tmp/asar-src/src -B /tmp/asar-build -DCMAKE_BUILD_TYPE=Release
           cmake --build /tmp/asar-build --parallel 2
-          find /tmp/asar-build -type f -name asar -executable -print -quit | grep .
+          ASAR_BIN="$(find /tmp/asar-build -type f -name asar -executable -print -quit)"
+          test -n "$ASAR_BIN"
+          echo "ASAR_BIN=$ASAR_BIN" >> "$GITHUB_ENV"
+          "$ASAR_BIN" --version
       - name: Assemble tiny synthetic 65c816 patch
         run: |
           ASAR_BIN="$(find /tmp/asar-build -type f -name asar -executable -print -quit)"
@@ -51,3 +54,11 @@ jobs:
           printf 'org $008000\ndb $EA\n' > smoke.asm
           "$ASAR_BIN" --no-title-check smoke.asm blank.sfc
           test -s blank.sfc
+
+      - name: Upload Asar 1.91 executable for private local validation
+        uses: actions/upload-artifact@v4
+        with:
+          name: asar-1.91-linux-x86_64
+          path: ${{ env.ASAR_BIN }}
+          if-no-files-found: error
+          retention-days: 1
