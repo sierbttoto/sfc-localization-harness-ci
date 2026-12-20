@@ -87,14 +87,6 @@ jobs:
           echo "ASAR_BIN=$ASAR_BIN" >> "$GITHUB_ENV"
           echo "Official Asar v1.91 built successfully."
 
-      - name: Enforce private regression result
-        if: always()
-        run: |
-          if [ "${{ steps.pytest.outcome }}" != "success" ]; then
-            echo "::error::Private NextGen regression tests did not pass. See sanitized totals above; private test details were not published."
-            exit 1
-          fi
-
       - name: Assemble VWF hooks on a synthetic LoROM fixture only
         working-directory: private-project/nextgen/games/ruin-arm-zhTW
         run: |
@@ -107,3 +99,12 @@ jobs:
             exit "$status"
           fi
           echo "Synthetic VWF Asar assembly and write-range audit passed. No commercial ROM was used."
+
+      - name: Enforce private regression result
+        if: always()
+        run: |
+          if [ "${{ steps.pytest.outcome }}" != "success" ]; then
+            echo "::error::Private NextGen regression tests did not pass. See sanitized totals above; private test details were not published."
+            exit 1
+          fi
+
