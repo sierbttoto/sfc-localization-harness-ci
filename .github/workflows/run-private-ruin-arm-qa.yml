@@ -55,7 +55,7 @@ jobs:
           value = os.environ["DROPBOX_ROM_DOWNLOAD_URL"]
           parsed = urlparse(value)
           host = (parsed.hostname or "").lower()
-          allowed = host == "dropbox.com" or host.endswith(".dropbox.com") or host == "dropboxusercontent.com" or host.endswith(".dropboxusercontent.com")
+          allowed = host == "dropbox.com" or host.endswith(".dropbox.com") or host == "dropboxusercontent.com" or host.endswith(".dropboxusercontent.com") or host == "dropboxapi.com" or host.endswith(".dropboxapi.com")
           if parsed.scheme != "https" or not allowed or not parsed.query:
               raise SystemExit("DROPBOX_ROM_DOWNLOAD_URL must be a single-use HTTPS Dropbox download URL.")
           print("Private transfer URL format validated; URL contents are masked.")
