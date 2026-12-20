@@ -6,7 +6,7 @@ on:
       candidate_sha256:
         description: SHA-256 of the private 4 MiB Japanese-to-Traditional-Chinese candidate
         required: true
-        default: 28fad78df98881dc6b55f61fe3513bd55f2da61b452a73d41a8d734f02cd13e2
+        default: 3b8894427e58178043711030e077f76b9d58479c425886bea43f1aaa4be4a2ba
         type: string
       base_rom_sha256:
         description: SHA-256 of the pristine Japanese 2.5 MiB base ROM
@@ -69,6 +69,70 @@ jobs:
           python-version: "3.13.18"
           cache: pip
           cache-dependency-path: private-project/nextgen/requirements-runtime.txt
+
+      - name: Preflight candidate, atlas, scene and glyph bindings before consuming one-time Dropbox URLs
+        env:
+          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 }}
+          EXPECTED_BASE_SHA256: ${{ inputs.base_rom_sha256 }}
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+
+          game = Path("private-project/nextgen/games/ruin-arm-zhTW")
+          selection = json.loads((game / "qa/glyph-tiles-96-selection.json").read_text(encoding="utf-8"))
+          scenario = json.loads((game / "qa/ruin-arm-opening-dialogue-scenario-v1.json").read_text(encoding="utf-8"))
+          assembly = json.loads((game / "analysis/vwf-candidate-assembly-report.json").read_text(encoding="utf-8"))
+          readback = json.loads((game / "analysis/candidate-binary-readback-verification-2026-12-20.json").read_text(encoding="utf-8"))
+          expected_candidate = os.environ["EXPECTED_CANDIDATE_SHA256"].lower()
+          expected_base = os.environ["EXPECTED_BASE_SHA256"].lower()
+
+          atlas_rows = [
+              item for item in readback.get("assertions", [])
+              if item.get("id") == "font_atlas_payload_readback"
+          ]
+          errors = []
+          if len(atlas_rows) != 1:
+              errors.append("candidate binary readback must contain exactly one font_atlas_payload_readback assertion")
+              latest_atlas_sha = None
+          else:
+              latest_atlas_sha = str(atlas_rows[0].get("sha256", "")).lower()
+
+          bindings = {
+              "workflow input candidate": expected_candidate,
+              "latest VWF assembly candidate": str(assembly.get("candidate_sha256", "")).lower(),
+              "candidate binary readback": str(readback.get("candidate", {}).get("sha256", "")).lower(),
+              "glyph selection candidate": str(selection.get("candidate_sha256", "")).lower(),
+              "scene scenario candidate": str(scenario.get("candidate_sha256", "")).lower(),
+          }
+          for label, actual in bindings.items():
+              if actual != expected_candidate:
+                  errors.append(f"{label} SHA-256 {actual or '<missing>'} != workflow input {expected_candidate}")
+
+          source_hashes = {
+              "workflow input base": expected_base,
+              "assembly source ROM": str(assembly.get("original_rom_sha256", "")).lower(),
+              "scenario base ROM": str(scenario.get("base_rom_sha256", "")).lower(),
+          }
+          for label, actual in source_hashes.items():
+              if actual != expected_base:
+                  errors.append(f"{label} SHA-256 {actual or '<missing>'} != workflow input {expected_base}")
+
+          selection_atlas = str(selection.get("candidate_atlas_reference_sha256", "")).lower()
+          if latest_atlas_sha and selection_atlas != latest_atlas_sha:
+              errors.append(
+                  f"glyph selection atlas SHA-256 {selection_atlas or '<missing>'} "
+                  f"!= latest VWF candidate atlas SHA-256 {latest_atlas_sha}"
+              )
+
+          if errors:
+              print("::error::Candidate-binding preflight blocked before any Dropbox URL was requested:")
+              for item in errors:
+                  print(" - " + item)
+              raise SystemExit(1)
+
+          print("Candidate, source ROM, scene script and glyph atlas bindings all match.")
+          PY
 
       - name: Create isolated virtual environment
         shell: bash
