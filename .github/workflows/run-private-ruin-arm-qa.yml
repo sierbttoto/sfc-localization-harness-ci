@@ -23,6 +23,21 @@ on:
         required: false
         default: ""
         type: string
+      diacritic_tile_index:
+        description: Optional separate dakuten/handakuten 8x8 tile index (decimal or 0x-prefixed)
+        required: false
+        default: ""
+        type: string
+      diacritic_x:
+        description: X offset for the separate diacritic tile overlay
+        required: false
+        default: "0"
+        type: string
+      diacritic_y:
+        description: Y offset for the separate diacritic tile overlay
+        required: false
+        default: "0"
+        type: string
 
 permissions:
   contents: read
@@ -140,6 +155,9 @@ jobs:
       - name: Rank kana candidates from the final Snes9x VRAM dump
         env:
           OUT: ${{ runner.temp }}/ruin-arm-runtime
+          DIACRITIC_TILE_INDEX: ${{ inputs.diacritic_tile_index }}
+          DIACRITIC_X: ${{ inputs.diacritic_x }}
+          DIACRITIC_Y: ${{ inputs.diacritic_y }}
         run: |
           set +x
           LAST_VRAM="$(find "$OUT" -maxdepth 1 -name 'vram-frame-*.bin' | sort | tail -n 1)"
@@ -149,11 +167,16 @@ jobs:
           fi
           PACK="private-project/nextgen/games/ruin-arm-zhTW/data/unifont-tsource-18.0.02-kana-templates.json.gz.b64"
           MATCHER="private-project/nextgen/games/ruin-arm-zhTW/tools/kana_vram_match.py"
-          python "$MATCHER" --template-pack "$PACK" --tile-dump "$LAST_VRAM" \
-            --width-tiles 1 --height-tiles 2 --tile-order row-major \
-            --ink-index 1 --background-index 3 --scan-all --stride-tiles 1 \
-            --top-k 5 --max-shift 0 --min-ink-pixels 4 \
-            --report "$OUT/kana-vram-candidates-8x16.json"
+          ARGS=(--template-pack "$PACK" --tile-dump "$LAST_VRAM"
+            --width-tiles 1 --height-tiles 2 --tile-order row-major
+            --ink-index 1 --background-index 3 --scan-all --stride-tiles 1
+            --top-k 5 --max-shift 0 --min-ink-pixels 4
+            --report "$OUT/kana-vram-candidates-8x16.json")
+          if [ -n "$DIACRITIC_TILE_INDEX" ]; then
+            ARGS+=(--diacritic-tile-index "$DIACRITIC_TILE_INDEX"
+              --diacritic-x "$DIACRITIC_X" --diacritic-y "$DIACRITIC_Y")
+          fi
+          python "$MATCHER" "${ARGS[@]}"
 
       - name: Commit QA evidence to the private Harness only
         shell: bash
