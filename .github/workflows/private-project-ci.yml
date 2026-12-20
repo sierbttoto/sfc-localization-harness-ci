@@ -69,7 +69,15 @@ jobs:
           set -e
           summary="$(grep -Eo '[0-9]+ (passed|failed|skipped|error|errors)' "$RUNNER_TEMP/private-pytest.log" | tail -n 4 | tr '\n' ' ' || true)"
           if [ "$status" -ne 0 ]; then
-            echo "::error::Private NextGen regression suite failed (exit code $status). Sanitized totals: ${summary:-unavailable}. Test names and details remain suppressed."
+            echo "::error::Private NextGen regression suite failed (exit code $status). Sanitized totals: ${summary:-unavailable}."
+            grep '^FAILED ' "$RUNNER_TEMP/private-pytest.log" | while IFS= read -r line; do
+              detail="${line#FAILED }"
+              nodeid="${detail%% - *}"
+              reason="${detail##* - }"
+              fingerprint="$(printf '%s' "$nodeid" | sha256sum | cut -c1-16)"
+              error_type="$(printf '%s' "$reason" | grep -oE '[A-Za-z]+(Error|Exception)' | head -n 1 || true)"
+              echo "::notice::Anonymous test failure fingerprint=$fingerprint type=${error_type:-unknown}"
+            done
             exit "$status"
           fi
           echo "Private NextGen synthetic regression suite passed: ${summary:-pytest completed; summary unavailable}"
@@ -91,14 +99,34 @@ jobs:
         working-directory: private-project/nextgen/games/ruin-arm-zhTW
         run: |
           set +e
-          python tools/smoke_assemble_vwf.py --asar "$ASAR_BIN" > "$RUNNER_TEMP/private-asar-smoke.log" 2>&1
+          python - <<'PY' > "$RUNNER_TEMP/private-asar-smoke.log" 2>&1
+          import re, sys
+          from pathlib import Path
+          sys.path.insert(0, str(Path("tools").resolve()))
+          from smoke_assemble_vwf import smoke_assemble
+          try:
+              report = smoke_assemble(Path("$ASAR_BIN"))
+              print("Synthetic VWF Asar assembly and write-range audit passed.")
+              print("Hook sites written:", len(report["hook_sites_written"]))
+              print("Unapproved writes:", report["write_range_audit"]["unapproved_writes"])
+          except Exception as exc:
+              detail = str(exc)
+              print("Smoke failure type:", type(exc).__name__)
+              lines = sorted(set(re.findall(r"vwf-dialogue\.asm:(\d+)", detail)))
+              codes = sorted(set(re.findall(r"error:\s*\(([^)]+)\)", detail, flags=re.I)))
+              print("Assembly source line numbers:", ",".join(lines) if lines else "not reported")
+              print("Assembler diagnostic codes:", ",".join(codes) if codes else "not reported")
+              audit = re.search(r"file PC ([0-9A-Fa-f]+)", detail)
+              if audit:
+                  print("Write audit PC:", audit.group(1))
+              sys.exit(1)
+          PY
           status=$?
           set -e
           if [ "$status" -ne 0 ]; then
-            echo "::error::Synthetic VWF Asar smoke test failed. Detailed assembler output is suppressed from public logs."
+            echo "::error::Synthetic VWF Asar smoke test failed. Only error class, line numbers and numeric diagnostics are reported."
             exit "$status"
           fi
-          echo "Synthetic VWF Asar assembly and write-range audit passed. No commercial ROM was used."
 
       - name: Enforce private regression result
         if: always()
