@@ -32,3 +32,5 @@ Continue the first village dialogue through pages 10-17; preserve all screenshot
 Run the verified first-village opening dialogue sequence through all 9 page checkpoints and check all 96 nonblank glyph quadrants from messages 1032/102D/1033 in actual Snes9x VRA snapshots. Archive diagnostics privately if any tile is missing.
 
 Run the first village dialogue continuation with corrected 1032/102D/1033 24-glyph selection; require true dialogue image deltas and all 96 nonblank candidate glyph tiles in real Snes9x VRA dumps. Archive only PNG/VRA/JSON evidence in the private Harness.
+
+Run Snes9x against the corrected first-village dialogue scenario (1032/102D/1033) and the independently verified 24-glyph, 96 nonblank-tile Unifont selection. Preserve every opening dialogue page and private VRAM/missing-tile evidence.
