@@ -89,12 +89,38 @@ class FakeIpcClient:
             }
         elif name == "pollMemoryEvents":
             data = {"events": [], "dropped": 0, "count": 0}
+        elif name == "getBreakpoints":
+            data = {"breakpoints": []}
+        elif name == "getBgState":
+            data = {"layers": []}
+        elif name == "getDmaState":
+            data = {"channels": []}
+        elif name == "getVram":
+            data = {"bytes": [0] * 65536, "wordAddress": 0, "wordCount": 32768}
         else:
             data = {}
         return {"success": True, "data": data}
 
 
 class MesenFrameSynchronizationTests(unittest.TestCase):
+    def test_breakpoint_and_dma_commands_are_read_only_allowlisted(self) -> None:
+        self.assertIn("getBreakpoints", MODULE.ALLOWED_COMMANDS)
+        self.assertIn("getDmaState", MODULE.ALLOWED_COMMANDS)
+        client = FakeIpcClient()
+        runner = TraceRunner(client, frame_chunk=3)
+        breakpoints = runner.call("getBreakpoints", cpuType="Snes")
+        self.assertEqual(breakpoints["data"]["breakpoints"], [])
+
+    def test_live_ppu_layout_capture_includes_dma_and_full_vram(self) -> None:
+        client = FakeIpcClient()
+        runner = TraceRunner(client, frame_chunk=3)
+        runner.capture_ppu_layout("natural_world_map_open", {})
+        capture = runner.ppu_layout_captures[0]
+        self.assertEqual(capture["dma_state"], {"channels": []})
+        self.assertEqual(capture["vram_word_count"], 32768)
+        self.assertEqual(len(capture["vram_bytes"]), 65536)
+        self.assertNotIn("capture_error", capture)
+
     def test_power_cycle_waits_for_live_cpu_and_ppu(self) -> None:
         client = FakeIpcClient()
         runner = TraceRunner(client, frame_chunk=300)
