@@ -112,7 +112,7 @@ jobs:
           game = Path("private-project/nextgen/games/ruin-arm-zhTW")
           combined = json.loads((game / "analysis/name-entry-worldmap-combined-candidate-2026-12-20.json").read_text(encoding="utf-8"))
           scenario = json.loads((game / "qa/ruin-arm-worldmap-overlay-open-v1.json").read_text(encoding="utf-8"))
-          direct_map_tour = json.loads((game / "qa/ruin-arm-worldmap-direct-card-tour-v1.json").read_text(encoding="utf-8"))
+          direct_map_tour = json.loads((game / "qa/ruin-arm-worldmap-direct-card-tour-v2.json").read_text(encoding="utf-8"))
           name_entry_scenario = json.loads((game / "qa/ruin-arm-name-entry-custom-grid-combined-v1.json").read_text(encoding="utf-8"))
           opening_scenario = json.loads((game / "qa/ruin-arm-opening-dialogue-sequence-combined-v1.json").read_text(encoding="utf-8"))
           npc_scenario = json.loads((game / "qa/ruin-arm-first-village-npc-scan-combined-v1.json").read_text(encoding="utf-8"))
@@ -177,7 +177,7 @@ jobs:
           direct_map_scenes = {step.get("scene") for step in direct_map_tour.get("steps", []) if step.get("scene")}
           direct_map_required = {
               "world_map_overview", "world_map_overview_restored",
-              *{f"world_map_location_{i:02d}_{choice}" for i in range(1, 14) for choice in ("yes", "no")}
+              *{f"world_map_location_{i:02d}_{choice}" for i in range(1, 14) for choice in ("yes", "no", "no_immediate")}
           }
           missing_direct_map = sorted(direct_map_required - direct_map_scenes)
           if missing_direct_map:
@@ -199,8 +199,8 @@ jobs:
           if [step.get("value") for step in direct_writes[6:]] != [i * 2 for i in range(13)]:
               errors.append("Direct map-card tour must select exactly the 13 documented location indices 0..24.")
           direct_expectations = [step for step in direct_map_tour.get("steps", []) if step.get("action") == "wram_expect"]
-          if len(direct_expectations) != 13:
-              errors.append(f"Direct map-card tour must assert all 13 No states in WRAM; found {len(direct_expectations)}.")
+          if len(direct_expectations) != 26:
+              errors.append(f"Direct map-card tour must assert all 13 immediate and all 13 settled No states in WRAM; found {len(direct_expectations)}.")
           if any(
               step.get("address") != "$7E800C"
               or step.get("expected_value") != 0x0101
@@ -218,11 +218,14 @@ jobs:
                   expected_capture_labels.append("flag_008a_before_right")
               expected_capture_labels.append(f"choice_{index:02d}_after_right")
               if index == 1:
-                  expected_capture_labels.extend([
-                      "flag_008a_after_right",
-                      "choice_01_after_settle",
-                      "flag_008a_after_settle",
-                  ])
+                  expected_capture_labels.append("flag_008a_after_right")
+              else:
+                  expected_capture_labels.append(f"flag_{index:02d}_after_right")
+              expected_capture_labels.append(f"flag_{index:02d}_after_immediate_frame")
+              expected_capture_labels.append(f"choice_{index:02d}_after_settle")
+              expected_capture_labels.append(
+                  "flag_008a_after_settle" if index == 1 else f"flag_{index:02d}_after_settle"
+              )
           if direct_capture_labels != expected_capture_labels:
               errors.append("Direct map-card tour must capture $7E:800C immediately before and after RIGHT for all 13 locations.")
           if any(
@@ -534,7 +537,7 @@ jobs:
         run: |
           python private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py \
             --rom "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
-            --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-direct-card-tour-v1.json \
+            --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-direct-card-tour-v2.json \
             --out "$RUNNER_TEMP/ruin-arm-worldmap-direct-card-tour" \
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
@@ -654,7 +657,7 @@ jobs:
         run: |
           python private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py \
             --rom "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
-            --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-direct-card-tour-v1.json \
+            --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-direct-card-tour-v2.json \
             --out "$RUNNER_TEMP/ruin-arm-worldmap-direct-card-tour" \
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
@@ -1128,13 +1131,13 @@ jobs:
             cp "$MAP_DIRECT_CARD_TOUR_SRC"/scene-*.vram.bin "$QA_DIR/input-calibration/world-map-direct-card-tour/" 2>/dev/null || true
             cp "$MAP_DIRECT_CARD_TOUR_SRC/scene-runtime-manifest.json" "$QA_DIR/input-calibration/world-map-direct-card-tour/" 2>/dev/null || true
           fi
-          cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-direct-card-tour-v1.json "$QA_DIR/input-calibration/" 2>/dev/null || true
+          cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-direct-card-tour-v2.json "$QA_DIR/input-calibration/" 2>/dev/null || true
           if [ -d "$MAP_DIRECT_CARD_TOUR_SRC" ]; then
             cp "$MAP_DIRECT_CARD_TOUR_SRC"/scene-*.png "$QA_DIR/input-calibration/world-map-direct-card-tour/" 2>/dev/null || true
             cp "$MAP_DIRECT_CARD_TOUR_SRC"/scene-*.vram.bin "$QA_DIR/input-calibration/world-map-direct-card-tour/" 2>/dev/null || true
             cp "$MAP_DIRECT_CARD_TOUR_SRC/scene-runtime-manifest.json" "$QA_DIR/input-calibration/world-map-direct-card-tour/" 2>/dev/null || true
           fi
-          cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-direct-card-tour-v1.json "$QA_DIR/input-calibration/" 2>/dev/null || true
+          cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-direct-card-tour-v2.json "$QA_DIR/input-calibration/" 2>/dev/null || true
           cp "$RUNNER_TEMP/dynamic-wram-reference-audit.json" "$QA_DIR/" 2>/dev/null || true
           cp "$RUNNER_TEMP/dynamic-wram-reference-audit.json" "$QA_DIR/" 2>/dev/null || true
           cp "$RUNNER_TEMP/worldmap-bps-roundtrip-summary.json" "$QA_DIR/" 2>/dev/null || true
