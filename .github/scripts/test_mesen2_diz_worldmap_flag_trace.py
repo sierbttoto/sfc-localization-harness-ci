@@ -148,6 +148,43 @@ class MesenFrameSynchronizationTests(unittest.TestCase):
             MODULE.select_translated_cjk_font_numeric_oam_matches.__doc__,
         )
 
+    def test_dma_register_watch_ranges_cover_launch_channel_and_vram_address(self) -> None:
+        ranges = MODULE.ALL_WATCH_RANGES
+        self.assertIn(
+            {"start": "$00420B", "end": "$00420B", "ops": ["write"], "sampleRate": 1},
+            ranges,
+        )
+        self.assertIn(
+            {"start": "$004300", "end": "$00437A", "ops": ["write"], "sampleRate": 1},
+            ranges,
+        )
+        self.assertIn(
+            {"start": "$002115", "end": "$002117", "ops": ["write"], "sampleRate": 1},
+            ranges,
+        )
+        self.assertIn(
+            {"start": "$7E1CB0", "end": "$7E1CB5", "ops": ["write"], "sampleRate": 1},
+            ranges,
+        )
+
+    def test_dma_register_event_filter_keeps_only_relevant_register_writes(self) -> None:
+        events = [
+            {"address": "$00420B", "value": "01"},   # DMA launch mask
+            {"address": "0x004300", "value": "01"}, # channel 0 mode
+            {"address": "004370", "value": "18"},   # channel 7 B-bus register
+            {"address": "$002116", "value": "00"},  # VRAM address low
+            {"address": "80:420B", "value": "02"},  # mirrored DMA launch register
+            {"address": "$7E1CB1", "value": "01"},  # map flag, not DMA
+            {"address": "$00421B", "value": "01"},  # unrelated register
+            {"address": "not-hex", "value": "00"},
+        ]
+        selected = MODULE.select_dma_register_write_events(events)
+        self.assertEqual(
+            [item["address"] for item in selected],
+            ["$00420B", "0x004300", "004370", "$002116", "80:420B"],
+        )
+        self.assertIs(selected[0], events[0])
+
     def test_live_ppu_layout_capture_includes_dma_and_full_vram(self) -> None:
         client = FakeIpcClient()
         runner = TraceRunner(client, frame_chunk=3)
