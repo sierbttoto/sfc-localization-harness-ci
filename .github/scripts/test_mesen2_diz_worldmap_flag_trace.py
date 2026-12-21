@@ -53,6 +53,10 @@ class FakeIpcClient:
         elif name == "getCpuState":
             data = {"pc": self.pc, "cycleCount": self.cycle_count}
         elif name == "getPpuState":
+            if not self.paused:
+                self.frame += 1
+                self.pc = "A89C"
+                self.cycle_count += 341 * 262
             data = {"frameCount": self.frame, "scanline": 0, "cycle": 0}
         elif name == "getTimingInfo":
             data = {"frameCount": self.frame}
