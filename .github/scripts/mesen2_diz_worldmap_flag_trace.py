@@ -165,18 +165,69 @@ class TraceRunner:
         raise TimeoutError(f"Mesen2-Diz did not pause before timeout: {last}")
 
     def boot_after_power_cycle(self) -> dict[str, Any]:
-        # powerCycle is asynchronous. Do not rely on the optional frameComplete
-        # event: poll actual CPU/PPU counters until the reset machine executes.
+        # powerCycle only queues a background UI shortcut and returns before
+        # the reset completes. Wait for the reset-vector signature while still
+        # paused, then resume; calling resume immediately can race the queued
+        # power-cycle task and leave the emulator paused at $00:8000.
         self.call("powerCycle")
-        self.call("resume")
-        deadline = time.monotonic() + 30.0
-        last: dict[str, Any] = {}
-        while time.monotonic() < deadline:
+        reset_deadline = time.monotonic() + 30.0
+        reset_snapshot: dict[str, Any] = {}
+        reset_seen = False
+        while time.monotonic() < reset_deadline:
             status = self.call("getStatus").get("data", {})
             cpu = self.call("getCpuState", cpuType="Snes").get("data", {})
             ppu = self.call("getPpuState", cpuType="Snes").get("data", {})
             timing = self.call("getTimingInfo", cpuType="Snes").get("data", {})
-            pc = str(cpu.get("pc", "0000")).upper()
+            pc = str(cpu.get("pc", "0000")).upper().replace("0X", "")
+            cycle_count = int(cpu.get("cycleCount", 0) or 0)
+            ppu_frame = int(ppu.get("frameCount", 0) or 0)
+            timing_frame = int(timing.get("frameCount", 0) or 0)
+            reset_snapshot = {
+                "status": status, "cpu_state": cpu,
+                "ppu_state": ppu, "timing_info": timing,
+            }
+            if not status.get("romLoaded"):
+                raise RuntimeError(f"ROM was unloaded during powerCycle: {status}")
+            if (
+                pc.endswith("8000")
+                and cycle_count == 0
+                and ppu_frame == 0
+                and timing_frame == 0
+                and bool(ppu.get("forcedBlank", False))
+            ):
+                reset_seen = True
+                break
+            time.sleep(0.10)
+        if not reset_seen:
+            raise TimeoutError(
+                "Mesen2-Diz powerCycle reset signature was not observed before resume; "
+                f"last_snapshot={reset_snapshot}"
+            )
+
+        # The queued power-cycle task is now finished. Resume only after the
+        # reset signature is visible, and verify the emulator leaves pause.
+        self.call("resume")
+        resume_deadline = time.monotonic() + 10.0
+        last_pause: dict[str, Any] = {}
+        while time.monotonic() < resume_deadline:
+            last_pause = self.call("isPaused").get("data", {})
+            if not bool(last_pause.get("paused", True)):
+                break
+            time.sleep(0.10)
+        else:
+            raise TimeoutError(
+                "Mesen2-Diz remained paused after resume issued after reset completion; "
+                f"pause_state={last_pause}, reset_snapshot={reset_snapshot}"
+            )
+
+        live_deadline = time.monotonic() + 30.0
+        last: dict[str, Any] = {}
+        while time.monotonic() < live_deadline:
+            status = self.call("getStatus").get("data", {})
+            cpu = self.call("getCpuState", cpuType="Snes").get("data", {})
+            ppu = self.call("getPpuState", cpuType="Snes").get("data", {})
+            timing = self.call("getTimingInfo", cpuType="Snes").get("data", {})
+            pc = str(cpu.get("pc", "0000")).upper().replace("0X", "")
             cycle_count = int(cpu.get("cycleCount", 0) or 0)
             ppu_frame = int(ppu.get("frameCount", 0) or 0)
             timing_frame = int(timing.get("frameCount", 0) or 0)
@@ -186,7 +237,7 @@ class TraceRunner:
             }
             if (
                 status.get("romLoaded")
-                and pc not in {"0000", "0"}
+                and pc not in {"000000", "0000", "0", "8000"}
                 and cycle_count > 0
                 and ppu_frame > 0
                 and timing_frame > 0
@@ -195,7 +246,7 @@ class TraceRunner:
             time.sleep(0.10)
         else:
             raise TimeoutError(
-                "Mesen2-Diz powerCycle did not reach live CPU/PPU execution; "
+                "Mesen2-Diz resumed but did not reach live CPU/PPU frame execution; "
                 f"last_snapshot={last}"
             )
 
@@ -205,13 +256,13 @@ class TraceRunner:
         cpu = self.call("getCpuState", cpuType="Snes").get("data", {})
         ppu = self.call("getPpuState", cpuType="Snes").get("data", {})
         timing = self.call("getTimingInfo", cpuType="Snes").get("data", {})
-        pc = str(cpu.get("pc", "0000")).upper()
+        pc = str(cpu.get("pc", "0000")).upper().replace("0X", "")
         cycle_count = int(cpu.get("cycleCount", 0) or 0)
         ppu_frame = int(ppu.get("frameCount", 0) or 0)
         timing_frame = int(timing.get("frameCount", 0) or 0)
         if not status.get("romLoaded"):
             raise RuntimeError(f"ROM is not loaded after powerCycle: {status}")
-        if pc in {"0000", "0"} or cycle_count <= 0 or ppu_frame <= 0 or timing_frame <= 0:
+        if pc in {"000000", "0000", "0", "8000"} or cycle_count <= 0 or ppu_frame <= 0 or timing_frame <= 0:
             raise RuntimeError(
                 "Mesen2-Diz reset reached a non-live final state; "
                 f"pc={pc}, cycleCount={cycle_count}, ppuFrame={ppu_frame}, "
@@ -221,6 +272,7 @@ class TraceRunner:
         self.boot_snapshot = {
             "status": status, "cpu_state": cpu, "ppu_state": ppu,
             "timing_info": timing,
+            "reset_completion_snapshot": reset_snapshot,
         }
         return self.boot_snapshot
 
