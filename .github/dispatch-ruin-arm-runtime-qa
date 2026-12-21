@@ -26,3 +26,6 @@ Candidate SHA-256: 8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3
 
 
 Requested: candidate-only final diagnostic run. Execute the WRAM-seeded 13-location world-map card and Yes/No tour plus the custom-name grid and popup-step calibration on the exact combined candidate. Skip Japanese-base replay and all original-vs-Chinese screenshot comparison steps; user has already manually played the candidate and reports normal gameplay. Keep candidate SHA-256 8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92. Save only candidate PNG/VRA/manifests and QA summaries to the private Harness. No ROM/BPS/SRAM/save-state files in Git; no ROM writes or release BPS creation.
+New diagnostic: sample the first location's post-RIGHT visual phase at +4,+8,...,+44 frames in 4-frame increments, preserving PNG/VRA for each. The +1 frame checkpoint remains. Read-only $7E:800C/$7E:008A probes occur after the +44 frame sample. No additional WRAM writes.
+Base SHA-256: 5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364
+Candidate SHA-256: 8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92
