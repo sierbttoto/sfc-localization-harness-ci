@@ -21,6 +21,9 @@ jobs:
   world-map-runtime-qa:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - name: Check out this public QA runner
         uses: actions/checkout@v4
@@ -37,35 +40,36 @@ jobs:
           fi
           echo "::add-mask::$PRIVATE_REPO_WRITE_TOKEN"
 
-      - name: Check and mask one-time Dropbox URLs
+      - name: Validate Google Drive federation configuration
         shell: bash
         env:
-          WORLD_MAP_BASE_URL: ${{ secrets.DROPBOX_BASE_ROM_DOWNLOAD_URL }}
-          WORLD_MAP_CANDIDATE_URL: ${{ secrets.DROPBOX_ROM_DOWNLOAD_URL }}
+          GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_SERVICE_ACCOUNT_EMAIL: ${{ vars.GCP_SERVICE_ACCOUNT_EMAIL }}
+          GDRIVE_FOLDER_ID: ${{ vars.GDRIVE_FOLDER_ID }}
         run: |
           set +x
           python - <<'PY'
           import os
-          from urllib.parse import urlparse
+          import re
 
-          names = ("WORLD_MAP_BASE_URL", "WORLD_MAP_CANDIDATE_URL")
-          for name in names:
-              value = os.environ.get(name, "")
-              if not value or "\n" in value or "\r" in value:
-                  raise SystemExit(f"{name} is missing or malformed.")
-              parsed = urlparse(value)
-              host = (parsed.hostname or "").lower()
-              allowed = (
-                  host == "dropbox.com" or host.endswith(".dropbox.com")
-                  or host == "dropboxusercontent.com" or host.endswith(".dropboxusercontent.com")
-                  or host == "dropboxapi.com" or host.endswith(".dropboxapi.com")
+          values = {
+              "GCP_WORKLOAD_IDENTITY_PROVIDER": os.environ.get("GCP_WORKLOAD_IDENTITY_PROVIDER", "").strip(),
+              "GCP_SERVICE_ACCOUNT_EMAIL": os.environ.get("GCP_SERVICE_ACCOUNT_EMAIL", "").strip(),
+              "GDRIVE_FOLDER_ID": os.environ.get("GDRIVE_FOLDER_ID", "").strip(),
+          }
+          missing = [name for name, value in values.items() if not value]
+          if missing:
+              raise SystemExit(
+                  "Missing GitHub Actions Variables: " + ", ".join(missing)
+                  + ". Configure these after setting up Google Cloud Workload Identity Federation."
               )
-              if parsed.scheme != "https" or not allowed or not parsed.query:
-                  raise SystemExit(f"{name} must be a one-time HTTPS Dropbox download URL.")
-              print("::add-mask::" + value)
-              with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
-                  env.write(name + "=" + value + "\n")
-          print("Both single-use Dropbox URLs are present and masked.")
+          if not re.fullmatch(r"projects/[^/]+/locations/global/workloadIdentityPools/[^/]+/providers/[^/]+", values["GCP_WORKLOAD_IDENTITY_PROVIDER"]):
+              raise SystemExit("GCP_WORKLOAD_IDENTITY_PROVIDER is not a valid provider resource name.")
+          if not values["GCP_SERVICE_ACCOUNT_EMAIL"].endswith(".iam.gserviceaccount.com"):
+              raise SystemExit("GCP_SERVICE_ACCOUNT_EMAIL is not a service-account email.")
+          if not re.fullmatch(r"[A-Za-z0-9_-]{10,}", values["GDRIVE_FOLDER_ID"]):
+              raise SystemExit("GDRIVE_FOLDER_ID does not look like a Google Drive folder ID.")
+          print("Google Drive federation variables are present and have valid formats.")
           PY
 
       - name: Check out private localization project
@@ -76,6 +80,15 @@ jobs:
           token: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
           path: private-project
           persist-credentials: true
+
+      - id: google-auth
+        name: Authenticate to Google Cloud with GitHub OIDC
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT_EMAIL }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/drive.readonly
 
       - name: Verify candidate, map report and scene-script bindings
         shell: bash
@@ -193,39 +206,120 @@ jobs:
             private-project/nextgen/tests/test_scene_frame_comparison.py \
             private-project/nextgen/tests/test_ruin_arm_combined_candidate_runtime_matrix.py
 
-      - name: Download pristine ROM and combined candidate once
+      - name: Download and verify the two private ROMs from Google Drive
         shell: bash
         env:
+          GOOGLE_ACCESS_TOKEN: ${{ steps.google-auth.outputs.access_token }}
+          GDRIVE_FOLDER_ID: ${{ vars.GDRIVE_FOLDER_ID }}
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 }}
           EXPECTED_BASE_SHA256: ${{ inputs.base_rom_sha256 }}
         run: |
           set +x
-          BASE="$RUNNER_TEMP/ruin-arm-pristine-japanese.sfc"
-          CANDIDATE="$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc"
-          if ! curl --fail --location --silent --show-error --output "$BASE" "$WORLD_MAP_BASE_URL"; then
-            echo "::error::Pristine ROM download failed or the one-time URL expired."
-            exit 1
-          fi
-          if ! curl --fail --location --silent --show-error --output "$CANDIDATE" "$WORLD_MAP_CANDIDATE_URL"; then
-            echo "::error::Combined candidate download failed or the one-time URL expired."
-            exit 1
-          fi
-          export BASE CANDIDATE
           python - <<'PY'
-          import hashlib, os
+          import hashlib
+          import json
+          import os
+          import re
+          import urllib.error
+          import urllib.parse
+          import urllib.request
           from pathlib import Path
-          checks = (
-              ("BASE", 2_621_440, os.environ["EXPECTED_BASE_SHA256"].lower()),
-              ("CANDIDATE", 4_194_304, os.environ["EXPECTED_CANDIDATE_SHA256"].lower()),
-          )
-          for name, expected_size, expected_hash in checks:
-              path = Path(os.environ[name])
-              raw_hash = hashlib.sha256(path.read_bytes()).hexdigest()
-              if path.stat().st_size != expected_size:
-                  raise SystemExit(f"{name} size mismatch: {path.stat().st_size}")
-              if raw_hash != expected_hash:
-                  raise SystemExit(f"{name} SHA-256 mismatch: {raw_hash}")
-              print(f"{name} identity verified: {path.stat().st_size} bytes; SHA-256 {raw_hash}")
+
+          token = os.environ["GOOGLE_ACCESS_TOKEN"]
+          folder_id = os.environ["GDRIVE_FOLDER_ID"]
+          root = Path(os.environ["RUNNER_TEMP"])
+          targets = {
+              "base": {
+                  "aliases": {"ruin-arm-base-jp.sfc", "Ruin Arm (Japan).sfc"},
+                  "output": root / "ruin-arm-pristine-japanese.sfc",
+                  "size": 2_621_440,
+                  "sha256": os.environ["EXPECTED_BASE_SHA256"].lower(),
+              },
+              "candidate": {
+                  "aliases": {
+                      "ruin-arm-combined-candidate.sfc",
+                      "Ruin_Arm_NameEntry_and_WorldMap_Combined_test_not_emulator_verified.sfc",
+                  },
+                  "output": root / "ruin-arm-name-entry-worldmap-combined.sfc",
+                  "size": 4_194_304,
+                  "sha256": os.environ["EXPECTED_CANDIDATE_SHA256"].lower(),
+              },
+          }
+
+          def api_get(url):
+              request = urllib.request.Request(
+                  url,
+                  headers={"Authorization": "Bearer " + token, "Accept": "application/json"},
+              )
+              try:
+                  with urllib.request.urlopen(request, timeout=60) as response:
+                      return response.read()
+              except urllib.error.HTTPError as exc:
+                  raise SystemExit(f"Google Drive API request failed with HTTP {exc.code}. Check folder sharing and API access.") from None
+
+          files = []
+          page_token = None
+          while True:
+              params = {
+                  "q": f"'{folder_id}' in parents and trashed = false",
+                  "pageSize": "100",
+                  "fields": "nextPageToken,files(id,name,mimeType,size)",
+                  "supportsAllDrives": "true",
+                  "includeItemsFromAllDrives": "true",
+              }
+              if page_token:
+                  params["pageToken"] = page_token
+              url = "https://www.googleapis.com/drive/v3/files?" + urllib.parse.urlencode(params)
+              payload = json.loads(api_get(url).decode("utf-8"))
+              files.extend(payload.get("files", []))
+              page_token = payload.get("nextPageToken")
+              if not page_token:
+                  break
+
+          for key, spec in targets.items():
+              matches = [entry for entry in files if entry.get("name") in spec["aliases"]]
+              if len(matches) != 1:
+                  found = sorted(entry.get("name", "") for entry in files)
+                  raise SystemExit(
+                      f"Expected exactly one {key} ROM in the shared Drive folder; found {len(matches)}. "
+                      f"Accepted names: {sorted(spec['aliases'])}. Visible direct-child files: {found}"
+                  )
+              entry = matches[0]
+              if entry.get("mimeType") == "application/vnd.google-apps.folder":
+                  raise SystemExit(f"{key} ROM entry is a folder, not a file.")
+              if int(entry.get("size", "-1")) != spec["size"]:
+                  raise SystemExit(f"{key} ROM size mismatch in Drive metadata: {entry.get('size')}.")
+              file_url = (
+                  "https://www.googleapis.com/drive/v3/files/"
+                  + urllib.parse.quote(entry["id"], safe="")
+                  + "?" + urllib.parse.urlencode({"alt": "media", "supportsAllDrives": "true"})
+              )
+              request = urllib.request.Request(
+                  file_url,
+                  headers={"Authorization": "Bearer " + token},
+              )
+              digest = hashlib.sha256()
+              size = 0
+              try:
+                  with urllib.request.urlopen(request, timeout=120) as response, spec["output"].open("wb") as output:
+                      while True:
+                          chunk = response.read(1024 * 1024)
+                          if not chunk:
+                              break
+                          output.write(chunk)
+                          digest.update(chunk)
+                          size += len(chunk)
+              except urllib.error.HTTPError as exc:
+                  raise SystemExit(f"Could not download {key} ROM from Google Drive (HTTP {exc.code}).") from None
+
+              actual_hash = digest.hexdigest()
+              if size != spec["size"]:
+                  raise SystemExit(f"{key} ROM byte-count mismatch: expected {spec['size']}, got {size}.")
+              if actual_hash != spec["sha256"]:
+                  raise SystemExit(f"{key} ROM SHA-256 mismatch: got {actual_hash}.")
+              print(f"{key.upper()} identity verified: {size} bytes; SHA-256 {actual_hash}")
+
+          print("Both private Google Drive ROM inputs are downloaded and verified.")
           PY
 
       - name: Verify BPS round-trip without creating a release patch
