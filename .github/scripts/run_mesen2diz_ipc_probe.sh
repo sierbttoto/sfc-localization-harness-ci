@@ -96,10 +96,12 @@ JSON
     xvfb-run -a "$MESEN_EXE" --noaudio --noinput --doNotSaveSettings "$ROM" \
       > "$RUNNER_TEMP/mesen2-diz-runtime.log" 2>&1 &
     MESEN_PID=$!
+    echo "$MESEN_PID" > "$RUNNER_TEMP/mesen2-diz.pid"
   elif [ -n "$MESEN_DLL" ]; then
     xvfb-run -a dotnet "$MESEN_DLL" --noaudio --noinput --doNotSaveSettings "$ROM" \
       > "$RUNNER_TEMP/mesen2-diz-runtime.log" 2>&1 &
     MESEN_PID=$!
+    echo "$MESEN_PID" > "$RUNNER_TEMP/mesen2-diz.pid"
   else
     REASON="Verified release archive did not contain a Mesen Linux executable or Mesen.dll."
   fi
