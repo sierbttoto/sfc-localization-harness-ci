@@ -107,21 +107,28 @@ class MesenFrameSynchronizationTests(unittest.TestCase):
         self.assertGreaterEqual(client.commands.count("getCpuState"), 2)
         self.assertGreaterEqual(client.commands.count("getTimingInfo"), 2)
 
-    def test_step_frames_counts_real_ppu_progress(self) -> None:
+    def test_step_frames_resumes_before_each_repeated_ppu_step(self) -> None:
         client = FakeIpcClient()
         runner = TraceRunner(client, frame_chunk=3, step_timeout_seconds=0.2)
         runner.last_ppu_frame_count = client.frame
         runner.step_frames(7)
         self.assertEqual(runner.frame_count, 7)
-        self.assertEqual(runner.last_ppu_frame_count, 97)
+        # The fake emulator advances one live frame between resume and the
+        # pre-step PPU snapshot for each chunk; those frames are excluded from
+        # the requested step total but retained in the live frame baseline.
+        self.assertEqual(runner.last_ppu_frame_count, 100)
         self.assertEqual(client.commands.count("step"), 3)
-        self.assertEqual(client.commands.count("isPaused"), 3)
+        self.assertEqual(client.commands.count("resume"), 3)
+        for index, command in enumerate(client.commands):
+            if command == "step":
+                self.assertIn("resume", client.commands[:index])
+        self.assertEqual(client.commands.count("isPaused"), 6)
 
     def test_step_frames_fails_when_emulator_does_not_advance(self) -> None:
         client = FakeIpcClient(advance_steps=False)
         runner = TraceRunner(client, frame_chunk=2, step_timeout_seconds=0.03)
         runner.last_ppu_frame_count = client.frame
-        with self.assertRaisesRegex(TimeoutError, "frame step did not complete"):
+        with self.assertRaisesRegex(TimeoutError, "did not complete within the expected frame window"):
             runner.step_frames(2)
         self.assertEqual(runner.frame_count, 0)
 
