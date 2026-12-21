@@ -175,7 +175,6 @@ def compare_4bpp_tile_to_static_resource(
     if len(raw) != 32:
         raise ValueError("A 4bpp SNES tile must contain 32 bytes")
     digest = hashlib.sha256(raw).hexdigest()
-    same_index = digest in lookup["exact"].get(digest, [])  # overwritten below with the proper index test
     exact_indices = list(lookup["exact"].get(digest, []))
     flip_matches = list(lookup["flipped"].get(digest, []))
     return {
