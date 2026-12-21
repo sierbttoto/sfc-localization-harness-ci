@@ -85,7 +85,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: sierbttoto/sfc-localization-harness
-          ref: 33119eb59af1b6ac06872cce48df6202e344e52d
+          ref: b9d88632c438ffe4614e7d0f6ac9d0777c0cb72b
           token: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
           path: private-project
           persist-credentials: true
@@ -95,7 +95,7 @@ jobs:
         run: |
           set -euo pipefail
           actual="$(git -C private-project rev-parse HEAD)"
-          expected="33119eb59af1b6ac06872cce48df6202e344e52d"
+          expected="b9d88632c438ffe4614e7d0f6ac9d0777c0cb72b"
           if [ "$actual" != "$expected" ]; then
             echo "::error::Private Harness checkout mismatch: $actual != $expected"
             exit 1
@@ -262,11 +262,17 @@ jobs:
           natural_control_steps = natural_map_controls_scenario.get("steps", [])
           natural_control_scenes = {step.get("scene") for step in natural_control_steps if step.get("scene")}
           if any(step.get("action") == "wram_write" for step in natural_control_steps):
-              errors.append("Natural world-map control-semantics scenario must not write WRAM.")
+              errors.append("Natural world-map information-card/direction probe must not write WRAM.")
+          if any(
+              step.get("action") == "wram_expect" and step.get("address") == "$7E800C"
+              for step in natural_control_steps
+          ):
+              errors.append("Natural information-card probe must not impose diagnostic Yes/No selector expectations.")
           for required_scene in (
-              "natural_world_map_open", "natural_arff_card_yes",
-              "natural_arff_card_no_settled", "natural_arff_card_yes_settled",
-              "natural_map_after_up_locked", "natural_map_after_down_locked",
+              "natural_world_map_open", "natural_arff_info_card_open",
+              "natural_map_after_card_cancel", "natural_map_after_up",
+              "natural_map_after_right", "natural_map_after_down",
+              "natural_map_after_left", "natural_current_location_card_after_directions",
           ):
               if required_scene not in natural_control_scenes:
                   errors.append(f"Natural world-map control-semantics scenario is missing checkpoint {required_scene}.")
@@ -274,12 +280,13 @@ jobs:
               step.get("label") for step in natural_control_steps if step.get("action") == "wram_capture"
           }
           for required_label in (
-              "natural_unlock_flags_1", "natural_unlock_flags_2",
-              "natural_unlock_flags_3", "natural_unlock_flags_4",
-              "natural_map_ready_flag_before_card", "natural_map_ready_flag_after_card",
-              "natural_no_ready_flag", "natural_yes_ready_flag",
-              "natural_choice_after_right", "natural_choice_after_left",
-              "natural_index_after_up_locked", "natural_index_after_down_locked",
+              "natural_map_state_byte_1", "natural_map_state_byte_2",
+              "natural_map_state_byte_3", "natural_map_state_byte_4",
+              "natural_open_mode", "natural_open_index", "natural_open_choice",
+              "natural_info_card_index", "natural_info_card_choice",
+              "natural_after_cancel_index", "natural_up_index",
+              "natural_right_index", "natural_down_index", "natural_left_index",
+              "natural_final_current_index",
           ):
               if required_label not in natural_control_capture_labels:
                   errors.append(f"Natural world-map control-semantics scenario is missing capture {required_label}.")
