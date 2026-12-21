@@ -39,13 +39,18 @@ ALLOWED_WRAM_ADDRESSES = {
 FLAG_START = 0x1CB1
 FLAG_END = 0x1CB4
 
-# Match the candidate Latin tile range recorded by the world-map atlas analyzer.
-LATIN_LABEL_TILE_FIRST = 0x0EB
-LATIN_LABEL_TILE_END = 0x120  # exclusive
+# Heuristic BG/static-map tile-index probe window from the overview atlas analyzer.
+# This is not the translated 2bpp CJK font allocation.
+OVERVIEW_MAP_ATLAS_PROBE_TILE_FIRST = 0x0EB
+OVERVIEW_MAP_ATLAS_PROBE_TILE_END = 0x120  # exclusive
+TRANSLATED_CJK_FONT_TILE_FIRST = 0x100
+TRANSLATED_CJK_FONT_TILE_END = 0x17B  # exclusive
 
 
-def select_candidate_glyph_sprites(sprites: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Select OAM entries using the same relocated Latin tile range as the atlas."""
+def select_oam_sprites_in_tile_range(
+    sprites: list[dict[str, Any]], first_tile: int, end_tile_exclusive: int
+) -> list[dict[str, Any]]:
+    """Select OAM entries by numeric tile ID; this does not identify shared BG/font graphics."""
     selected: list[dict[str, Any]] = []
     for sprite in sprites or []:
         try:
@@ -55,9 +60,31 @@ def select_candidate_glyph_sprites(sprites: list[dict[str, Any]]) -> list[dict[s
             sprite_tile = int(tile_value, 16)
         except (TypeError, ValueError):
             continue
-        if LATIN_LABEL_TILE_FIRST <= sprite_tile < LATIN_LABEL_TILE_END:
+        if first_tile <= sprite_tile < end_tile_exclusive:
             selected.append({**sprite, "tile_index": sprite_tile})
     return selected
+
+
+def select_overview_map_atlas_probe_oam_sprites(
+    sprites: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Select OAM tile IDs in the heuristic overview-map atlas probe window."""
+    return select_oam_sprites_in_tile_range(
+        sprites, OVERVIEW_MAP_ATLAS_PROBE_TILE_FIRST, OVERVIEW_MAP_ATLAS_PROBE_TILE_END
+    )
+
+
+def select_translated_cjk_font_numeric_oam_matches(
+    sprites: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Select OAM entries with numeric IDs overlapping the CJK font allocation.
+
+    OAM/OBJ character memory is a separate graphics address space from BG tiles
+    and the ROM's 2bpp font resource. Numeric overlap alone is not a glyph match.
+    """
+    return select_oam_sprites_in_tile_range(
+        sprites, TRANSLATED_CJK_FONT_TILE_FIRST, TRANSLATED_CJK_FONT_TILE_END
+    )
 
 
 def sha256_file(path: Path) -> str:
@@ -455,24 +482,44 @@ class TraceRunner:
             capture["vram_word_count"] = vram.get("wordCount")
         except Exception as exc:
             capture["capture_error"] = f"{type(exc).__name__}: {exc}"
-        # OAM is a read-only 544-byte snapshot. Keep its candidate range in
-        # sync with analyze_worldmap_overview_tiles.py, which defines the
-        # relocated Latin label tiles in the static world-map resource.
+        # OAM is a read-only 544-byte snapshot. Report the atlas probe and
+        # CJK-font numeric windows independently; neither count proves that
+        # the corresponding graphics are rendered from the same BG/OBJ memory.
         try:
             oam_state = self.call("getOam").get("data", {})
             capture["oam_state"] = oam_state
-            glyph_sprites = select_candidate_glyph_sprites(
-                oam_state.get("sprites", []) or []
-            )
-            capture["candidate_glyph_tile_range"] = {
-                "first": f"0x{LATIN_LABEL_TILE_FIRST:03X}",
-                "last": f"0x{LATIN_LABEL_TILE_END - 1:03X}",
+            sprites = oam_state.get("sprites", []) or []
+            atlas_probe_sprites = select_overview_map_atlas_probe_oam_sprites(sprites)
+            cjk_numeric_matches = select_translated_cjk_font_numeric_oam_matches(sprites)
+            capture["oam_tile_id_analysis"] = {
+                "overview_map_atlas_probe_range": {
+                    "first": f"0x{OVERVIEW_MAP_ATLAS_PROBE_TILE_FIRST:03X}",
+                    "last": f"0x{OVERVIEW_MAP_ATLAS_PROBE_TILE_END - 1:03X}",
+                    "numeric_oam_match_count": len(atlas_probe_sprites),
+                    "numeric_oam_matches": atlas_probe_sprites,
+                    "unique_numeric_tile_ids": sorted({
+                        item["tile_index"] for item in atlas_probe_sprites
+                    }),
+                },
+                "translated_cjk_font_numeric_range": {
+                    "first": f"0x{TRANSLATED_CJK_FONT_TILE_FIRST:03X}",
+                    "last": f"0x{TRANSLATED_CJK_FONT_TILE_END - 1:03X}",
+                    "numeric_oam_match_count": len(cjk_numeric_matches),
+                    "numeric_oam_matches": cjk_numeric_matches,
+                    "unique_numeric_tile_ids": sorted({
+                        item["tile_index"] for item in cjk_numeric_matches
+                    }),
+                    "interpretation": (
+                        "Numeric OAM tile-ID overlap only. OBJ character memory is separate "
+                        "from BG character memory and from the ROM 2bpp CJK font slice; "
+                        "this is not proof of a rendered CJK glyph."
+                    ),
+                },
+                "interpretation": (
+                    "The atlas probe window is a heuristic BG/static-map numeric tile-ID "
+                    "window only; it is not the translated CJK font allocation."
+                ),
             }
-            capture["candidate_glyph_sprites"] = glyph_sprites
-            capture["candidate_glyph_sprite_count"] = len(glyph_sprites)
-            capture["unique_candidate_glyph_sprite_tiles"] = sorted({
-                item["tile_index"] for item in glyph_sprites
-            })
         except Exception as oam_exc:
             capture["oam_capture_error"] = f"{type(oam_exc).__name__}: {oam_exc}"
         self.ppu_layout_captures.append(capture)
