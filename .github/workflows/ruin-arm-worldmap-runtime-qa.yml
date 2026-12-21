@@ -85,7 +85,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: sierbttoto/sfc-localization-harness
-          ref: a099aae20333ab13e67e93d8f67b471f89daf8dd
+          ref: 5d13db4ef487625c9bf38f671cc03123bd1282ca
           token: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
           path: private-project
           persist-credentials: true
@@ -95,7 +95,7 @@ jobs:
         run: |
           set -euo pipefail
           actual="$(git -C private-project rev-parse HEAD)"
-          expected="a099aae20333ab13e67e93d8f67b471f89daf8dd"
+          expected="5d13db4ef487625c9bf38f671cc03123bd1282ca"
           if [ "$actual" != "$expected" ]; then
             echo "::error::Private Harness checkout mismatch: $actual != $expected"
             exit 1
@@ -298,12 +298,21 @@ jobs:
               ("$7E1CB1", 255), ("$7E1CB2", 255),
               ("$7E1CB3", 255), ("$7E1CB4", 255),
               ("$7E03E8", 1), ("$7E0380", 0x1B),
+              ("$7E8000", 0),
           ]
           actual_unlock_writes = [(step.get("address"), step.get("value")) for step in all_unlocked_writes]
           if actual_unlock_writes != expected_unlock_writes:
-              errors.append("All-unlocked controller tour may write only the four runtime map-unlock flags.")
-          if any(step.get("address") in {"$7E8000", "$7E800C"} for step in all_unlocked_writes):
-              errors.append("All-unlocked controller tour must not seed destination index or choice state.")
+              errors.append("All-unlocked controller tour may write only four map flags, auxiliary readiness, mode 0x1B and one zero cursor initialization.")
+          cursor_resets = [
+              step for step in all_unlocked_writes
+              if step.get("address") == "$7E8000" and step.get("value") == 0 and step.get("width") == 2
+          ]
+          if len(cursor_resets) != 1:
+              errors.append("All-unlocked controller tour must initialize the cursor to zero exactly once.")
+          if any(step.get("address") == "$7E800C" for step in all_unlocked_writes):
+              errors.append("All-unlocked controller tour must never write Yes/No choice state.")
+          if not any(step.get("label") == "all_unlocked_initial_cursor_reset" for step in all_unlocked_steps):
+              errors.append("All-unlocked controller tour is missing the readback after its one zero cursor initialization.")
           all_unlocked_ready_scene = next(
               (step for step in all_unlocked_steps if step.get("scene") == "all_unlocked_map_mode_ready"),
               None,
