@@ -21,7 +21,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: sierbttoto/sfc-localization-harness
-          ref: qa/ruin-arm-worldmap-50829527090
+          ref: qa/ruin-arm-worldmap-50842988482
           token: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN }}
           path: private-evidence
 
@@ -34,7 +34,7 @@ jobs:
           import json
           from pathlib import Path
 
-          report_path = Path("private-evidence/nextgen/games/ruin-arm-zhTW/qa_runs/50829527090-worldmap/mesen2-diz/mesen2-diz-worldmap-flag-trace.json.gz")
+          report_path = Path("private-evidence/nextgen/games/ruin-arm-zhTW/qa_runs/50842988482-worldmap/mesen2-diz/mesen2-diz-worldmap-flag-trace.json.gz")
           with gzip.open(report_path, "rt", encoding="utf-8") as stream:
               report = json.load(stream)
 
