@@ -85,6 +85,7 @@ jobs:
           mkdir -p /tmp/asar-smoke
           cd /tmp/asar-smoke
           python -c "from pathlib import Path; Path('blank.sfc').write_bytes(bytes([0])*32768)"
+          # shellcheck disable=SC2016
           printf 'org $008000\ndb $EA\n' > smoke.asm
           "$ASAR_BIN" --no-title-check smoke.asm blank.sfc
           test -s blank.sfc
