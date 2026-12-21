@@ -3,6 +3,8 @@
 set +e
 
 REPORT="$RUNNER_TEMP/mesen2-diz-ipc-probe.json"
+TRACE_REPORT="$RUNNER_TEMP/mesen2-diz-worldmap-flag-trace.json"
+TRACE_STATUS="not_run"
 SOURCE_AUDIT="$RUNNER_TEMP/mesen2-diz-source-audit.json"
 ZIP="$RUNNER_TEMP/Mesen2-Diz-Linux-x64.zip"
 APP_DIR="$RUNNER_TEMP/Mesen2-Diz"
@@ -122,8 +124,23 @@ if [ -z "$REASON" ] && [ -n "$MESEN_PID" ]; then
     PROBE_RC=$?
     if [ "$PROBE_RC" -eq 0 ]; then
       STATUS="completed_read_only_smoke"
+      python .github/scripts/mesen2_diz_worldmap_flag_trace.py \
+        --rom "$ROM" \
+        --expected-sha256 "8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92" \
+        --scenario "private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-natural-control-semantics-v3.json" \
+        --pipe-name "RuinArmMesen2DizProbe" \
+        --timeout-seconds 45 \
+        --frame-chunk 300 \
+        --out "$TRACE_REPORT"
+      TRACE_RC=$?
+      if [ "$TRACE_RC" -eq 0 ]; then
+        TRACE_STATUS="completed_natural_worldmap_flag_trace"
+      else
+        TRACE_STATUS="worldmap_flag_trace_failed"
+      fi
     else
       STATUS="ipc_probe_failed"
+      TRACE_STATUS="not_run_due_to_ipc_probe_failure"
     fi
   fi
 fi
@@ -150,11 +167,35 @@ Path(sys.argv[1]).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-
 PY
 fi
 
+if [ ! -s "$TRACE_REPORT" ]; then
+  python - "$TRACE_REPORT" "$TRACE_STATUS" <<'PY'
+import json, sys
+from pathlib import Path
+report = {
+    "schema_version": 1,
+    "tool": "Mesen2-Diz",
+    "probe_status": sys.argv[2],
+    "failure": "Natural world-map flag trace did not produce a report.",
+    "safety": {
+        "rom_modified": False,
+        "wram_write_commands_sent": False,
+        "cpu_register_mutations_sent": False,
+        "sram_commands_sent": False,
+        "save_state_commands_sent": False,
+        "controller_input_overrides_sent": False,
+        "all_controller_inputs_released": True,
+    },
+}
+Path(sys.argv[1]).write_text(json.dumps(report, indent=2) + "\\n", encoding="utf-8")
+PY
+fi
+
 if [ -n "$MESEN_PID" ]; then
   kill "$MESEN_PID" 2>/dev/null || true
 fi
 
 echo "Mesen2-Diz pilot status: $STATUS"
+echo "Mesen2-Diz world-map flag trace status: $TRACE_STATUS"
 if [ -n "$REASON" ]; then echo "Pilot note: $REASON"; fi
 cat "$REPORT"
 # The Mesen2-Diz probe is experimental and non-blocking; Snes9x remains authoritative.
