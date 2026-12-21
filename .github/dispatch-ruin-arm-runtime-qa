@@ -117,3 +117,5 @@ Requested: full paired verification after the completed candidate-only diagnosti
 Run the existing authorized Ruin Arm Snes9x paired QA, including the new non-blocking Mesen2-Diz v2.1.1g read-only IPC probe. Keep the source ROM and combined candidate hash-pinned; no writeMemory/CPU-state/SRAM/ROM changes, no release BPS.
 
 Requested: rerun the Mesen2-Diz read-only IPC pilot after fixing UTF-8 BOM response decoding; keep the verified ROM inputs unchanged, preserve paired baseline comparisons, and upload only sanitized QA evidence to the private Harness.
+
+Requested: run the natural Arff-to-world-map scenario in Mesen2-Diz v2.1.1g using temporary controller input overrides; monitor write events and snapshots for $7E:1CB1-$7E:1CB4; disassemble event flag opcodes 1D/23/24/25 and shared helpers; the debugger must not send WRAM-write, CPU-register mutation, SRAM, save-state or ROM modification commands. Upload sanitized reports to private Harness only.
