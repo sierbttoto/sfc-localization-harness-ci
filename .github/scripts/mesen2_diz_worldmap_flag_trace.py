@@ -385,18 +385,8 @@ def main() -> int:
             "status": status.get("data", {}),
         }
 
-        watch = runner.call(
-            "watchCpuMemory",
-            cpuType="Snes",
-            ranges=[{
-                "start": "$7E1CB1",
-                "end": "$7E1CB4",
-                "ops": ["write"],
-                "sampleRate": 1,
-            }],
-        )
-        report["memory_watch"] = watch.get("data", {})
         runner.call("powerCycle")
+        time.sleep(0.4)
         deadline = time.monotonic() + 20
         last_status: dict[str, Any] = {}
         while time.monotonic() < deadline:
@@ -409,6 +399,17 @@ def main() -> int:
             raise RuntimeError(f"ROM did not return to a loaded state after powerCycle: {last_status}")
         runner.call("pause")
         report["emulator_after_power_cycle"] = last_status
+        watch = runner.call(
+            "watchCpuMemory",
+            cpuType="Snes",
+            ranges=[{
+                "start": "$7E1CB1",
+                "end": "$7E1CB4",
+                "ops": ["write"],
+                "sampleRate": 1,
+            }],
+        )
+        report["memory_watch"] = watch.get("data", {})
         report["initial_flag_bytes"] = runner.read_flag_bytes()
         runner.poll_events()
         runner.run_scenario(scenario)
