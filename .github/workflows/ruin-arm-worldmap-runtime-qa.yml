@@ -1356,6 +1356,7 @@ jobs:
           if [ -s "$REPORT" ]; then
             python .github/scripts/analyze_worldmap_overview_tiles.py \
               --report "$REPORT" \
+              --candidate-rom "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
               --out-dir "$RUNNER_TEMP/worldmap-overview-tile-atlases"
           else
             echo "Mesen2-Diz report not available; skipping overview tile atlas."
