@@ -116,21 +116,36 @@ class MesenFrameSynchronizationTests(unittest.TestCase):
         oam = runner.call("getOam")
         self.assertEqual(len(oam["data"]["raw"]), 544)
 
-    def test_candidate_glyph_sprite_filter_matches_atlas_range(self) -> None:
+    def test_overview_map_atlas_probe_oam_filter_is_not_cjk_font_filter(self) -> None:
         sprites = [
-            {"index": 0, "tile": "0EA"},       # below range
-            {"index": 1, "tile": "0EB"},       # first candidate tile
-            {"index": 2, "tile": "0F7"},       # visible world-map label tile
-            {"index": 3, "tile": "0FA"},       # visible world-map label tile
-            {"index": 4, "tile": "11F"},       # last candidate tile
-            {"index": 5, "tile": "120"},       # exclusive upper bound
-            {"index": 6, "tile": "$0F8"},      # prefixed hexadecimal form
-            {"index": 7, "tile": "not-hex"},   # malformed tile ID
+            {"index": 0, "tile": "0EA"},
+            {"index": 1, "tile": "0EB"},
+            {"index": 2, "tile": "0F7"},
+            {"index": 3, "tile": "0FA"},
+            {"index": 4, "tile": "0FF"},
+            {"index": 5, "tile": "100"},
+            {"index": 6, "tile": "11F"},
+            {"index": 7, "tile": "120"},
+            {"index": 8, "tile": "17A"},
+            {"index": 9, "tile": "17B"},
+            {"index": 10, "tile": "$0F8"},
+            {"index": 11, "tile": "not-hex"},
         ]
-        selected = MODULE.select_candidate_glyph_sprites(sprites)
+        atlas_probe = MODULE.select_overview_map_atlas_probe_oam_sprites(sprites)
+        cjk_numeric = MODULE.select_translated_cjk_font_numeric_oam_matches(sprites)
         self.assertEqual(
-            [(item["index"], item["tile_index"]) for item in selected],
-            [(1, 0x0EB), (2, 0x0F7), (3, 0x0FA), (4, 0x11F), (6, 0x0F8)],
+            [(item["index"], item["tile_index"]) for item in atlas_probe],
+            [(1, 0x0EB), (2, 0x0F7), (3, 0x0FA), (4, 0x0FF),
+             (5, 0x100), (6, 0x11F), (10, 0x0F8)],
+        )
+        self.assertEqual(
+            [(item["index"], item["tile_index"]) for item in cjk_numeric],
+            [(5, 0x100), (6, 0x11F), (7, 0x120), (8, 0x17A)],
+        )
+        self.assertNotIn(9, [item["index"] for item in cjk_numeric])
+        self.assertIn(
+            "Numeric overlap alone is not a glyph match",
+            MODULE.select_translated_cjk_font_numeric_oam_matches.__doc__,
         )
 
     def test_live_ppu_layout_capture_includes_dma_and_full_vram(self) -> None:
@@ -142,7 +157,15 @@ class MesenFrameSynchronizationTests(unittest.TestCase):
         self.assertEqual(capture["vram_word_count"], 32768)
         self.assertEqual(len(capture["vram_bytes"]), 65536)
         self.assertEqual(len(capture["oam_state"]["raw"]), 544)
-        self.assertEqual(capture["candidate_glyph_sprite_count"], 0)
+        self.assertEqual(
+            capture["oam_tile_id_analysis"]["overview_map_atlas_probe_range"]["numeric_oam_match_count"],
+            0,
+        )
+        self.assertEqual(
+            capture["oam_tile_id_analysis"]["translated_cjk_font_numeric_range"]["numeric_oam_match_count"],
+            0,
+        )
+        self.assertNotIn("candidate_glyph_sprite_count", capture)
         self.assertNotIn("capture_error", capture)
 
     def test_power_cycle_waits_for_live_cpu_and_ppu(self) -> None:
