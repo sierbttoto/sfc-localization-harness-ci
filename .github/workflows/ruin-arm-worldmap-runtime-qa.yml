@@ -85,7 +85,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: sierbttoto/sfc-localization-harness
-          ref: 280569733a210cfd163108f228f099786cbf6071
+          ref: b35bec8c0dcfe40202348491740a5e984913b1a4
           token: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
           path: private-project
           persist-credentials: true
@@ -95,7 +95,7 @@ jobs:
         run: |
           set -euo pipefail
           actual="$(git -C private-project rev-parse HEAD)"
-          expected="280569733a210cfd163108f228f099786cbf6071"
+          expected="b35bec8c0dcfe40202348491740a5e984913b1a4"
           if [ "$actual" != "$expected" ]; then
             echo "::error::Private Harness checkout mismatch: $actual != $expected"
             exit 1
@@ -736,6 +736,25 @@ jobs:
           python private-project/nextgen/games/ruin-arm-zhTW/tools/audit_worldmap_unlock_flag_refs.py \
             --rom "$RUNNER_TEMP/ruin-arm-pristine-japanese.sfc" \
             --out "$RUNNER_TEMP/worldmap-unlock-flag-reference-audit.json"
+
+      - name: Validate world-map flag reference probe report
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("$RUNNER_TEMP/worldmap-unlock-flag-reference-audit.json").read_text(encoding="utf-8"))
+          assert report["status"] == "read_only_worldmap_unlock_flag_reference_probe_passed_semantics_pending"
+          assert set(report["event_flag_handler_probe"]["handlers"]) == {"1D", "23", "24", "25"}
+          assert set(report["event_flag_handler_probe"]["shared_helpers_raw"]) == {
+              "$ACA769", "$ACA797", "$ACA7C2"
+          }
+          assert set(report["target_address_references"]) == {
+              "$7E1CB1", "$7E1CB2", "$7E1CB3", "$7E1CB4"
+          }
+          assert report["summary"]["rom_modified"] is False
+          assert report["summary"]["bps_created"] is False
+          print(json.dumps(report["summary"], ensure_ascii=False))
+          PY
 
       - name: Verify BPS round-trip without creating a release patch
         env:
