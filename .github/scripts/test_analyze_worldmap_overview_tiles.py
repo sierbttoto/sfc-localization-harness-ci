@@ -69,30 +69,32 @@ class WorldMapOverviewTileAtlasTests(unittest.TestCase):
     def test_finds_horizontal_vertical_and_combined_flips(self) -> None:
         rows = [[((x * 5) + (y * 9) + x * y + 1) & 0x0F for x in range(8)] for y in range(8)]
         static_region = bytearray(MODULE.WORLD_MAP_4BPP_TILE_REGION_BYTES)
-        cases = [
-            (31, False, False, "exact"),
-            (47, True, False, "horizontal"),
-            (63, False, True, "vertical"),
-            (79, True, True, "horizontal+vertical"),
-        ]
-        for tile_index, horizontal, vertical, _ in cases:
-            transformed = MODULE.flip_tile_pixels(rows, horizontal=horizontal, vertical=vertical)
-            raw = MODULE.encode_planar_tile(transformed, 4)
-            start = tile_index * 32
-            static_region[start:start + 32] = raw
+        source_indices = {
+            "exact": 31,
+            "horizontal": 47,
+            "vertical": 63,
+            "horizontal+vertical": 79,
+        }
+        base_raw = MODULE.encode_planar_tile(rows, 4)
+        for source_index in source_indices.values():
+            start = source_index * 32
+            static_region[start:start + 32] = base_raw
         lookup = MODULE.build_static_4bpp_tile_lookup(bytes(static_region))
-        for source_index, horizontal, vertical, expected_transform in cases:
+
+        for transform, source_index in source_indices.items():
+            horizontal = transform in {"horizontal", "horizontal+vertical"}
+            vertical = transform in {"vertical", "horizontal+vertical"}
             live_rows = MODULE.flip_tile_pixels(rows, horizontal=horizontal, vertical=vertical)
             live = MODULE.encode_planar_tile(live_rows, 4)
-            if expected_transform == "exact":
+            if transform == "exact":
                 result = MODULE.compare_4bpp_tile_to_static_resource(live, source_index, lookup)
-                self.assertEqual(result["exact_source_tile_indices"], [source_index])
+                self.assertIn(source_index, result["exact_source_tile_indices"])
             else:
                 result = MODULE.compare_4bpp_tile_to_static_resource(live, 200, lookup)
                 self.assertTrue(
                     any(
                         item["tile_index"] == source_index
-                        and item["transform"] == expected_transform
+                        and item["transform"] == transform
                         for item in result["flip_source_tile_matches"]
                     )
                 )
