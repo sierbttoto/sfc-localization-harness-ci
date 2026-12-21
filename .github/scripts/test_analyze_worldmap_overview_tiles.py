@@ -42,6 +42,15 @@ class WorldMapOverviewTileAtlasTests(unittest.TestCase):
         self.assertEqual(decoded[0][0], 4)
         self.assertEqual(decoded[7][7], 8)
 
+    def test_resolves_mode1_bg2_and_bg3_renderer_depths(self) -> None:
+        # Mesen2-Diz's getBgState helper currently reports Mode 1 as [4,2,0,0],
+        # while the renderer uses BG1=4bpp, BG2=4bpp and BG3=2bpp.
+        self.assertEqual(MODULE.resolve_snes_bg_bpp(1, 1, 4), 4)
+        self.assertEqual(MODULE.resolve_snes_bg_bpp(1, 2, 2), 4)
+        self.assertEqual(MODULE.resolve_snes_bg_bpp(1, 3, 0), 2)
+        self.assertEqual(MODULE.resolve_snes_bg_bpp(1, 4, 0), 0)
+        self.assertEqual(MODULE.resolve_snes_bg_bpp(9, 2, 3), 3)
+
     def test_rejects_wrong_tile_size(self) -> None:
         with self.assertRaises(ValueError):
             MODULE.decode_planar_tile(bytes(15), 2)
