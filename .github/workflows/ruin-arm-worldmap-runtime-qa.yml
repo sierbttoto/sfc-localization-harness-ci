@@ -85,7 +85,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: sierbttoto/sfc-localization-harness
-          ref: b9d88632c438ffe4614e7d0f6ac9d0777c0cb72b
+          ref: a099aae20333ab13e67e93d8f67b471f89daf8dd
           token: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
           path: private-project
           persist-credentials: true
@@ -95,7 +95,7 @@ jobs:
         run: |
           set -euo pipefail
           actual="$(git -C private-project rev-parse HEAD)"
-          expected="b9d88632c438ffe4614e7d0f6ac9d0777c0cb72b"
+          expected="a099aae20333ab13e67e93d8f67b471f89daf8dd"
           if [ "$actual" != "$expected" ]; then
             echo "::error::Private Harness checkout mismatch: $actual != $expected"
             exit 1
@@ -297,13 +297,21 @@ jobs:
           expected_unlock_writes = [
               ("$7E1CB1", 255), ("$7E1CB2", 255),
               ("$7E1CB3", 255), ("$7E1CB4", 255),
-              ("$7E03E8", 1),
+              ("$7E03E8", 1), ("$7E0380", 0x1B),
           ]
           actual_unlock_writes = [(step.get("address"), step.get("value")) for step in all_unlocked_writes]
           if actual_unlock_writes != expected_unlock_writes:
               errors.append("All-unlocked controller tour may write only the four runtime map-unlock flags.")
           if any(step.get("address") in {"$7E8000", "$7E800C"} for step in all_unlocked_writes):
               errors.append("All-unlocked controller tour must not seed destination index or choice state.")
+          all_unlocked_ready_scene = next(
+              (step for step in all_unlocked_steps if step.get("scene") == "all_unlocked_map_mode_ready"),
+              None,
+          )
+          if not all_unlocked_ready_scene or all_unlocked_ready_scene.get("action") != "wait" or all_unlocked_ready_scene.get("frames") != 4000:
+              errors.append("All-unlocked controller tour must wait 4000 frames after setting map mode 0x1B.")
+          if not any(step.get("label") == "all_unlocked_map_mode_after_init" for step in all_unlocked_steps):
+              errors.append("All-unlocked controller tour is missing its post-initialization map-mode capture.")
           if sum(1 for step in all_unlocked_steps if step.get("action") == "tap" and step.get("button") == "DOWN") != 12:
               errors.append("All-unlocked controller tour must use twelve actual DOWN inputs to visit locations 1-12.")
           for index in range(13):
