@@ -611,6 +611,7 @@ jobs:
             cp "$FOLLOW_SRC/dialogue-followthrough-runtime-qa-summary.json" "$QA_DIR/dialogue-followthrough/" 2>/dev/null || true
           fi
           cp "$RUNNER_TEMP/worldmap-bps-roundtrip-summary.json" "$QA_DIR/" 2>/dev/null || true
+          cp "$RUNNER_TEMP/paired-runtime-visual-comparison-summary.json" "$QA_DIR/" 2>/dev/null || true
           cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-overlay-open-v1.json "$QA_DIR/" 2>/dev/null || true
           cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-name-entry-custom-grid-combined-v1.json "$QA_DIR/" 2>/dev/null || true
           cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-opening-dialogue-sequence-combined-v1.json "$QA_DIR/" 2>/dev/null || true
