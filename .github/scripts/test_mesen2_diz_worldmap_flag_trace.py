@@ -116,6 +116,7 @@ class MesenFrameSynchronizationTests(unittest.TestCase):
         runner.last_ppu_frame_count = client.frame
         runner.step_frames(7)
         self.assertEqual(runner.frame_count, 7)
+        self.assertEqual(runner.frame_sync_overhead, 3)
         # The fake emulator advances one live frame between resume and the
         # pre-step PPU snapshot for each chunk; those frames are excluded from
         # the requested step total but retained in the live frame baseline.
