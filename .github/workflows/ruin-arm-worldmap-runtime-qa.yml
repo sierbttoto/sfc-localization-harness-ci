@@ -520,6 +520,16 @@ jobs:
             --out "$RUNNER_TEMP/ruin-arm-worldmap-extended-dialogue-drain-north" \
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
+      - name: Run prologue dialogue drain and northbound world-map calibration v2
+        env:
+          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
+        run: |
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py \
+            --rom "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
+            --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-prologue-dialogue-drain-north-calibration-v2.json \
+            --out "$RUNNER_TEMP/ruin-arm-worldmap-prologue-dialogue-drain-north-v2" \
+            --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
+
       - name: Run custom-name grid scenario on the exact combined candidate
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
@@ -873,7 +883,8 @@ jobs:
           MAP_BORGAN_NORTH_SRC="$RUNNER_TEMP/ruin-arm-worldmap-after-borgan-north-route"
           MAP_FULL_DIALOGUE_NORTH_SRC="$RUNNER_TEMP/ruin-arm-worldmap-after-full-village-dialogue-north"
           MAP_EXTENDED_DIALOGUE_NORTH_SRC="$RUNNER_TEMP/ruin-arm-worldmap-extended-dialogue-drain-north"
-          if { [ ! -d "$WORLD_SRC" ] || [ ! -f "$WORLD_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NAME_SRC" ] || [ ! -f "$NAME_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$OPEN_SRC" ] || [ ! -f "$OPEN_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NPC_SRC" ] || [ ! -f "$NPC_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$FOLLOW_SRC" ] || [ ! -f "$FOLLOW_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_CHORD_SRC" ] || [ ! -f "$MAP_CHORD_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_SELECT_HELD_SRC" ] || [ ! -f "$MAP_SELECT_HELD_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NAME_RIGHT_SRC" ] || [ ! -f "$NAME_RIGHT_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NAME_DOWN_SRC" ] || [ ! -f "$NAME_DOWN_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_PAUSE_THEN_A_SRC" ] || [ ! -f "$MAP_PAUSE_THEN_A_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NAME_POPUP_STEP_SRC" ] || [ ! -f "$NAME_POPUP_STEP_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_ARFF_UP_SRC" ] || [ ! -f "$MAP_ARFF_UP_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_ARFF_DOWN_SRC" ] || [ ! -f "$MAP_ARFF_DOWN_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_ARFF_LEFT_SRC" ] || [ ! -f "$MAP_ARFF_LEFT_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_ARFF_RIGHT_SRC" ] || [ ! -f "$MAP_ARFF_RIGHT_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_BORGAN_NORTH_SRC" ] || [ ! -f "$MAP_BORGAN_NORTH_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_FULL_DIALOGUE_NORTH_SRC" ] || [ ! -f "$MAP_FULL_DIALOGUE_NORTH_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_EXTENDED_DIALOGUE_NORTH_SRC" ] || [ ! -f "$MAP_EXTENDED_DIALOGUE_NORTH_SRC/scene-runtime-manifest.json" ]; }; then
+          MAP_PROLOGUE_DIALOGUE_NORTH_SRC="$RUNNER_TEMP/ruin-arm-worldmap-prologue-dialogue-drain-north-v2"
+          if { [ ! -d "$WORLD_SRC" ] || [ ! -f "$WORLD_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NAME_SRC" ] || [ ! -f "$NAME_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$OPEN_SRC" ] || [ ! -f "$OPEN_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NPC_SRC" ] || [ ! -f "$NPC_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$FOLLOW_SRC" ] || [ ! -f "$FOLLOW_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_CHORD_SRC" ] || [ ! -f "$MAP_CHORD_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_SELECT_HELD_SRC" ] || [ ! -f "$MAP_SELECT_HELD_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NAME_RIGHT_SRC" ] || [ ! -f "$NAME_RIGHT_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NAME_DOWN_SRC" ] || [ ! -f "$NAME_DOWN_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_PAUSE_THEN_A_SRC" ] || [ ! -f "$MAP_PAUSE_THEN_A_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NAME_POPUP_STEP_SRC" ] || [ ! -f "$NAME_POPUP_STEP_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_ARFF_UP_SRC" ] || [ ! -f "$MAP_ARFF_UP_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_ARFF_DOWN_SRC" ] || [ ! -f "$MAP_ARFF_DOWN_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_ARFF_LEFT_SRC" ] || [ ! -f "$MAP_ARFF_LEFT_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_ARFF_RIGHT_SRC" ] || [ ! -f "$MAP_ARFF_RIGHT_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_BORGAN_NORTH_SRC" ] || [ ! -f "$MAP_BORGAN_NORTH_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_FULL_DIALOGUE_NORTH_SRC" ] || [ ! -f "$MAP_FULL_DIALOGUE_NORTH_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_EXTENDED_DIALOGUE_NORTH_SRC" ] || [ ! -f "$MAP_EXTENDED_DIALOGUE_NORTH_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_PROLOGUE_DIALOGUE_NORTH_SRC" ] || [ ! -f "$MAP_PROLOGUE_DIALOGUE_NORTH_SRC/scene-runtime-manifest.json" ]; }; then
             echo "No world-map or custom-name runtime evidence was produced; skipping private evidence commit."
             exit 0
           fi
@@ -889,6 +900,7 @@ jobs:
           mkdir -p "$QA_DIR/input-calibration/world-map-after-borgan-north-route"
           mkdir -p "$QA_DIR/input-calibration/world-map-after-full-village-dialogue-north"
           mkdir -p "$QA_DIR/input-calibration/world-map-extended-dialogue-drain-north"
+          mkdir -p "$QA_DIR/input-calibration/world-map-prologue-dialogue-drain-north-v2"
           if [ -d "$WORLD_SRC" ]; then
             cp "$WORLD_SRC"/scene-*.png "$QA_DIR/world-map/" 2>/dev/null || true
             cp "$WORLD_SRC"/scene-*.vram.bin "$QA_DIR/world-map/" 2>/dev/null || true
@@ -971,6 +983,12 @@ jobs:
             cp "$MAP_EXTENDED_DIALOGUE_NORTH_SRC/scene-runtime-manifest.json" "$QA_DIR/input-calibration/world-map-extended-dialogue-drain-north/" 2>/dev/null || true
           fi
           cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-extended-dialogue-drain-north-calibration-v1.json "$QA_DIR/input-calibration/" 2>/dev/null || true
+          if [ -d "$MAP_PROLOGUE_DIALOGUE_NORTH_SRC" ]; then
+            cp "$MAP_PROLOGUE_DIALOGUE_NORTH_SRC"/scene-*.png "$QA_DIR/input-calibration/world-map-prologue-dialogue-drain-north-v2/" 2>/dev/null || true
+            cp "$MAP_PROLOGUE_DIALOGUE_NORTH_SRC"/scene-*.vram.bin "$QA_DIR/input-calibration/world-map-prologue-dialogue-drain-north-v2/" 2>/dev/null || true
+            cp "$MAP_PROLOGUE_DIALOGUE_NORTH_SRC/scene-runtime-manifest.json" "$QA_DIR/input-calibration/world-map-prologue-dialogue-drain-north-v2/" 2>/dev/null || true
+          fi
+          cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-prologue-dialogue-drain-north-calibration-v2.json "$QA_DIR/input-calibration/" 2>/dev/null || true
           cp "$RUNNER_TEMP/worldmap-bps-roundtrip-summary.json" "$QA_DIR/" 2>/dev/null || true
           cp "$RUNNER_TEMP/paired-runtime-visual-comparison-summary.json" "$QA_DIR/" 2>/dev/null || true
           cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-overlay-open-v1.json "$QA_DIR/" 2>/dev/null || true
@@ -1040,6 +1058,7 @@ jobs:
           find "$RUNNER_TEMP/ruin-arm-worldmap-after-borgan-north-route" -type f -name '*.state' -delete 2>/dev/null || true
           find "$RUNNER_TEMP/ruin-arm-worldmap-after-full-village-dialogue-north" -type f -name '*.state' -delete 2>/dev/null || true
           find "$RUNNER_TEMP/ruin-arm-worldmap-extended-dialogue-drain-north" -type f -name '*.state' -delete 2>/dev/null || true
+          find "$RUNNER_TEMP/ruin-arm-worldmap-prologue-dialogue-drain-north-v2" -type f -name '*.state' -delete 2>/dev/null || true
           find "$RUNNER_TEMP/ruin-arm-worldmap-base-scenes" -type f -name '*.state' -delete 2>/dev/null || true
           find "$RUNNER_TEMP/ruin-arm-name-entry-base-scenes" -type f -name '*.state' -delete 2>/dev/null || true
           find "$RUNNER_TEMP/ruin-arm-opening-dialogue-base-scenes" -type f -name '*.state' -delete 2>/dev/null || true
