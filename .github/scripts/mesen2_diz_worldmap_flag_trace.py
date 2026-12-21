@@ -763,7 +763,7 @@ def main() -> int:
         },
         "checkpoints": [],
         "wram_captures": [],
-        "memory_write_events": [],
+        "memory_write_events": {},
         "dma_register_write_events": [],
         "flag_transitions": [],
         "expectation_failures": [],
@@ -810,8 +810,15 @@ def main() -> int:
         report["checkpoints"] = runner.checkpoints
         report["ppu_layout_captures"] = runner.ppu_layout_captures
         report["wram_captures"] = runner.captures
-        report["memory_write_events"] = runner.events
-        report["dma_register_write_events"] = select_dma_register_write_events(runner.events)
+        dma_events = select_dma_register_write_events(runner.events)
+        report["memory_write_events"] = {
+            "captured_event_count": len(runner.events),
+            "dma_register_event_count": len(dma_events),
+            "non_dma_event_count": len(runner.events) - len(dma_events),
+            "raw_event_details_retained_once": True,
+            "raw_event_details_field": "dma_register_write_events",
+        }
+        report["dma_register_write_events"] = dma_events
         report["event_dropped"] = runner.event_dropped
         report["flag_transitions"] = reconstruct_flag_transitions(
             report["initial_flag_bytes"], runner.events
@@ -871,8 +878,15 @@ def main() -> int:
             report["checkpoints"] = runner.checkpoints
             report["ppu_layout_captures"] = runner.ppu_layout_captures
             report["wram_captures"] = runner.captures
-            report["memory_write_events"] = runner.events
-            report["dma_register_write_events"] = select_dma_register_write_events(runner.events)
+            dma_events = select_dma_register_write_events(runner.events)
+            report["memory_write_events"] = {
+                "captured_event_count": len(runner.events),
+                "dma_register_event_count": len(dma_events),
+                "non_dma_event_count": len(runner.events) - len(dma_events),
+                "raw_event_details_retained_once": True,
+                "raw_event_details_field": "dma_register_write_events",
+            }
+            report["dma_register_write_events"] = dma_events
             report["flag_transitions"] = reconstruct_flag_transitions(
                 report.get("initial_flag_bytes", {}), runner.events
             )
@@ -931,7 +945,7 @@ def main() -> int:
         "probe_status": report["probe_status"],
         "rom_sha256": actual_sha,
         "frames_stepped": report.get("summary", {}).get("frames_stepped"),
-        "memory_write_events": len(report.get("memory_write_events", [])),
+        "memory_write_events": report.get("memory_write_events", {}).get("captured_event_count", 0),
         "dma_register_write_events": len(report.get("dma_register_write_events", [])),
         "flag_transition_count": len(report.get("flag_transitions", [])),
         "event_dropped": report.get("event_dropped", 0),
