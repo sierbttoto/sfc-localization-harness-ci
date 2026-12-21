@@ -57,6 +57,7 @@ jobs:
                   "size_ok": len(raw_bytes) == 0x100,
                   "first_32_bytes": raw_bytes[:32].hex().upper(),
                   "last_32_bytes": raw_bytes[-32:].hex().upper(),
+                  "full_hex": raw_bytes.hex().upper(),
               })
 
           print("TRACE SUMMARY")
@@ -72,13 +73,20 @@ jobs:
               "source_buffer_readback_checks": source_buffer_checks,
           }, ensure_ascii=False, indent=2))
 
+          def parse_ppu_event_address(value):
+              text = str(value or "0").strip().replace("$", "").replace("0x", "")
+              if ":" in text:
+                  bank, offset = text.rsplit(":", 1)
+                  return ((int(bank, 16) << 16) | int(offset, 16)) & 0xFFFF
+              return int(text, 16) & 0xFFFF
+
           ppu_events = report.get("ppu_layout_register_write_events", [])
           ppu_counts = collections.Counter()
           ppu_scene_counts = collections.Counter()
           ppu_latest = {}
           for event in ppu_events:
               try:
-                  address = num(event.get("address")) & 0xFFFF
+                  address = parse_ppu_event_address(event.get("address"))
               except (TypeError, ValueError):
                   continue
               ppu_counts["REG_%04X" % address] += 1
