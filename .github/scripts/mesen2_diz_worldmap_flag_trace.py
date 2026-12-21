@@ -39,6 +39,26 @@ ALLOWED_WRAM_ADDRESSES = {
 FLAG_START = 0x1CB1
 FLAG_END = 0x1CB4
 
+# Match the candidate Latin tile range recorded by the world-map atlas analyzer.
+LATIN_LABEL_TILE_FIRST = 0x0EB
+LATIN_LABEL_TILE_END = 0x120  # exclusive
+
+
+def select_candidate_glyph_sprites(sprites: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Select OAM entries using the same relocated Latin tile range as the atlas."""
+    selected: list[dict[str, Any]] = []
+    for sprite in sprites or []:
+        try:
+            tile_value = str(sprite.get("tile", "0")).replace("$", "")
+            if tile_value.lower().startswith("0x"):
+                tile_value = tile_value[2:]
+            sprite_tile = int(tile_value, 16)
+        except (TypeError, ValueError):
+            continue
+        if LATIN_LABEL_TILE_FIRST <= sprite_tile < LATIN_LABEL_TILE_END:
+            selected.append({**sprite, "tile_index": sprite_tile})
+    return selected
+
 
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
@@ -435,23 +455,19 @@ class TraceRunner:
             capture["vram_word_count"] = vram.get("wordCount")
         except Exception as exc:
             capture["capture_error"] = f"{type(exc).__name__}: {exc}"
-        # OAM is a read-only 544-byte snapshot. The translated location-label
-        # glyphs occupy OBJ tile IDs 0x100-0x17A, so this identifies whether
-        # those labels are drawn with sprites rather than background tiles.
+        # OAM is a read-only 544-byte snapshot. Keep its candidate range in
+        # sync with analyze_worldmap_overview_tiles.py, which defines the
+        # relocated Latin label tiles in the static world-map resource.
         try:
             oam_state = self.call("getOam").get("data", {})
             capture["oam_state"] = oam_state
-            glyph_sprites = []
-            for sprite in oam_state.get("sprites", []) or []:
-                try:
-                    tile_value = str(sprite.get("tile", "0")).replace("$", "")
-                    if tile_value.lower().startswith("0x"):
-                        tile_value = tile_value[2:]
-                    sprite_tile = int(tile_value, 16)
-                except (TypeError, ValueError):
-                    continue
-                if 0x100 <= sprite_tile <= 0x17A:
-                    glyph_sprites.append({**sprite, "tile_index": sprite_tile})
+            glyph_sprites = select_candidate_glyph_sprites(
+                oam_state.get("sprites", []) or []
+            )
+            capture["candidate_glyph_tile_range"] = {
+                "first": f"0x{LATIN_LABEL_TILE_FIRST:03X}",
+                "last": f"0x{LATIN_LABEL_TILE_END - 1:03X}",
+            }
             capture["candidate_glyph_sprites"] = glyph_sprites
             capture["candidate_glyph_sprite_count"] = len(glyph_sprites)
             capture["unique_candidate_glyph_sprite_tiles"] = sorted({
