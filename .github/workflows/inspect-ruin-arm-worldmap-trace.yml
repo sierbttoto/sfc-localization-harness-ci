@@ -114,7 +114,7 @@ jobs:
                   regs[(addr + k) & 0xFFFF] = (value >> (8 * k)) & 0xFF
               counts[addr] += 1
               scene_counts[str(event.get("scene"))] += 1
-              if addr in (0x2115, 0x2116, 0x2117, 0x420B) or 0x4300 <= addr <= 0x4307:
+              if addr in (0x2115, 0x2116, 0x2117, 0x2118, 0x2119, 0x420B) or 0x4300 <= addr <= 0x4307:
                   register_events.append({
                       "index": index,
                       "address": f"${addr:04X}",
@@ -144,9 +144,19 @@ jobs:
           print("\\nDMA/VRAM REGISTER EVENT COUNTS")
           print(json.dumps({
               "dma_event_count": len(events),
-              "register_address_counts": {f"${a:04X}": n for a,n in sorted(counts.items()) if a in (0x2115,0x2116,0x2117,0x420B) or 0x4300 <= a <= 0x4307},
+              "register_address_counts": {f"${a:04X}": n for a,n in sorted(counts.items()) if a in (0x2115,0x2116,0x2117,0x2118,0x2119,0x420B) or 0x4300 <= a <= 0x4307},
               "scene_event_counts_top20": scene_counts.most_common(20),
               "dma_launch_count": len(launches),
+              "vram_data_port_write_count": sum(1 for e in events if num(e.get("address")) & 0xFFFF in (0x2118, 0x2119)),
+              "vram_data_port_write_scenes": collections.Counter(str(e.get("scene")) for e in events if num(e.get("address")) & 0xFFFF in (0x2118, 0x2119)).most_common(),
+              "vram_data_port_write_samples": [{
+                  "address": f"${num(e.get('address')) & 0xFFFF:04X}",
+                  "value": e.get("value"),
+                  "width": e.get("accessWidth"),
+                  "frame": e.get("frame_after_step_chunk"),
+                  "scene": e.get("scene"),
+                  "step": e.get("scenario_step_index"),
+              } for e in events if num(e.get("address")) & 0xFFFF in (0x2118, 0x2119)][:100],
               "total_bank_7F_launches": sum(1 for x in launches if x["source_bank"] == 0x7F),
               "bank_7F_launch_scenes": collections.Counter(str(x["scene"]) for x in launches if x["source_bank"] == 0x7F).most_common(),
               "bank_7F_launches_after_frame_20000": [x for x in launches if x["source_bank"] == 0x7F and int(x["frame"] or 0) >= 20000],
