@@ -186,7 +186,7 @@ report = {
         "all_controller_inputs_released": True,
     },
 }
-Path(sys.argv[1]).write_text(json.dumps(report, indent=2) + "\\n", encoding="utf-8")
+Path(sys.argv[1]).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 PY
 fi
 
