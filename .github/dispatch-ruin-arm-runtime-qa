@@ -31,3 +31,8 @@ Base SHA-256: 5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364
 Candidate SHA-256: 8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92
 Phase-sweep test assertion correction: the test now checks that the after-settle $7E:800C capture is immediately before the $7E:008A after-settle capture. Run the +1 and +4..+44 frame visual sweep with all prior 13 location assertions; no ROM/SRAM or extra WRAM writes.
 Correction to phase-sweep placement: run all +4..+44 frame samples for location 01 immediately after its one-frame No checkpoint, then perform the after-settle WRAM captures and delayed No checkpoint. Restore the original 44-frame location_02_no checkpoint after location 02's own $7E:800C == 0x0101 assertion. Preflight must verify all 13 location No checkpoints exist.
+Requested: validate the natural story-progression route into the world map and open/cancel the first two location cards without any WRAM seeding.
+Scenario: nextgen/games/ruin-arm-zhTW/qa/ruin-arm-natural-map-travel-card-v1.json
+Base SHA-256: 5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364
+Candidate SHA-256: 8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92
+Purpose: replay the normal prologue dialogue-drain and northbound route, open the world map by the existing SELECT+A action, then read-only capture story/map WRAM values and test A-open/B-cancel for the first two natural map entries. The scenario contains no wram_write actions. Keep PNG/VRA/JSON evidence private; do not modify ROM, SRAM or persistent saves.
