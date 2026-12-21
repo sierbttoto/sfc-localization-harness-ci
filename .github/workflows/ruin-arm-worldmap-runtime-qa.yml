@@ -167,8 +167,9 @@ jobs:
           name_entry_checkpoints = {step.get("scene") for step in name_entry_scenario.get("steps", []) if step.get("scene")}
           name_entry_required = {
               "hero_name_prompt", "hero_custom_name_option_selected", "hero_name_symbol_grid",
-              "hero_name_grid_after_r1", "hero_name_grid_after_r2", "hero_name_grid_after_l1",
-              "hero_name_grid_down_scroll", "hero_name_grid_after_select", "hero_name_grid_after_back"
+              "hero_name_character_list_open", "hero_name_grid_after_r1", "hero_name_grid_after_r2",
+              "hero_name_grid_after_l1", "hero_name_grid_down_scroll", "hero_name_grid_after_select",
+              "hero_name_grid_after_back"
           }
           missing_name_entry = sorted(name_entry_required - name_entry_checkpoints)
           if missing_name_entry:
