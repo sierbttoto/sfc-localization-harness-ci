@@ -85,7 +85,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: sierbttoto/sfc-localization-harness
-          ref: dafc5111d1cc5881d1b780751e8203d30de06a99
+          ref: 33119eb59af1b6ac06872cce48df6202e344e52d
           token: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
           path: private-project
           persist-credentials: true
@@ -95,7 +95,7 @@ jobs:
         run: |
           set -euo pipefail
           actual="$(git -C private-project rev-parse HEAD)"
-          expected="dafc5111d1cc5881d1b780751e8203d30de06a99"
+          expected="33119eb59af1b6ac06872cce48df6202e344e52d"
           if [ "$actual" != "$expected" ]; then
             echo "::error::Private Harness checkout mismatch: $actual != $expected"
             exit 1
@@ -276,6 +276,8 @@ jobs:
           for required_label in (
               "natural_unlock_flags_1", "natural_unlock_flags_2",
               "natural_unlock_flags_3", "natural_unlock_flags_4",
+              "natural_map_ready_flag_before_card", "natural_map_ready_flag_after_card",
+              "natural_no_ready_flag", "natural_yes_ready_flag",
               "natural_choice_after_right", "natural_choice_after_left",
               "natural_index_after_up_locked", "natural_index_after_down_locked",
           ):
@@ -288,6 +290,7 @@ jobs:
           expected_unlock_writes = [
               ("$7E1CB1", 255), ("$7E1CB2", 255),
               ("$7E1CB3", 255), ("$7E1CB4", 255),
+              ("$7E03E8", 1),
           ]
           actual_unlock_writes = [(step.get("address"), step.get("value")) for step in all_unlocked_writes]
           if actual_unlock_writes != expected_unlock_writes:
