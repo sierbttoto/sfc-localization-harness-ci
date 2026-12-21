@@ -23,7 +23,7 @@ ALLOWED_COMMANDS = {
     "getIpcInfo", "getStatus", "getRomInfo", "pause", "isPaused",
     "powerCycle", "step", "setControllerInput", "clearControllerInput",
     "watchCpuMemory", "pollMemoryEvents", "clearCpuMemoryWatches",
-    "readMemory", "getCpuState", "getTimingInfo",
+    "readMemory", "getCpuState", "getPpuState", "getTimingInfo",
 }
 
 BUTTON_KEYS = {
@@ -207,9 +207,29 @@ class TraceRunner:
     def checkpoint(self, scene: str) -> None:
         self.active_scene = scene
         flags = self.read_flag_bytes()
+        cpu_response = self.call("getCpuState", cpuType="Snes")
+        ppu_response = self.call("getPpuState", cpuType="Snes")
+        cpu = cpu_response.get("data", {})
+        ppu = ppu_response.get("data", {})
         self.checkpoints.append({
             "scene": scene,
-            "frame": self.frame_count,
+            "scenario_frames_stepped": self.frame_count,
+            "cpu_state": {
+                "pc": cpu.get("pc"),
+                "program_bank": cpu.get("k"),
+                "a": cpu.get("a"),
+                "x": cpu.get("x"),
+                "y": cpu.get("y"),
+                "sp": cpu.get("sp"),
+                "cycle_count": cpu.get("cycleCount"),
+            },
+            "ppu_state": {
+                "frame_count": ppu.get("frameCount"),
+                "scanline": ppu.get("scanline"),
+                "cycle": ppu.get("cycle"),
+                "bg_mode": ppu.get("bgMode"),
+                "forced_blank": ppu.get("forcedBlank"),
+            },
             "flag_bytes": flags,
         })
 
@@ -425,6 +445,9 @@ def main() -> int:
         runner.poll_events()
         runner.run_scenario(scenario)
         report["final_flag_bytes"] = runner.read_flag_bytes()
+        report["final_cpu_state"] = runner.call("getCpuState", cpuType="Snes").get("data", {})
+        report["final_ppu_state"] = runner.call("getPpuState", cpuType="Snes").get("data", {})
+        report["final_timing_info"] = runner.call("getTimingInfo", cpuType="Snes").get("data", {})
         runner.poll_events()
         report["checkpoints"] = runner.checkpoints
         report["wram_captures"] = runner.captures
@@ -441,8 +464,13 @@ def main() -> int:
         report["safety"]["all_controller_inputs_released"] = not runner.input_override_active
         report["safety"]["commands_sent"] = sorted(set(runner.commands_sent))
         report["commands"] = runner.commands
+        ppu_frames = [item["ppu_state"].get("frame_count") for item in runner.checkpoints if item.get("ppu_state", {}).get("frame_count") is not None]
         report["summary"] = {
             "frames_stepped": runner.frame_count,
+            "ppu_frame_start": ppu_frames[0] if ppu_frames else None,
+            "ppu_frame_end": ppu_frames[-1] if ppu_frames else None,
+            "ppu_frame_delta": (ppu_frames[-1] - ppu_frames[0]) if len(ppu_frames) >= 2 else None,
+            "final_cpu_pc": report.get("final_cpu_state", {}).get("pc"),
             "checkpoints": len(runner.checkpoints),
             "wram_captures": len(runner.captures),
             "memory_write_events": len(runner.events),
