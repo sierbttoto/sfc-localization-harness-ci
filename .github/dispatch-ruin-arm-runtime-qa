@@ -1,6 +1,6 @@
 Ruin Arm private runtime QA dispatch marker
-Requested: Google Drive OIDC base/candidate paired QA plus semantic input calibration scenarios
+Requested: verified SELECT-pause-then-A map shortcut and stepwise custom-name glyph-popup calibration
 Base SHA-256: 5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364
 Candidate SHA-256: 8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92
-Purpose: verify private ROM identities, run the established five paired scenarios, then capture additional SELECT+A and name-option calibration screens to determine correct semantic input routes.
+Purpose: authenticate with GitHub OIDC, download and hash-verify private ROM inputs, run map SELECT-pause-then-A and name-entry popup step calibrations plus the paired five-scene regression matrix.
 No ROM bytes, credentials, access tokens, service-account keys, or download URLs are included in this marker.
