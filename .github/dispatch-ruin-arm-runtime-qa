@@ -16,3 +16,6 @@ Requested: read-only capture selected choice state after the 44-frame settle int
 Base SHA-256: 5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364
 Candidate SHA-256: 8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92
 Purpose: capture $7E:800C and $7E:008A immediately after RIGHT and again after the same 44-frame wait used by the No screenshot. No WRAM writes are added; this tests persistence only. Preserve PNG/VRA/JSON evidence privately and keep ROM/SRAM unchanged.
+Correction: the previous settle probe was accidentally ordered before the 44-frame wait. The corrected scenario must wait 44 frames after RIGHT, then read-only capture $7E:800C and $7E:008A, and only then save the No screenshot. Please validate the ordering explicitly; no WRAM writes were added.
+Base SHA-256: 5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364
+Candidate SHA-256: 8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92
