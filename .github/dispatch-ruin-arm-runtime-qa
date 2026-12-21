@@ -1,6 +1,6 @@
 Ruin Arm private runtime QA dispatch marker
-Requested: rerun corrected custom-name character-list popup sequence; retain the existing Arff village/world-map field-route diagnostics
+Requested: complete all village approach and seven dialogue advances, clear remaining dialogue, then walk north in 60-frame increments and test the SELECT-pause/A world map
 Base SHA-256: 5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364
 Candidate SHA-256: 8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92
-Purpose: verify exact ROM identity and QA-only BPS round-trip; replay the corrected character-list opening before R/L page, DOWN scroll, A selection and B return; rerun world-map and story routes; retain PNG/VRA evidence privately. The world-map shortcut must be scored only if the actual map overlay is visible, not from checkpoint labels.
+Purpose: verify source and combined candidate, replay the checked-in full Arff village approach and dialogue follow-through, add five further A advances to clear the sequence, test northbound travel in six checkpoints, and inspect map access after leaving village. Retain paired QA evidence privately.
 No ROM bytes, credentials, access tokens, service-account keys, or download URLs are included in this marker.
