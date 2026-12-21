@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Replay the approved natural Ruin Arm route in Mesen2-Diz and trace map-flag writes.
+"""Replay the approved natural Ruin Arm route in Mesen2-Diz and trace map-flag/DMA writes.
 
 The probe may send temporary controller input overrides, but it never writes ROM,
 WRAM, CPU registers, SRAM, cheats, or save states. Every input override is cleared.
@@ -38,6 +38,26 @@ ALLOWED_WRAM_ADDRESSES = {
 }
 FLAG_START = 0x1CB1
 FLAG_END = 0x1CB4
+
+# Read-only CPU bus watches: map flags plus DMA launch/channel/VRAM-address registers.
+# The low-16-bit register window also recognizes SNES bank mirrors in emitted events.
+FLAG_WATCH_RANGES = [{
+    "start": "$7E1CB0",
+    "end": "$7E1CB5",
+    "ops": ["write"],
+    "sampleRate": 1,
+}]
+DMA_REGISTER_WINDOWS = (
+    (0x420B, 0x420B),  # MDMAEN: DMA channel launch mask
+    (0x4300, 0x437A),  # DMAP/BBAD/A1T/A1B/DAS/DASB/A2A/NTRL per channel
+    (0x2115, 0x2117),  # VMAIN and VMADD: VRAM access mode/address
+)
+DMA_REGISTER_WATCH_RANGES = [
+    {"start": "$00420B", "end": "$00420B", "ops": ["write"], "sampleRate": 1},
+    {"start": "$004300", "end": "$00437A", "ops": ["write"], "sampleRate": 1},
+    {"start": "$002115", "end": "$002117", "ops": ["write"], "sampleRate": 1},
+]
+ALL_WATCH_RANGES = FLAG_WATCH_RANGES + DMA_REGISTER_WATCH_RANGES
 
 # Heuristic BG/static-map tile-index probe window from the overview atlas analyzer.
 # This is not the translated 2bpp CJK font allocation.
@@ -98,12 +118,28 @@ def sha256_file(path: Path) -> str:
 def parse_number(value: Any) -> int:
     if isinstance(value, int):
         return value
-    text = str(value).strip()
-    if text.startswith("$"):
-        text = text[1:]
+    text = str(value).strip().replace("$", "")
+    if ":" in text:
+        bank, offset = text.rsplit(":", 1)
+        bank = bank.removeprefix("0x").removeprefix("0X")
+        offset = offset.removeprefix("0x").removeprefix("0X")
+        return (int(bank, 16) << 16) | int(offset, 16)
     if text.lower().startswith("0x"):
         text = text[2:]
     return int(text, 16)
+
+
+def select_dma_register_write_events(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Keep writes to DMA launch/channel and VRAM-address registers, preserving raw event fields."""
+    selected: list[dict[str, Any]] = []
+    for event in events or []:
+        try:
+            address = parse_number(event.get("address", 0)) & 0xFFFF
+        except (TypeError, ValueError):
+            continue
+        if any(first <= address <= last for first, last in DMA_REGISTER_WINDOWS):
+            selected.append(event)
+    return selected
 
 
 class IpcTransport:
@@ -728,6 +764,7 @@ def main() -> int:
         "checkpoints": [],
         "wram_captures": [],
         "memory_write_events": [],
+        "dma_register_write_events": [],
         "flag_transitions": [],
         "expectation_failures": [],
         "input_actions": [],
@@ -759,12 +796,7 @@ def main() -> int:
         watch = runner.call(
             "watchCpuMemory",
             cpuType="Snes",
-            ranges=[{
-                "start": "$7E1CB0",
-                "end": "$7E1CB5",
-                "ops": ["write"],
-                "sampleRate": 1,
-            }],
+            ranges=ALL_WATCH_RANGES,
         )
         report["memory_watch"] = watch.get("data", {})
         report["initial_flag_bytes"] = runner.read_flag_bytes()
@@ -779,6 +811,7 @@ def main() -> int:
         report["ppu_layout_captures"] = runner.ppu_layout_captures
         report["wram_captures"] = runner.captures
         report["memory_write_events"] = runner.events
+        report["dma_register_write_events"] = select_dma_register_write_events(runner.events)
         report["event_dropped"] = runner.event_dropped
         report["flag_transitions"] = reconstruct_flag_transitions(
             report["initial_flag_bytes"], runner.events
@@ -819,6 +852,7 @@ def main() -> int:
             "wram_captures": len(runner.captures),
             "ppu_layout_captures": len(runner.ppu_layout_captures),
             "memory_write_events": len(runner.events),
+            "dma_register_write_event_count": len(report["dma_register_write_events"]),
             "flag_transition_count": len(report["flag_transitions"]),
             "event_dropped": runner.event_dropped,
             "initial_flags": report["initial_flag_bytes"],
@@ -838,6 +872,7 @@ def main() -> int:
             report["ppu_layout_captures"] = runner.ppu_layout_captures
             report["wram_captures"] = runner.captures
             report["memory_write_events"] = runner.events
+            report["dma_register_write_events"] = select_dma_register_write_events(runner.events)
             report["flag_transitions"] = reconstruct_flag_transitions(
                 report.get("initial_flag_bytes", {}), runner.events
             )
@@ -897,6 +932,7 @@ def main() -> int:
         "rom_sha256": actual_sha,
         "frames_stepped": report.get("summary", {}).get("frames_stepped"),
         "memory_write_events": len(report.get("memory_write_events", [])),
+        "dma_register_write_events": len(report.get("dma_register_write_events", [])),
         "flag_transition_count": len(report.get("flag_transitions", [])),
         "event_dropped": report.get("event_dropped", 0),
         "failure": report.get("failure"),
