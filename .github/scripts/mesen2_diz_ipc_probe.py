@@ -17,7 +17,7 @@ BASE_SHA256 = "5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364"
 CANDIDATE_SHA256 = "8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92"
 
 READ_ONLY_COMMANDS = {
-    "getIpcInfo", "getStatus", "getRomInfo", "pause", "isPaused",
+    "getIpcInfo", "getStatus", "getRomInfo", "pause", "isPaused", "getAbsoluteAddress",
     "getCpuState", "getProgramCounter", "getDisassembly", "readMemory",
     "getBgState", "getPpuState", "getDmaState", "getVram", "getTimingInfo",
     "getCdlStatistics", "watchCpuMemory", "pollMemoryEvents",
@@ -229,7 +229,7 @@ def main() -> int:
         # Decode the generic event-flag mutators and their shared helpers.
         # Addresses were identified by the read-only raw ROM locator audit.
         report["event_flag_handler_disassembly"] = []
-        for label, address, rows in [
+        for label, cpu_address, rows in [
             ("event_opcode_dispatch_table", "0xAC8AD6", 32),
             ("event_opcode_1d_direct_write", "0xAC90E0", 32),
             ("event_opcode_23_set_flag", "0xAC9138", 40),
@@ -239,14 +239,33 @@ def main() -> int:
             ("event_flag_helper_a797", "0xACA797", 40),
             ("event_flag_helper_a7c2", "0xACA7C2", 40),
         ]:
-            item = record(
-                client, "getDisassembly",
-                cpuType="Snes", address=address, rows=rows,
+            mapping = record(
+                client, "getAbsoluteAddress",
+                address=cpu_address, memoryType="SnesMemory",
             )
-            item["label"] = label
+            mapping["label"] = label
+            mapping["cpu_address"] = cpu_address
+            report["commands"].append(mapping)
+            report["safety"]["commands_sent"].append("getAbsoluteAddress")
+            mapped_address = None
+            if mapping["ok"]:
+                mapped_address = mapping["response"].get("data", {}).get("address")
+            if not mapped_address:
+                item = {
+                    "label": label, "cpu_address": cpu_address,
+                    "ok": False, "error": "CPU address did not map to ROM."
+                }
+            else:
+                item = record(
+                    client, "getDisassembly",
+                    cpuType="Snes", address=f"0x{mapped_address}", rows=rows,
+                )
+                item["label"] = label
+                item["cpu_address"] = cpu_address
+                item["absolute_rom_address"] = mapped_address
+                report["safety"]["commands_sent"].append("getDisassembly")
             report["event_flag_handler_disassembly"].append(item)
             report["commands"].append(item)
-            report["safety"]["commands_sent"].append("getDisassembly")
 
         queries = [
             ("getProgramCounter", {"cpuType": "Snes"}),
