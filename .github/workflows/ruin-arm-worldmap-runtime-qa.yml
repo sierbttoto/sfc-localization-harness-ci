@@ -419,6 +419,26 @@ jobs:
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256" \
             > "$RUNNER_TEMP/worldmap-scene-run-summary.json"
 
+      - name: Run world-map longer simultaneous SELECT+A calibration
+        env:
+          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
+        run: |
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py \
+            --rom "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
+            --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-shortcut-long-chord-calibration-v1.json \
+            --out "$RUNNER_TEMP/ruin-arm-worldmap-long-chord-calibration" \
+            --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
+
+      - name: Run world-map SELECT-held-then-A calibration
+        env:
+          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
+        run: |
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py \
+            --rom "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
+            --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-shortcut-select-held-calibration-v1.json \
+            --out "$RUNNER_TEMP/ruin-arm-worldmap-select-held-calibration" \
+            --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
+
       - name: Run custom-name grid scenario on the exact combined candidate
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
@@ -429,6 +449,26 @@ jobs:
             --out "$RUNNER_TEMP/ruin-arm-name-entry-scenes" \
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256" \
             > "$RUNNER_TEMP/name-entry-scene-run-summary.json"
+
+      - name: Run name-entry RIGHT option calibration
+        env:
+          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
+        run: |
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py \
+            --rom "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
+            --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-name-entry-option-right-calibration-v1.json \
+            --out "$RUNNER_TEMP/ruin-arm-name-entry-option-right-calibration" \
+            --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
+
+      - name: Run name-entry DOWN option calibration
+        env:
+          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
+        run: |
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py \
+            --rom "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
+            --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-name-entry-option-down-calibration-v1.json \
+            --out "$RUNNER_TEMP/ruin-arm-name-entry-option-down-calibration" \
+            --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
       - name: Run opening-dialogue scenario on the exact combined candidate
         env:
@@ -729,13 +769,18 @@ jobs:
           OPEN_SRC="$RUNNER_TEMP/ruin-arm-opening-dialogue-scenes"
           NPC_SRC="$RUNNER_TEMP/ruin-arm-village-npc-scenes"
           FOLLOW_SRC="$RUNNER_TEMP/ruin-arm-dialogue-followthrough-scenes"
-          if { [ ! -d "$WORLD_SRC" ] || [ ! -f "$WORLD_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NAME_SRC" ] || [ ! -f "$NAME_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$OPEN_SRC" ] || [ ! -f "$OPEN_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NPC_SRC" ] || [ ! -f "$NPC_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$FOLLOW_SRC" ] || [ ! -f "$FOLLOW_SRC/scene-runtime-manifest.json" ]; }; then
+          MAP_CHORD_SRC="$RUNNER_TEMP/ruin-arm-worldmap-long-chord-calibration"
+          MAP_SELECT_HELD_SRC="$RUNNER_TEMP/ruin-arm-worldmap-select-held-calibration"
+          NAME_RIGHT_SRC="$RUNNER_TEMP/ruin-arm-name-entry-option-right-calibration"
+          NAME_DOWN_SRC="$RUNNER_TEMP/ruin-arm-name-entry-option-down-calibration"
+          if { [ ! -d "$WORLD_SRC" ] || [ ! -f "$WORLD_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NAME_SRC" ] || [ ! -f "$NAME_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$OPEN_SRC" ] || [ ! -f "$OPEN_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NPC_SRC" ] || [ ! -f "$NPC_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$FOLLOW_SRC" ] || [ ! -f "$FOLLOW_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_CHORD_SRC" ] || [ ! -f "$MAP_CHORD_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_SELECT_HELD_SRC" ] || [ ! -f "$MAP_SELECT_HELD_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NAME_RIGHT_SRC" ] || [ ! -f "$NAME_RIGHT_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NAME_DOWN_SRC" ] || [ ! -f "$NAME_DOWN_SRC/scene-runtime-manifest.json" ]; }; then
             echo "No world-map or custom-name runtime evidence was produced; skipping private evidence commit."
             exit 0
           fi
           QA_BRANCH="qa/ruin-arm-worldmap-${GITHUB_RUN_ID}"
           QA_DIR="private-project/nextgen/games/ruin-arm-zhTW/qa_runs/${GITHUB_RUN_ID}-worldmap"
           mkdir -p "$QA_DIR/world-map" "$QA_DIR/name-entry" "$QA_DIR/opening-dialogue" "$QA_DIR/village-npc" "$QA_DIR/dialogue-followthrough" "$QA_DIR/baseline/world-map" "$QA_DIR/baseline/name-entry" "$QA_DIR/baseline/opening-dialogue" "$QA_DIR/baseline/village-npc" "$QA_DIR/baseline/dialogue-followthrough" "$QA_DIR/visual-comparisons/world-map" "$QA_DIR/visual-comparisons/name-entry" "$QA_DIR/visual-comparisons/opening-dialogue" "$QA_DIR/visual-comparisons/village-npc" "$QA_DIR/visual-comparisons/dialogue-followthrough"
+          mkdir -p "$QA_DIR/input-calibration/world-map-long-chord" "$QA_DIR/input-calibration/world-map-select-held" "$QA_DIR/input-calibration/name-entry-right" "$QA_DIR/input-calibration/name-entry-down"
           if [ -d "$WORLD_SRC" ]; then
             cp "$WORLD_SRC"/scene-*.png "$QA_DIR/world-map/" 2>/dev/null || true
             cp "$WORLD_SRC"/scene-*.vram.bin "$QA_DIR/world-map/" 2>/dev/null || true
@@ -766,6 +811,18 @@ jobs:
             cp "$FOLLOW_SRC/scene-runtime-manifest.json" "$QA_DIR/dialogue-followthrough/" 2>/dev/null || true
             cp "$FOLLOW_SRC/dialogue-followthrough-runtime-qa-summary.json" "$QA_DIR/dialogue-followthrough/" 2>/dev/null || true
           fi
+          for pair in "world-map-long-chord:$MAP_CHORD_SRC" "world-map-select-held:$MAP_SELECT_HELD_SRC" "name-entry-right:$NAME_RIGHT_SRC" "name-entry-down:$NAME_DOWN_SRC"; do
+            IFS=: read -r label source_dir <<< "$pair"
+            if [ -d "$source_dir" ]; then
+              cp "$source_dir"/scene-*.png "$QA_DIR/input-calibration/$label/" 2>/dev/null || true
+              cp "$source_dir"/scene-*.vram.bin "$QA_DIR/input-calibration/$label/" 2>/dev/null || true
+              cp "$source_dir/scene-runtime-manifest.json" "$QA_DIR/input-calibration/$label/" 2>/dev/null || true
+            fi
+          done
+          cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-shortcut-long-chord-calibration-v1.json "$QA_DIR/input-calibration/" 2>/dev/null || true
+          cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-shortcut-select-held-calibration-v1.json "$QA_DIR/input-calibration/" 2>/dev/null || true
+          cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-name-entry-option-right-calibration-v1.json "$QA_DIR/input-calibration/" 2>/dev/null || true
+          cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-name-entry-option-down-calibration-v1.json "$QA_DIR/input-calibration/" 2>/dev/null || true
           cp "$RUNNER_TEMP/worldmap-bps-roundtrip-summary.json" "$QA_DIR/" 2>/dev/null || true
           cp "$RUNNER_TEMP/paired-runtime-visual-comparison-summary.json" "$QA_DIR/" 2>/dev/null || true
           cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-overlay-open-v1.json "$QA_DIR/" 2>/dev/null || true
@@ -822,6 +879,10 @@ jobs:
           find "$RUNNER_TEMP/ruin-arm-opening-dialogue-scenes" -type f -name '*.state' -delete 2>/dev/null || true
           find "$RUNNER_TEMP/ruin-arm-village-npc-scenes" -type f -name '*.state' -delete 2>/dev/null || true
           find "$RUNNER_TEMP/ruin-arm-dialogue-followthrough-scenes" -type f -name '*.state' -delete 2>/dev/null || true
+          find "$RUNNER_TEMP/ruin-arm-worldmap-long-chord-calibration" -type f -name '*.state' -delete 2>/dev/null || true
+          find "$RUNNER_TEMP/ruin-arm-worldmap-select-held-calibration" -type f -name '*.state' -delete 2>/dev/null || true
+          find "$RUNNER_TEMP/ruin-arm-name-entry-option-right-calibration" -type f -name '*.state' -delete 2>/dev/null || true
+          find "$RUNNER_TEMP/ruin-arm-name-entry-option-down-calibration" -type f -name '*.state' -delete 2>/dev/null || true
           find "$RUNNER_TEMP/ruin-arm-worldmap-base-scenes" -type f -name '*.state' -delete 2>/dev/null || true
           find "$RUNNER_TEMP/ruin-arm-name-entry-base-scenes" -type f -name '*.state' -delete 2>/dev/null || true
           find "$RUNNER_TEMP/ruin-arm-opening-dialogue-base-scenes" -type f -name '*.state' -delete 2>/dev/null || true
