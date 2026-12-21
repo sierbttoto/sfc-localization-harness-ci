@@ -1,4 +1,4 @@
 Private Harness regression dispatch
-Requested: full synthetic-only NextGen regression for guarded runtime WRAM read/write API, 13 world-map card selections, and per-card No-state assertions at $7E:800C == $0101.
+Requested: rerun the synthetic-only NextGen regression after correcting the read-only WRAM expectation test's final scene event index.
 Revision under test: feat/ruin-arm-nextgen-adapter
 Scope: Python tests only; no commercial ROM is loaded by this workflow. No ROM/candidate modifications, checksum update or release BPS.
