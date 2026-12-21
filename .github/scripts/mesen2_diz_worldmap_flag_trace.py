@@ -24,7 +24,7 @@ ALLOWED_COMMANDS = {
     "waitForEvent", "powerCycle", "step", "setControllerInput", "clearControllerInput",
     "watchCpuMemory", "pollMemoryEvents", "clearCpuMemoryWatches",
     "readMemory", "getCpuState", "getPpuState", "getTimingInfo",
-    "getBgState", "getTilemap", "getVram", "getBreakpoints",
+    "getBgState", "getDmaState", "getTilemap", "getVram", "getBreakpoints",
 }
 
 BUTTON_KEYS = {
@@ -420,6 +420,7 @@ class TraceRunner:
         try:
             bg_state = self.call("getBgState").get("data", {})
             capture["bg_state"] = bg_state
+            capture["dma_state"] = self.call("getDmaState").get("data", {})
             for layer in bg_state.get("layers", []) or []:
                 layer_id = int(layer.get("layer", 0) or 0)
                 if layer_id and (layer.get("enabled") or layer.get("mainScreen") or layer.get("subScreen")):
