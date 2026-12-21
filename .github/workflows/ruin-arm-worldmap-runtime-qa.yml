@@ -206,9 +206,24 @@ jobs:
               ):
                   if required_scene not in direction_scenes:
                       errors.append(f"Natural map {direction} cursor probe is missing checkpoint {required_scene}.")
+              direction_move_holds = [
+                  step for step in direction_steps
+                  if step.get("action") == "hold" and step.get("button") == direction.upper() and step.get("frames") == 60
+              ]
+              if len(direction_move_holds) != 1:
+                  errors.append(f"Natural map {direction} cursor probe must contain exactly one 60-frame directional hold.")
               direction_captures = [step for step in direction_steps if step.get("action") == "wram_capture"]
-              if len(direction_captures) < 35:
-                  errors.append(f"Natural map {direction} cursor probe must retain at least 35 read-only WRAM captures.")
+              if len(direction_captures) < 40:
+                  errors.append(f"Natural map {direction} cursor probe must retain at least 40 read-only WRAM captures.")
+              direction_capture_labels = {step.get("label") for step in direction_captures}
+              for required_label in (
+                  f"natural_{direction}_after_hold_mode",
+                  f"natural_{direction}_after_hold_index",
+                  f"natural_{direction}_after_hold_choice",
+                  f"natural_{direction}_after_hold_draw_flag",
+              ):
+                  if required_label not in direction_capture_labels:
+                      errors.append(f"Natural map {direction} cursor probe is missing post-hold state capture {required_label}.")
               if any(step.get("address") not in {"$7E0380", "$7E8000", "$7E800C", "$7E008A", "$7E1CB1", "$7E1CB2", "$7E1CB3", "$7E1CB4"} for step in direction_captures):
                   errors.append(f"Natural map {direction} cursor probe contains an unexpected WRAM capture address.")
           
