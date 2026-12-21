@@ -114,6 +114,7 @@ jobs:
           scenario = json.loads((game / "qa/ruin-arm-worldmap-overlay-open-v1.json").read_text(encoding="utf-8"))
           direct_map_tour = json.loads((game / "qa/ruin-arm-worldmap-direct-card-tour-v2.json").read_text(encoding="utf-8"))
           natural_map_scenario = json.loads((game / "qa/ruin-arm-natural-map-travel-card-v1.json").read_text(encoding="utf-8"))
+          natural_map_v2_scenario = json.loads((game / "qa/ruin-arm-natural-map-travel-card-v2.json").read_text(encoding="utf-8"))
           name_entry_scenario = json.loads((game / "qa/ruin-arm-name-entry-custom-grid-combined-v1.json").read_text(encoding="utf-8"))
           opening_scenario = json.loads((game / "qa/ruin-arm-opening-dialogue-sequence-combined-v1.json").read_text(encoding="utf-8"))
           npc_scenario = json.loads((game / "qa/ruin-arm-first-village-npc-scan-combined-v1.json").read_text(encoding="utf-8"))
@@ -150,6 +151,35 @@ jobs:
           for required_address in ("$7E0380", "$7E8000", "$7E800C", "$7E008A", "$7E1CB1", "$7E1CB2", "$7E1CB3", "$7E1CB4"):
               if required_address not in natural_capture_addresses:
                   errors.append(f"Natural-progression world-map scenario is missing read-only capture {required_address}.")
+          if natural_map_v2_scenario.get("candidate_sha256", "").lower() != expected_candidate:
+              errors.append("Natural map prompt/direction probe is not bound to the requested candidate SHA-256.")
+          if natural_map_v2_scenario.get("base_rom_sha256", "").lower() != expected_base:
+              errors.append("Natural map prompt/direction probe is not bound to the requested base ROM SHA-256.")
+          natural_v2_steps = natural_map_v2_scenario.get("steps", [])
+          if not natural_v2_steps:
+              errors.append("Natural map prompt/direction probe has no replay steps.")
+          if any(step.get("action") == "wram_write" for step in natural_v2_steps):
+              errors.append("Natural map prompt/direction probe must never write WRAM or seed story flags.")
+          natural_v2_scenes = {step.get("scene") for step in natural_v2_steps if step.get("scene")}
+          for required_scene in (
+              "natural_world_map_open",
+              "natural_card_01_frame_1",
+              "natural_second_a_prompt_frame_1",
+              "natural_second_a_prompt_frame_8",
+              "natural_second_a_prompt_frame_44",
+              "natural_after_b_second_a",
+              "natural_map_after_up_30",
+              "natural_map_after_right_30",
+              "natural_map_after_down_30",
+              "natural_map_after_left_30",
+          ):
+              if required_scene not in natural_v2_scenes:
+                  errors.append(f"Natural map prompt/direction probe is missing checkpoint {required_scene}.")
+          natural_v2_captures = [step for step in natural_v2_steps if step.get("action") == "wram_capture"]
+          if len(natural_v2_captures) < 40:
+              errors.append("Natural map prompt/direction probe must retain at least 40 read-only WRAM captures.")
+          if any(step.get("address") not in {"$7E0380", "$7E8000", "$7E800C", "$7E008A", "$7E1CB1", "$7E1CB2", "$7E1CB3", "$7E1CB4"} for step in natural_v2_captures):
+              errors.append("Natural map prompt/direction probe contains an unexpected WRAM capture address.")
           if name_entry_scenario.get("candidate_sha256", "").lower() != expected_candidate:
               errors.append("Custom-name grid scene script is not bound to the requested candidate SHA-256.")
           if name_entry_scenario.get("base_rom_sha256", "").lower() != expected_base:
@@ -680,6 +710,16 @@ jobs:
             --out "$RUNNER_TEMP/ruin-arm-natural-map-travel-card" \
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
+      - name: Run natural map second-A prompt and four-direction destination probe (no WRAM seeding)
+        env:
+          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
+        run: |
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py \
+            --rom "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
+            --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-natural-map-travel-card-v2.json \
+            --out "$RUNNER_TEMP/ruin-arm-natural-map-travel-card-v2" \
+            --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
+
       - name: Run direct WRAM-seeded 13-location world-map card and Yes/No QA tour
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
@@ -1049,7 +1089,8 @@ jobs:
           MAP_PROLOGUE_DIALOGUE_NORTH_SRC="$RUNNER_TEMP/ruin-arm-worldmap-prologue-dialogue-drain-north-v2"
           MAP_DIRECT_CARD_TOUR_SRC="$RUNNER_TEMP/ruin-arm-worldmap-direct-card-tour"
           NATURAL_MAP_SRC="$RUNNER_TEMP/ruin-arm-natural-map-travel-card"
-          if { [ ! -d "$WORLD_SRC" ] || [ ! -f "$WORLD_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NAME_SRC" ] || [ ! -f "$NAME_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$OPEN_SRC" ] || [ ! -f "$OPEN_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NPC_SRC" ] || [ ! -f "$NPC_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$FOLLOW_SRC" ] || [ ! -f "$FOLLOW_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_CHORD_SRC" ] || [ ! -f "$MAP_CHORD_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_SELECT_HELD_SRC" ] || [ ! -f "$MAP_SELECT_HELD_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NAME_RIGHT_SRC" ] || [ ! -f "$NAME_RIGHT_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NAME_DOWN_SRC" ] || [ ! -f "$NAME_DOWN_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_PAUSE_THEN_A_SRC" ] || [ ! -f "$MAP_PAUSE_THEN_A_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NAME_POPUP_STEP_SRC" ] || [ ! -f "$NAME_POPUP_STEP_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_ARFF_UP_SRC" ] || [ ! -f "$MAP_ARFF_UP_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_ARFF_DOWN_SRC" ] || [ ! -f "$MAP_ARFF_DOWN_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_ARFF_LEFT_SRC" ] || [ ! -f "$MAP_ARFF_LEFT_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_ARFF_RIGHT_SRC" ] || [ ! -f "$MAP_ARFF_RIGHT_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_BORGAN_NORTH_SRC" ] || [ ! -f "$MAP_BORGAN_NORTH_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_FULL_DIALOGUE_NORTH_SRC" ] || [ ! -f "$MAP_FULL_DIALOGUE_NORTH_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_EXTENDED_DIALOGUE_NORTH_SRC" ] || [ ! -f "$MAP_EXTENDED_DIALOGUE_NORTH_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_PROLOGUE_DIALOGUE_NORTH_SRC" ] || [ ! -f "$MAP_PROLOGUE_DIALOGUE_NORTH_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_DIRECT_CARD_TOUR_SRC" ] || [ ! -f "$MAP_DIRECT_CARD_TOUR_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NATURAL_MAP_SRC" ] || [ ! -f "$NATURAL_MAP_SRC/scene-runtime-manifest.json" ]; }; then
+          NATURAL_MAP_V2_SRC="$RUNNER_TEMP/ruin-arm-natural-map-travel-card-v2"
+          if { [ ! -d "$WORLD_SRC" ] || [ ! -f "$WORLD_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NAME_SRC" ] || [ ! -f "$NAME_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$OPEN_SRC" ] || [ ! -f "$OPEN_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NPC_SRC" ] || [ ! -f "$NPC_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$FOLLOW_SRC" ] || [ ! -f "$FOLLOW_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_CHORD_SRC" ] || [ ! -f "$MAP_CHORD_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_SELECT_HELD_SRC" ] || [ ! -f "$MAP_SELECT_HELD_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NAME_RIGHT_SRC" ] || [ ! -f "$NAME_RIGHT_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NAME_DOWN_SRC" ] || [ ! -f "$NAME_DOWN_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_PAUSE_THEN_A_SRC" ] || [ ! -f "$MAP_PAUSE_THEN_A_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NAME_POPUP_STEP_SRC" ] || [ ! -f "$NAME_POPUP_STEP_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_ARFF_UP_SRC" ] || [ ! -f "$MAP_ARFF_UP_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_ARFF_DOWN_SRC" ] || [ ! -f "$MAP_ARFF_DOWN_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_ARFF_LEFT_SRC" ] || [ ! -f "$MAP_ARFF_LEFT_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_ARFF_RIGHT_SRC" ] || [ ! -f "$MAP_ARFF_RIGHT_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_BORGAN_NORTH_SRC" ] || [ ! -f "$MAP_BORGAN_NORTH_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_FULL_DIALOGUE_NORTH_SRC" ] || [ ! -f "$MAP_FULL_DIALOGUE_NORTH_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_EXTENDED_DIALOGUE_NORTH_SRC" ] || [ ! -f "$MAP_EXTENDED_DIALOGUE_NORTH_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_PROLOGUE_DIALOGUE_NORTH_SRC" ] || [ ! -f "$MAP_PROLOGUE_DIALOGUE_NORTH_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_DIRECT_CARD_TOUR_SRC" ] || [ ! -f "$MAP_DIRECT_CARD_TOUR_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NATURAL_MAP_SRC" ] || [ ! -f "$NATURAL_MAP_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NATURAL_MAP_V2_SRC" ] || [ ! -f "$NATURAL_MAP_V2_SRC/scene-runtime-manifest.json" ]; }; then
             echo "No world-map or custom-name runtime evidence was produced; skipping private evidence commit."
             exit 0
           fi
@@ -1068,6 +1109,7 @@ jobs:
           mkdir -p "$QA_DIR/input-calibration/world-map-prologue-dialogue-drain-north-v2"
           mkdir -p "$QA_DIR/input-calibration/world-map-direct-card-tour"
           mkdir -p "$QA_DIR/input-calibration/world-map-natural-travel-card"
+          mkdir -p "$QA_DIR/input-calibration/world-map-natural-travel-card-v2"
           mkdir -p "$QA_DIR/input-calibration/world-map-direct-card-tour"
           if [ -d "$WORLD_SRC" ]; then
             cp "$WORLD_SRC"/scene-*.png "$QA_DIR/world-map/" 2>/dev/null || true
@@ -1168,6 +1210,12 @@ jobs:
             cp "$NATURAL_MAP_SRC/scene-runtime-manifest.json" "$QA_DIR/input-calibration/world-map-natural-travel-card/" 2>/dev/null || true
           fi
           cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-natural-map-travel-card-v1.json "$QA_DIR/input-calibration/" 2>/dev/null || true
+          if [ -d "$NATURAL_MAP_V2_SRC" ]; then
+            cp "$NATURAL_MAP_V2_SRC"/scene-*.png "$QA_DIR/input-calibration/world-map-natural-travel-card-v2/" 2>/dev/null || true
+            cp "$NATURAL_MAP_V2_SRC"/scene-*.vram.bin "$QA_DIR/input-calibration/world-map-natural-travel-card-v2/" 2>/dev/null || true
+            cp "$NATURAL_MAP_V2_SRC/scene-runtime-manifest.json" "$QA_DIR/input-calibration/world-map-natural-travel-card-v2/" 2>/dev/null || true
+          fi
+          cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-natural-map-travel-card-v2.json "$QA_DIR/input-calibration/" 2>/dev/null || true
           cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-direct-card-tour-v2.json "$QA_DIR/input-calibration/" 2>/dev/null || true
           if [ -d "$MAP_DIRECT_CARD_TOUR_SRC" ]; then
             cp "$MAP_DIRECT_CARD_TOUR_SRC"/scene-*.png "$QA_DIR/input-calibration/world-map-direct-card-tour/" 2>/dev/null || true
@@ -1249,6 +1297,7 @@ jobs:
           find "$RUNNER_TEMP/ruin-arm-worldmap-prologue-dialogue-drain-north-v2" -type f -name '*.state' -delete 2>/dev/null || true
           find "$RUNNER_TEMP/ruin-arm-worldmap-direct-card-tour" -type f -name '*.state' -delete 2>/dev/null || true
           find "$RUNNER_TEMP/ruin-arm-natural-map-travel-card" -type f -name '*.state' -delete 2>/dev/null || true
+          find "$RUNNER_TEMP/ruin-arm-natural-map-travel-card-v2" -type f -name '*.state' -delete 2>/dev/null || true
           find "$RUNNER_TEMP/ruin-arm-worldmap-direct-card-tour" -type f -name '*.state' -delete 2>/dev/null || true
           find "$RUNNER_TEMP/ruin-arm-worldmap-base-scenes" -type f -name '*.state' -delete 2>/dev/null || true
           find "$RUNNER_TEMP/ruin-arm-name-entry-base-scenes" -type f -name '*.state' -delete 2>/dev/null || true
