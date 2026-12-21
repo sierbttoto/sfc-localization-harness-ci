@@ -226,6 +226,28 @@ def main() -> int:
             report["commands"].append(dis)
             report["safety"]["commands_sent"].append("getDisassembly")
 
+        # Decode the generic event-flag mutators and their shared helpers.
+        # Addresses were identified by the read-only raw ROM locator audit.
+        report["event_flag_handler_disassembly"] = []
+        for label, address, rows in [
+            ("event_opcode_dispatch_table", "0xAC8AD6", 32),
+            ("event_opcode_1d_direct_write", "0xAC90E0", 32),
+            ("event_opcode_23_set_flag", "0xAC9138", 40),
+            ("event_opcode_24_clear_flag", "0xAC914B", 40),
+            ("event_opcode_25_toggle_flag", "0xAC9160", 40),
+            ("event_flag_helper_a769", "0xACA769", 32),
+            ("event_flag_helper_a797", "0xACA797", 40),
+            ("event_flag_helper_a7c2", "0xACA7C2", 40),
+        ]:
+            item = record(
+                client, "getDisassembly",
+                cpuType="Snes", address=address, rows=rows,
+            )
+            item["label"] = label
+            report["event_flag_handler_disassembly"].append(item)
+            report["commands"].append(item)
+            report["safety"]["commands_sent"].append("getDisassembly")
+
         queries = [
             ("getProgramCounter", {"cpuType": "Snes"}),
             ("readMemory", {"memoryType": "SnesWorkRam", "address": "0x1CB1", "length": 4}),
