@@ -39,7 +39,8 @@ ALLOWED_WRAM_ADDRESSES = {
 FLAG_START = 0x1CB1
 FLAG_END = 0x1CB4
 
-# Read-only CPU bus watches: map flags plus DMA launch/channel/VRAM-address registers.
+# Read-only CPU bus watches: map flags plus DMA launch/channel and complete VRAM-port registers.
+# Watch VMAIN/VMADD and VMDATAL/VMDATAH so both DMA and direct CPU VRAM writes are visible.
 # The low-16-bit register window also recognizes SNES bank mirrors in emitted events.
 FLAG_WATCH_RANGES = [{
     "start": "$7E1CB0",
@@ -50,12 +51,12 @@ FLAG_WATCH_RANGES = [{
 DMA_REGISTER_WINDOWS = (
     (0x420B, 0x420B),  # MDMAEN: DMA channel launch mask
     (0x4300, 0x437A),  # DMAP/BBAD/A1T/A1B/DAS/DASB/A2A/NTRL per channel
-    (0x2115, 0x2117),  # VMAIN and VMADD: VRAM access mode/address
+    (0x2115, 0x2119),  # VMAIN, VMADD, VMDATAL and VMDATAH: VRAM ports
 )
 DMA_REGISTER_WATCH_RANGES = [
     {"start": "$00420B", "end": "$00420B", "ops": ["write"], "sampleRate": 1},
     {"start": "$004300", "end": "$00437A", "ops": ["write"], "sampleRate": 1},
-    {"start": "$002115", "end": "$002117", "ops": ["write"], "sampleRate": 1},
+    {"start": "$002115", "end": "$002119", "ops": ["write"], "sampleRate": 1},
 ]
 ALL_WATCH_RANGES = FLAG_WATCH_RANGES + DMA_REGISTER_WATCH_RANGES
 
