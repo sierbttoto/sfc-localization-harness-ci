@@ -16,6 +16,14 @@ SPEC.loader.exec_module(MODULE)
 
 
 class WorldMapOverviewTileAtlasTests(unittest.TestCase):
+    def test_decompresses_world_map_lz_literal_sequence(self) -> None:
+        offset = MODULE.WORLD_MAP_RESOURCE_PC
+        payload = bytearray(offset + 6)
+        payload[offset:offset + 6] = bytes((3, 0, 0x07, ord("A"), ord("B"), ord("C")))
+        decoded, consumed = MODULE.decompress_worldmap_lz(bytes(payload))
+        self.assertEqual(decoded, b"ABC")
+        self.assertEqual(consumed, 6)
+
     def test_decodes_2bpp_plane_bits_into_pixels(self) -> None:
         raw = bytearray(16)
         raw[0] = 0x80  # plane 0, row 0, x=0
