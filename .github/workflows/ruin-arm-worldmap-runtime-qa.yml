@@ -17,6 +17,11 @@ on:
         required: true
         default: 5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364
         type: string
+      candidate_only:
+        description: Run candidate-only diagnostics; skip Japanese baseline replay and original-vs-candidate screenshot comparisons
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -723,7 +728,7 @@ jobs:
             > "$RUNNER_TEMP/dialogue-followthrough-scene-run-summary.json"
 
       - name: Replay baseline Japanese ROM across all five scenarios
-        if: ${{ !contains(github.event.head_commit.message, '[candidate-only]') }}
+        if: ${{ inputs.candidate_only != true && !contains(github.event.head_commit.message, '[candidate-only]') }}
         env:
           EXPECTED_BASE_SHA256: ${{ inputs.base_rom_sha256 || '5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364' }}
         run: |
@@ -738,7 +743,7 @@ jobs:
           python "$TOOL" --rom "$ROM" --scenario "$GAME/ruin-arm-village-dialogue-followthrough-combined-v1.json" --out "$RUNNER_TEMP/ruin-arm-dialogue-followthrough-base-scenes" --expected-sha256 "$EXPECTED_BASE_SHA256" > "$RUNNER_TEMP/dialogue-followthrough-base-scene-run-summary.json"
 
       - name: Compare baseline and combined-candidate screenshots
-        if: ${{ !contains(github.event.head_commit.message, '[candidate-only]') }}
+        if: ${{ inputs.candidate_only != true && !contains(github.event.head_commit.message, '[candidate-only]') }}
         run: |
           set -euo pipefail
           TOOL="private-project/nextgen/games/ruin-arm-zhTW/tools/compare_scene_frames.py"
@@ -749,7 +754,7 @@ jobs:
           python "$TOOL" --original-dir "$RUNNER_TEMP/ruin-arm-dialogue-followthrough-base-scenes" --patched-dir "$RUNNER_TEMP/ruin-arm-dialogue-followthrough-scenes" --out-dir "$RUNNER_TEMP/ruin-arm-dialogue-followthrough-comparisons"
 
       - name: Audit baseline replays and paired visual comparisons
-        if: ${{ !contains(github.event.head_commit.message, '[candidate-only]') }}
+        if: ${{ inputs.candidate_only != true && !contains(github.event.head_commit.message, '[candidate-only]') }}
         env:
           EXPECTED_BASE_SHA256: ${{ inputs.base_rom_sha256 || '5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364' }}
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
