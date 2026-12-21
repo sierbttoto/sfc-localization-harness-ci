@@ -144,7 +144,7 @@ class MesenFrameSynchronizationTests(unittest.TestCase):
         )
         self.assertNotIn(9, [item["index"] for item in cjk_numeric])
         self.assertIn(
-            "Numeric OAM tile-ID overlap only",
+            "Numeric overlap alone is not a glyph match",
             MODULE.select_translated_cjk_font_numeric_oam_matches.__doc__,
         )
 
