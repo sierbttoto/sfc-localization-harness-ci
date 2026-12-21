@@ -412,7 +412,6 @@ jobs:
           import json
           from pathlib import Path
 
-          root = Path.home() / "nonexistent"  # no host-specific path is used; outputs are under RUNNER_TEMP.
           import os
           temp = Path(os.environ["RUNNER_TEMP"])
           specs = [
@@ -452,7 +451,7 @@ jobs:
                   "release_bps_created": False,
                   "release_ready": False
               }
-              (output / summary_name).write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+              (output / summary_name).write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
               print(json.dumps(summary, ensure_ascii=False, indent=2))
           PY
 
