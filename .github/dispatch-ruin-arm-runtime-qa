@@ -4,3 +4,7 @@ Base SHA-256: 5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364
 Candidate SHA-256: 8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92
 Purpose: exact ROM identity; QA-only BPS round-trip; run the exact combined candidate and 13-card WRAM-seeded tour. For each location, press Right and assert live WRAM $7E:800C == $0101 before saving the No screenshot. Run the read-only dynamic WRAM audit only against the pristine Japanese ROM and save its JSON privately. Retain PNG/VRA and reports to the private Harness only. Emulator WRAM writes are volatile and never modify ROM, BPS candidate, SRAM or persistent saves.
 No secrets, access tokens, service keys or one-time download URLs are included here.
+Requested: verify the direct-card choice-state signal by read-only WRAM capture before and after RIGHT on all 13 location entries.
+Base SHA-256: 5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364
+Candidate SHA-256: 8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92
+Purpose: test the new wram_capture replay event on exact original and candidate ROMs. The 26 probes read only $7E:800C around each RIGHT input; compare the before/after values and keep PNG/VRA/JSON evidence private. No ROM writes, SRAM changes, secrets or download URLs.
