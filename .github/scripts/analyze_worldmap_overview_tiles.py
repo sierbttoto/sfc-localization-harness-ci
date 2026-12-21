@@ -11,6 +11,13 @@ import zlib
 from pathlib import Path
 from typing import Any
 
+WORLD_MAP_RESOURCE_PC = 0x1A062A
+WORLD_MAP_RESOURCE_EXPECTED_SIZE = 13736
+WORLD_MAP_RESOURCE_EXPECTED_SHA256 = "15478d444d9690e77f024120e07c1d27608e9edf9de33ea3dd716ce8143e9003"
+WORLD_MAP_4BPP_TILE_REGION_BYTES = 0x2400
+LATIN_LABEL_TILE_FIRST = 0x0EB
+LATIN_LABEL_TILE_END = 0x120  # exclusive
+
 HEX_FONT = {
     "0": ("111", "101", "101", "101", "111"),
     "1": ("010", "110", "010", "010", "111"),
@@ -38,6 +45,45 @@ def parse_hex(value: Any) -> int:
     if text.lower().startswith("0x"):
         text = text[2:]
     return int(text, 16)
+
+
+def decompress_worldmap_lz(data: bytes, pos: int = WORLD_MAP_RESOURCE_PC) -> tuple[bytes, int]:
+    """Decode the game's world-map LZSS resource from a ROM byte offset."""
+    start = pos
+    if pos < 0 or pos + 2 > len(data):
+        raise ValueError("truncated world-map LZSS size word")
+    size = data[pos] | (data[pos + 1] << 8)
+    pos += 2
+    out = bytearray()
+    flags = bits = 0
+    while len(out) < size:
+        if not bits:
+            if pos >= len(data):
+                raise ValueError("truncated world-map LZSS flag byte")
+            flags, bits = data[pos], 8
+            pos += 1
+        bits -= 1
+        literal = flags & 1
+        flags >>= 1
+        if literal:
+            if pos >= len(data):
+                raise ValueError("truncated world-map LZSS literal")
+            out.append(data[pos])
+            pos += 1
+        else:
+            if pos + 2 > len(data):
+                raise ValueError("truncated world-map LZSS back-reference")
+            word = data[pos] | (data[pos + 1] << 8)
+            pos += 2
+            src = ((len(out) - (word >> 4) + 0x8000) & 0xFFFF) - 0x8000
+            if src < 0:
+                counter = (~src) & 0xFF
+                src = -(counter + 1 if counter <= 0x80 else 1)
+            count = min((word & 0x0F) + 3, size - len(out))
+            for _ in range(count):
+                out.append(out[src] if src >= 0 else 0)
+                src += 1
+    return bytes(out), pos - start
 
 
 def decode_planar_tile(raw: bytes, bpp: int) -> list[list[int]]:
@@ -84,7 +130,8 @@ def draw_hex_label(pixels: list[list[tuple[int, int, int]]], x0: int, y0: int, v
 
 
 def build_layer_atlas(
-    vram: bytes, layer: dict[str, Any], tilemap: dict[str, Any], output_dir: Path, scene_slug: str
+    vram: bytes, layer: dict[str, Any], tilemap: dict[str, Any], output_dir: Path,
+    scene_slug: str, static_worldmap_resource: bytes,
 ) -> dict[str, Any]:
     layer_id = int(layer.get("layer", 0) or 0)
     bpp = int(layer.get("bpp", 0) or 0)
@@ -117,6 +164,19 @@ def build_layer_atlas(
         ink_pixels = sum(1 for row in rows for pixel in row if pixel)
         decoded.append((tile_index, rows, ink_pixels, digest))
 
+    entry_occurrences: dict[int, list[dict[str, Any]]] = {}
+    for entry in entries:
+        try:
+            tile_index = int(entry.get("tileIndex", 0))
+        except (TypeError, ValueError):
+            continue
+        if LATIN_LABEL_TILE_FIRST <= tile_index < LATIN_LABEL_TILE_END:
+            entry_occurrences.setdefault(tile_index, []).append({
+                "x": entry.get("x"), "y": entry.get("y"),
+                "palette": entry.get("palette"), "hFlip": entry.get("hFlip"),
+                "vFlip": entry.get("vFlip"), "vramWord": entry.get("vramWord"),
+            })
+
     columns = 16
     cell_width, cell_height = 16, 24
     rows_count = max(1, math.ceil(len(decoded) / columns))
@@ -135,11 +195,18 @@ def build_layer_atlas(
                     for dx in range(2):
                         canvas[cell_y + 1 + y * 2 + dy][cell_x + x * 2 + dx] = rgb
         draw_hex_label(canvas, cell_x + 1, cell_y + 18, tile_index)
+        runtime_offset = char_base_word * 2 + tile_index * tile_bytes
+        static_offset = tile_index * tile_bytes
+        static_match = None
+        if bpp == 4 and static_offset + tile_bytes <= WORLD_MAP_4BPP_TILE_REGION_BYTES:
+            static_tile = static_worldmap_resource[static_offset:static_offset + tile_bytes]
+            static_match = raw == static_tile
         tile_summary.append({
             "tile_index": tile_index,
-            "vram_byte_offset": char_base_word * 2 + tile_index * tile_bytes,
+            "vram_byte_offset": runtime_offset,
             "raw_tile_sha256": digest,
             "nonzero_pixels": ink_pixels,
+            "matches_decompressed_worldmap_4bpp_tile": static_match,
         })
 
     image_path = output_dir / f"{scene_slug}-bg{layer_id}-bpp{bpp}-tiles.png"
@@ -154,6 +221,11 @@ def build_layer_atlas(
         "unique_tile_count": len(decoded),
         "skipped_out_of_vram_tile_ids": skipped,
         "atlas_png": image_path.name,
+        "static_4bpp_resource_match_count": sum(1 for item in tile_summary if item["matches_decompressed_worldmap_4bpp_tile"] is True),
+        "static_4bpp_resource_mismatch_count": sum(1 for item in tile_summary if item["matches_decompressed_worldmap_4bpp_tile"] is False),
+        "latin_label_tile_occurrences": {
+            f"{tile:03X}": positions for tile, positions in sorted(entry_occurrences.items())
+        },
         "tiles": tile_summary,
     }
 
@@ -161,10 +233,18 @@ def build_layer_atlas(
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--report", required=True, type=Path)
+    parser.add_argument("--candidate-rom", required=True, type=Path)
     parser.add_argument("--out-dir", required=True, type=Path)
     args = parser.parse_args()
 
     report = json.loads(args.report.read_text(encoding="utf-8"))
+    rom = args.candidate_rom.read_bytes()
+    static_resource, compressed_bytes = decompress_worldmap_lz(rom)
+    static_sha = hashlib.sha256(static_resource).hexdigest()
+    if len(static_resource) != WORLD_MAP_RESOURCE_EXPECTED_SIZE:
+        raise SystemExit(f"Unexpected world-map resource size: {len(static_resource)}")
+    if static_sha != WORLD_MAP_RESOURCE_EXPECTED_SHA256:
+        raise SystemExit(f"World-map resource SHA-256 mismatch: {static_sha}")
     args.out_dir.mkdir(parents=True, exist_ok=True)
     results = []
     for capture in report.get("ppu_layout_captures", []) or []:
@@ -185,7 +265,10 @@ def main() -> int:
             layer = by_id.get(layer_id)
             if layer is None:
                 continue
-            layer_results.append(build_layer_atlas(vram, layer, tilemap.get("data", {}), args.out_dir, scene_slug))
+            layer_results.append(build_layer_atlas(
+                vram, layer, tilemap.get("data", {}), args.out_dir,
+                scene_slug, static_resource,
+            ))
         results.append({
             "scene": capture.get("scene"),
             "vram_file": vram_name,
@@ -198,8 +281,18 @@ def main() -> int:
         "schema_version": 1,
         "status": "worldmap_overview_tile_atlases_built",
         "source_report": args.report.name,
+        "source_candidate_rom": args.candidate_rom.name,
+        "static_worldmap_resource": {
+            "pc_offset": f"0x{WORLD_MAP_RESOURCE_PC:06X}",
+            "compressed_bytes_consumed": compressed_bytes,
+            "decompressed_bytes": len(static_resource),
+            "decompressed_sha256": static_sha,
+            "overview_4bpp_tile_region_bytes": WORLD_MAP_4BPP_TILE_REGION_BYTES,
+            "overview_4bpp_tile_count": WORLD_MAP_4BPP_TILE_REGION_BYTES // 32,
+            "candidate_latin_tile_range": [f"0x{LATIN_LABEL_TILE_FIRST:03X}", f"0x{LATIN_LABEL_TILE_END - 1:03X}"],
+        },
         "captures": results,
-        "note": "Tile atlases are grayscale diagnostic renderings of live VRAM tiles. Tile IDs and layer bases come from Mesen2-Diz getBgState/getTilemap; they do not by themselves identify semantic strings.",
+        "note": "Tile atlases are grayscale diagnostic renderings of live VRAM tiles. The report also compares 4bpp runtime tiles to the decompressed ROM resource and lists map coordinates using candidate Latin glyph tile IDs. Exact glyph placement still requires semantic review.",
     }
     path = args.out_dir / "worldmap-overview-tile-atlas-report.json"
     path.write_text(json.dumps(output, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -207,6 +300,7 @@ def main() -> int:
         "status": output["status"],
         "captures": len(results),
         "layers": sum(len(item.get("layers", [])) for item in results),
+        "static_resource_sha256": static_sha,
         "report": str(path),
     }, ensure_ascii=False))
     return 0
