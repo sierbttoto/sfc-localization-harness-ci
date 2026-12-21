@@ -85,10 +85,22 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: sierbttoto/sfc-localization-harness
-          ref: feat/ruin-arm-nextgen-adapter
+          ref: 4b18d04b3048255416f2fc3e522edb0dac3dc96d
           token: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
           path: private-project
           persist-credentials: true
+
+      - name: Verify immutable private Harness revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git -C private-project rev-parse HEAD)"
+          expected="4b18d04b3048255416f2fc3e522edb0dac3dc96d"
+          if [ "$actual" != "$expected" ]; then
+            echo "::error::Private Harness checkout mismatch: $actual != $expected"
+            exit 1
+          fi
+          echo "Private Harness revision verified: $actual"
 
       - id: google-auth
         name: Authenticate to Google Cloud with GitHub OIDC
@@ -120,6 +132,7 @@ jobs:
               for direction in ("up", "right", "down", "left")
           }
           name_entry_scenario = json.loads((game / "qa/ruin-arm-name-entry-custom-grid-combined-v1.json").read_text(encoding="utf-8"))
+          name_entry_page_cycle_scenario = json.loads((game / "qa/ruin-arm-name-entry-page-cycle-calibration-v2.json").read_text(encoding="utf-8"))
           opening_scenario = json.loads((game / "qa/ruin-arm-opening-dialogue-sequence-combined-v1.json").read_text(encoding="utf-8"))
           npc_scenario = json.loads((game / "qa/ruin-arm-first-village-npc-scan-combined-v1.json").read_text(encoding="utf-8"))
           followthrough_scenario = json.loads((game / "qa/ruin-arm-village-dialogue-followthrough-combined-v1.json").read_text(encoding="utf-8"))
@@ -231,6 +244,28 @@ jobs:
               errors.append("Custom-name grid scene script is not bound to the requested candidate SHA-256.")
           if name_entry_scenario.get("base_rom_sha256", "").lower() != expected_base:
               errors.append("Custom-name grid scene script is not bound to the requested base ROM SHA-256.")
+          if name_entry_page_cycle_scenario.get("candidate_sha256", "").lower() != expected_candidate:
+              errors.append("Name-entry page-cycle scenario is not bound to the requested candidate SHA-256.")
+          if name_entry_page_cycle_scenario.get("base_rom_sha256", "").lower() != expected_base:
+              errors.append("Name-entry page-cycle scenario is not bound to the requested base ROM SHA-256.")
+          page_cycle_steps = name_entry_page_cycle_scenario.get("steps", [])
+          page_cycle_scenes = {step.get("scene") for step in page_cycle_steps if step.get("scene")}
+          if not page_cycle_steps or any(step.get("action") == "wram_write" for step in page_cycle_steps):
+              errors.append("Name-entry page-cycle scenario must be non-empty and WRAM-write-free.")
+          for required_scene in (
+              "hero_name_character_list_open", "hero_name_page_cycle_exit",
+              *{f"hero_name_page_{direction}{index}{suffix}"
+                for direction in ("r", "l") for index in range(1, 5) for suffix in ("", "_down20")},
+          ):
+              if required_scene not in page_cycle_scenes:
+                  errors.append(f"Name-entry page-cycle scenario is missing checkpoint {required_scene}.")
+          if sum(1 for step in page_cycle_steps if step.get("action") == "tap" and step.get("button") == "R") != 4:
+              errors.append("Name-entry page-cycle scenario must contain four R page transitions.")
+          if sum(1 for step in page_cycle_steps if step.get("action") == "tap" and step.get("button") == "L") != 4:
+              errors.append("Name-entry page-cycle scenario must contain four L page transitions.")
+          page_down_holds = [step for step in page_cycle_steps if step.get("action") == "hold" and step.get("button") == "DOWN"]
+          if len(page_down_holds) != 8 or any(step.get("frames") != 20 for step in page_down_holds):
+              errors.append("Name-entry page-cycle scenario must contain eight 20-frame DOWN scroll probes.")
           for scenario_name, extra_scenario in (
               ("opening dialogue", opening_scenario),
               ("first-village NPC scan", npc_scenario),
@@ -409,6 +444,7 @@ jobs:
             private-project/nextgen/tests/test_scene_replay_qa.py \
             private-project/nextgen/tests/test_ruin_arm_worldmap_no_phase_audit.py \
             private-project/nextgen/tests/test_ruin_arm_natural_map_cursor_route_probes.py \
+            private-project/nextgen/tests/test_ruin_arm_name_entry_page_cycle.py \
             private-project/nextgen/tests/test_expected_glyph_tiles.py \
             private-project/nextgen/tests/test_bps_roundtrip_qa.py \
             private-project/nextgen/tests/test_scene_frame_comparison.py \
@@ -859,6 +895,16 @@ jobs:
             --out "$RUNNER_TEMP/ruin-arm-name-entry-popup-step-calibration" \
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
+      - name: Run name-entry R/L page-cycle and row-scroll calibration
+        env:
+          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
+        run: |
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py \
+            --rom "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
+            --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-name-entry-page-cycle-calibration-v2.json \
+            --out "$RUNNER_TEMP/ruin-arm-name-entry-page-cycle-calibration" \
+            --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
+
       - name: Run opening-dialogue scenario on the exact combined candidate
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
@@ -1167,6 +1213,7 @@ jobs:
           NAME_DOWN_SRC="$RUNNER_TEMP/ruin-arm-name-entry-option-down-calibration"
           MAP_PAUSE_THEN_A_SRC="$RUNNER_TEMP/ruin-arm-worldmap-select-pause-then-a"
           NAME_POPUP_STEP_SRC="$RUNNER_TEMP/ruin-arm-name-entry-popup-step-calibration"
+          NAME_PAGE_CYCLE_SRC="$RUNNER_TEMP/ruin-arm-name-entry-page-cycle-calibration"
           MAP_ARFF_UP_SRC="$RUNNER_TEMP/ruin-arm-worldmap-leave-arff-up"
           MAP_ARFF_DOWN_SRC="$RUNNER_TEMP/ruin-arm-worldmap-leave-arff-down"
           MAP_ARFF_LEFT_SRC="$RUNNER_TEMP/ruin-arm-worldmap-leave-arff-left"
@@ -1192,6 +1239,7 @@ jobs:
           mkdir -p "$QA_DIR/input-calibration/world-map-long-chord" "$QA_DIR/input-calibration/world-map-select-held" "$QA_DIR/input-calibration/name-entry-right" "$QA_DIR/input-calibration/name-entry-down"
           mkdir -p "$QA_DIR/input-calibration/world-map-select-pause-then-a" "$QA_DIR/input-calibration/name-entry-popup-step"
           mkdir -p "$QA_DIR/input-calibration/world-map-natural-up-cursor-travel" "$QA_DIR/input-calibration/world-map-natural-right-cursor-travel" "$QA_DIR/input-calibration/world-map-natural-down-cursor-travel" "$QA_DIR/input-calibration/world-map-natural-left-cursor-travel"
+          mkdir -p "$QA_DIR/input-calibration/name-entry-page-cycle"
           mkdir -p "$QA_DIR/input-calibration/world-map-leave-arff-up"
           mkdir -p "$QA_DIR/input-calibration/world-map-leave-arff-down"
           mkdir -p "$QA_DIR/input-calibration/world-map-leave-arff-left"
@@ -1254,6 +1302,14 @@ jobs:
               cp "$source_dir/scene-runtime-manifest.json" "$QA_DIR/input-calibration/$label/" 2>/dev/null || true
             fi
           done
+          for pair in "name-entry-page-cycle:$NAME_PAGE_CYCLE_SRC"; do
+            IFS=: read -r label source_dir <<< "$pair"
+            if [ -d "$source_dir" ]; then
+              cp "$source_dir"/scene-*.png "$QA_DIR/input-calibration/$label/" 2>/dev/null || true
+              cp "$source_dir"/scene-*.vram.bin "$QA_DIR/input-calibration/$label/" 2>/dev/null || true
+              cp "$source_dir/scene-runtime-manifest.json" "$QA_DIR/input-calibration/$label/" 2>/dev/null || true
+            fi
+          done
           for pair in "world-map-select-pause-then-a:$MAP_PAUSE_THEN_A_SRC" "name-entry-popup-step:$NAME_POPUP_STEP_SRC"; do
             IFS=: read -r label source_dir <<< "$pair"
             if [ -d "$source_dir" ]; then
@@ -1264,6 +1320,7 @@ jobs:
           done
           cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-select-pause-then-a-calibration-v1.json "$QA_DIR/input-calibration/" 2>/dev/null || true
           cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-name-entry-popup-step-calibration-v1.json "$QA_DIR/input-calibration/" 2>/dev/null || true
+          cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-name-entry-page-cycle-calibration-v2.json "$QA_DIR/input-calibration/" 2>/dev/null || true
           for pair in "world-map-leave-arff-up:$MAP_ARFF_UP_SRC" "world-map-leave-arff-down:$MAP_ARFF_DOWN_SRC" "world-map-leave-arff-left:$MAP_ARFF_LEFT_SRC" "world-map-leave-arff-right:$MAP_ARFF_RIGHT_SRC"; do
             IFS=: read -r label source_dir <<< "$pair"
             if [ -d "$source_dir" ]; then
