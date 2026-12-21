@@ -1554,7 +1554,7 @@ jobs:
           fi
           cp "$RUNNER_TEMP/mesen2-diz-ipc-probe.json" "$QA_DIR/mesen2-diz/" 2>/dev/null || true
           cp "$RUNNER_TEMP/mesen2-diz-source-audit.json" "$QA_DIR/mesen2-diz/" 2>/dev/null || true
-          cat > "$QA_DIR/mesen2-diz/pilot-metadata.json" <<'JSON'
+          cat > "$QA_DIR/mesen2-diz/pilot-metadata.json" <<JSON
           {
             "release_tag": "v2.1.1g",
             "release_asset": "Mesen2-Diz-Linux-x64.zip",
