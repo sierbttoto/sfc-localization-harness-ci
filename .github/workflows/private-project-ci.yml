@@ -1,6 +1,9 @@
 name: Private Project Integration CI
 
 on:
+  push:
+    paths:
+      - ".github/dispatch-ruin-arm-static-regression"
   workflow_dispatch:
     inputs:
       private_ref:
@@ -13,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: private-project-ci-${{ inputs.private_ref }}
+  group: private-project-ci-${{ inputs.private_ref || 'feat/ruin-arm-nextgen-adapter' }}
   cancel-in-progress: true
 
 jobs:
@@ -35,7 +38,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: sierbttoto/sfc-localization-harness
-          ref: ${{ inputs.private_ref }}
+          ref: ${{ inputs.private_ref || 'feat/ruin-arm-nextgen-adapter' }}
           token: ${{ secrets.PRIVATE_REPO_READ_TOKEN }}
           path: private-project
           submodules: recursive
