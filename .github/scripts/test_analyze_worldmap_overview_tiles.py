@@ -51,6 +51,31 @@ class WorldMapOverviewTileAtlasTests(unittest.TestCase):
         self.assertEqual(MODULE.resolve_snes_bg_bpp(1, 4, 0), 0)
         self.assertEqual(MODULE.resolve_snes_bg_bpp(9, 2, 3), 3)
 
+    def test_overview_map_atlas_probe_window_is_separate_from_cjk_font_range(self) -> None:
+        self.assertEqual(MODULE.OVERVIEW_MAP_ATLAS_PROBE_TILE_FIRST, 0x0EB)
+        self.assertEqual(MODULE.OVERVIEW_MAP_ATLAS_PROBE_TILE_END, 0x120)
+        self.assertEqual(MODULE.TRANSLATED_CJK_FONT_TILE_FIRST, 0x100)
+        self.assertEqual(MODULE.TRANSLATED_CJK_FONT_TILE_END, 0x17B)
+        self.assertTrue(
+            MODULE.OVERVIEW_MAP_ATLAS_PROBE_TILE_FIRST
+            <= 0x0F7
+            < MODULE.OVERVIEW_MAP_ATLAS_PROBE_TILE_END
+        )
+        self.assertTrue(
+            MODULE.TRANSLATED_CJK_FONT_TILE_FIRST
+            <= 0x176
+            < MODULE.TRANSLATED_CJK_FONT_TILE_END
+        )
+        # The ranges numerically overlap from 0x100 through 0x11F,
+        # but represent separate BG 4bpp probing and 2bpp font allocation.
+        self.assertEqual(
+            set(range(MODULE.OVERVIEW_MAP_ATLAS_PROBE_TILE_FIRST,
+                      MODULE.OVERVIEW_MAP_ATLAS_PROBE_TILE_END))
+            & set(range(MODULE.TRANSLATED_CJK_FONT_TILE_FIRST,
+                        MODULE.TRANSLATED_CJK_FONT_TILE_END)),
+            set(range(0x100, 0x120)),
+        )
+
     def test_rejects_wrong_tile_size(self) -> None:
         with self.assertRaises(ValueError):
             MODULE.decode_planar_tile(bytes(15), 2)
