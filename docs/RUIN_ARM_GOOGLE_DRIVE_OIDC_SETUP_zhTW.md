@@ -37,7 +37,7 @@ attribute.workflow_ref=assertion.workflow_ref
 ```
 assertion.repository == 'sierbttoto/sfc-localization-harness-ci' &&
 assertion.ref == 'refs/heads/main' &&
-assertion.event_name == 'workflow_dispatch' &&
+(assertion.event_name == 'push' || assertion.event_name == 'workflow_dispatch') &&
 assertion.workflow_ref == 'sierbttoto/sfc-localization-harness-ci/.github/workflows/ruin-arm-worldmap-runtime-qa.yml@refs/heads/main'
 ```
 
