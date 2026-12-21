@@ -97,8 +97,8 @@ jobs:
       - name: Verify candidate, map report and scene-script bindings
         shell: bash
         env:
-          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 }}
-          EXPECTED_BASE_SHA256: ${{ inputs.base_rom_sha256 }}
+          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
+          EXPECTED_BASE_SHA256: ${{ inputs.base_rom_sha256 || '5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364' }}
         run: |
           python - <<'PY'
           import json, os
@@ -216,8 +216,8 @@ jobs:
         env:
           GOOGLE_ACCESS_TOKEN: ${{ steps.google-auth.outputs.access_token }}
           GDRIVE_FOLDER_ID: ${{ vars.GDRIVE_FOLDER_ID }}
-          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 }}
-          EXPECTED_BASE_SHA256: ${{ inputs.base_rom_sha256 }}
+          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
+          EXPECTED_BASE_SHA256: ${{ inputs.base_rom_sha256 || '5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364' }}
         run: |
           set +x
           python - <<'PY'
@@ -329,8 +329,8 @@ jobs:
 
       - name: Verify BPS round-trip without creating a release patch
         env:
-          BASE_SHA256: ${{ inputs.base_rom_sha256 }}
-          CANDIDATE_SHA256: ${{ inputs.candidate_sha256 }}
+          BASE_SHA256: ${{ inputs.base_rom_sha256 || '5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364' }}
+          CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
           python private-project/nextgen/games/ruin-arm-zhTW/tools/verify_bps_roundtrip.py \
             --source "$RUNNER_TEMP/ruin-arm-pristine-japanese.sfc" \
@@ -354,7 +354,7 @@ jobs:
 
       - name: Run world-map scenario on the exact combined candidate
         env:
-          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 }}
+          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
           python private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py \
             --rom "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
@@ -365,7 +365,7 @@ jobs:
 
       - name: Run custom-name grid scenario on the exact combined candidate
         env:
-          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 }}
+          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
           python private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py \
             --rom "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
@@ -376,7 +376,7 @@ jobs:
 
       - name: Run opening-dialogue scenario on the exact combined candidate
         env:
-          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 }}
+          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
           python private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py \
             --rom "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
@@ -387,7 +387,7 @@ jobs:
 
       - name: Run first-village NPC scan on the exact combined candidate
         env:
-          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 }}
+          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
           python private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py \
             --rom "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
@@ -398,7 +398,7 @@ jobs:
 
       - name: Run village dialogue follow-through on the exact combined candidate
         env:
-          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 }}
+          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
           python private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py \
             --rom "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
@@ -409,7 +409,7 @@ jobs:
 
       - name: Replay baseline Japanese ROM across all five scenarios
         env:
-          EXPECTED_BASE_SHA256: ${{ inputs.base_rom_sha256 }}
+          EXPECTED_BASE_SHA256: ${{ inputs.base_rom_sha256 || '5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364' }}
         run: |
           set -euo pipefail
           TOOL="private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py"
@@ -433,8 +433,8 @@ jobs:
 
       - name: Audit baseline replays and paired visual comparisons
         env:
-          EXPECTED_BASE_SHA256: ${{ inputs.base_rom_sha256 }}
-          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 }}
+          EXPECTED_BASE_SHA256: ${{ inputs.base_rom_sha256 || '5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364' }}
+          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
           python - <<'PY'
           import json, os
