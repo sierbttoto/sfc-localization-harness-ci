@@ -1,6 +1,5 @@
-Ruin Arm private runtime QA dispatch marker
-Requested: run the newest prologue dialogue-drain v2 route after the extended village/world-history dialogue, alongside the corrected custom-name character-list scene.
+Ruin Arm private runtime QA dispatch
+Requested: run the new WRAM-seeded 13-location world-map card and Yes/No diagnostic tour alongside the corrected custom-name character-list sequence and the prologue-complete natural world-map route.
 Base SHA-256: 5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364
 Candidate SHA-256: 8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92
-Purpose: exact ROM identity and QA-only BPS round-trip; capture the actual custom-name character list and paging controls; replay the full Arff village dialogue and the complete prologue-drain v2 with per-page captures; test north movement and SELECT+A only after confirming the text panel has cleared. Keep PNG/VRA evidence private. Check actual rendered frames rather than trusting checkpoint labels.
-No ROM bytes, credentials, access tokens, service-account keys, or download URLs are included in this marker.
+Purpose: verify exact ROM identity and QA-only BPS round-trip; replay normal prologue route to actual field/world map; run guarded WRAM-only tour by setting documented location flags/mode and selecting all 13 card IDs, capture Yes and No for each, retain PNG/VRA evidence in private Harness only; replay custom-name character list. Runtime WRAM injection only. No ROM, BPS candidate, SRAM or persistent game save is modified. No secrets or download URLs in this marker.
