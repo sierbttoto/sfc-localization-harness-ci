@@ -1334,7 +1334,8 @@ jobs:
           python -m py_compile \
             .github/scripts/mesen2_diz_ipc_probe.py \
             .github/scripts/mesen2_diz_worldmap_flag_trace.py \
-            .github/scripts/test_mesen2_diz_worldmap_flag_trace.py
+            .github/scripts/test_mesen2_diz_worldmap_flag_trace.py \
+            .github/scripts/analyze_worldmap_overview_tiles.py
           python .github/scripts/test_mesen2_diz_worldmap_flag_trace.py
           bash -n .github/scripts/run_mesen2diz_ipc_probe.sh
 
@@ -1342,6 +1343,21 @@ jobs:
         shell: bash
         run: |
           bash .github/scripts/run_mesen2diz_ipc_probe.sh
+
+      - name: Build read-only world-map overview tile atlases
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          set +e
+          REPORT="$RUNNER_TEMP/mesen2-diz-worldmap-flag-trace.json"
+          if [ -s "$REPORT" ]; then
+            python .github/scripts/analyze_worldmap_overview_tiles.py \
+              --report "$REPORT" \
+              --out-dir "$RUNNER_TEMP/worldmap-overview-tile-atlases"
+          else
+            echo "Mesen2-Diz report not available; skipping overview tile atlas."
+          fi
 
       - name: Push sanitized screenshots, VRA dumps and reports to private Harness
         if: always()
@@ -1567,6 +1583,9 @@ jobs:
             printf '%s\n' '{"schema_version":1,"tool":"Mesen2-Diz","probe_status":"not_run","failure":"Natural world-map flag trace did not produce a report.","safety":{"rom_modified":false,"wram_write_commands_sent":false,"cpu_register_mutations_sent":false,"all_controller_inputs_released":true}}' > "$RUNNER_TEMP/mesen2-diz-worldmap-flag-trace.json"
           fi
           cp "$RUNNER_TEMP/mesen2-diz-worldmap-flag-trace.json" "$QA_DIR/mesen2-diz/" 2>/dev/null || true
+          if [ -d "$RUNNER_TEMP/worldmap-overview-tile-atlases" ]; then
+            cp "$RUNNER_TEMP/worldmap-overview-tile-atlases/"* "$QA_DIR/mesen2-diz/" 2>/dev/null || true
+          fi
           for vram in "$RUNNER_TEMP"/mesen2-diz-worldmap-flag-trace-*.vram.bin; do
             [ -f "$vram" ] || continue
             cp "$vram" "$QA_DIR/mesen2-diz/" 2>/dev/null || true
