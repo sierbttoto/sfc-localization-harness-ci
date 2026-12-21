@@ -20,3 +20,5 @@ Retry full private regression after aligning generated world-map assembly test w
 
 Run full private pytest suite after optional world-map Asar smoke integration.
 Run private NextGen synthetic regression after adding simultaneous SELECT+A chord support and name-entry/world-map diagnostic scenarios. ROM binaries are not used.
+
+Run full private NextGen pytest regression after adding the five-scenario combined-candidate paired base/candidate runtime matrix, its schema/binding regression test, and the static runtime QA manifest. This job validates tooling and scenario definitions only; it does not download ROMs or run Snes9x against the commercial game.
