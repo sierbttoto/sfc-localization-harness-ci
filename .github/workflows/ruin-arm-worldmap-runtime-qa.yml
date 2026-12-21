@@ -415,6 +415,12 @@ jobs:
           print("Both private Google Drive ROM inputs are downloaded and verified.")
           PY
 
+      - name: Run read-only dynamic WRAM reference audit on the pristine Japanese ROM
+        run: |
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/audit_dynamic_wram_refs.py \
+            --rom "$RUNNER_TEMP/ruin-arm-pristine-japanese.sfc" \
+            --out "$RUNNER_TEMP/dynamic-wram-reference-audit.json"
+
       - name: Verify BPS round-trip without creating a release patch
         env:
           BASE_SHA256: ${{ inputs.base_rom_sha256 || '5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364' }}
@@ -1055,6 +1061,7 @@ jobs:
             cp "$MAP_DIRECT_CARD_TOUR_SRC/scene-runtime-manifest.json" "$QA_DIR/input-calibration/world-map-direct-card-tour/" 2>/dev/null || true
           fi
           cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-direct-card-tour-v1.json "$QA_DIR/input-calibration/" 2>/dev/null || true
+          cp "$RUNNER_TEMP/dynamic-wram-reference-audit.json" "$QA_DIR/" 2>/dev/null || true
           cp "$RUNNER_TEMP/worldmap-bps-roundtrip-summary.json" "$QA_DIR/" 2>/dev/null || true
           cp "$RUNNER_TEMP/paired-runtime-visual-comparison-summary.json" "$QA_DIR/" 2>/dev/null || true
           cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-overlay-open-v1.json "$QA_DIR/" 2>/dev/null || true
