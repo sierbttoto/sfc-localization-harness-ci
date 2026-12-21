@@ -18,6 +18,28 @@ WORLD_MAP_4BPP_TILE_REGION_BYTES = 0x2400
 LATIN_LABEL_TILE_FIRST = 0x0EB
 LATIN_LABEL_TILE_END = 0x120  # exclusive
 
+# SNES BG bit depth per mode. These values match SnesPpu::RenderModeX().
+# In Mode 1 the actual depths are BG1=4bpp, BG2=4bpp, BG3=2bpp, BG4=disabled.
+# Mesen2-Diz's IPC getBgState helper currently reports [4,2,0,0], which
+# conflicts with its SnesPpu::RenderMode1() renderer implementation.
+SNES_BG_MODE_BPP = (
+    (2, 2, 2, 2),
+    (4, 4, 2, 0),
+    (4, 4, 0, 0),
+    (8, 4, 0, 0),
+    (8, 2, 0, 0),
+    (4, 2, 0, 0),
+    (4, 0, 0, 0),
+    (8, 0, 0, 0),
+)
+
+
+def resolve_snes_bg_bpp(bg_mode: int, layer_id: int, reported_bpp: int) -> int:
+    """Resolve SNES BG bpp from the render mode rather than IPC metadata."""
+    if 0 <= bg_mode < len(SNES_BG_MODE_BPP) and 1 <= layer_id <= 4:
+        return SNES_BG_MODE_BPP[bg_mode][layer_id - 1]
+    return reported_bpp
+
 HEX_FONT = {
     "0": ("111", "101", "101", "101", "111"),
     "1": ("010", "110", "010", "010", "111"),
@@ -221,7 +243,9 @@ def build_layer_atlas(
     static_4bpp_lookup: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     layer_id = int(layer.get("layer", 0) or 0)
-    bpp = int(layer.get("bpp", 0) or 0)
+    reported_bpp = int(layer.get("bpp", 0) or 0)
+    bg_mode = int(tilemap.get("bgMode", 0) or 0)
+    bpp = resolve_snes_bg_bpp(bg_mode, layer_id, reported_bpp)
     if bpp not in {2, 4, 8}:
         return {"layer": layer_id, "status": "skipped_unsupported_bpp", "bpp": bpp}
     char_base_word = parse_hex(layer.get("charBaseAddress", "0"))
@@ -325,6 +349,9 @@ def build_layer_atlas(
     return {
         "layer": layer_id,
         "bpp": bpp,
+        "reported_ipc_bpp": reported_bpp,
+        "bpp_source": "snes_ppu_mode_renderer_table" if bpp != reported_bpp else "ipc_and_renderer_agree",
+        "bg_mode": bg_mode,
         "tile_size": layer.get("tileSize"),
         "char_base_word": char_base_word,
         "map_base_word": parse_hex(layer.get("mapBaseAddress", "0")),
@@ -409,7 +436,7 @@ def main() -> int:
             "candidate_latin_tile_range": [f"0x{LATIN_LABEL_TILE_FIRST:03X}", f"0x{LATIN_LABEL_TILE_END - 1:03X}"],
         },
         "captures": results,
-        "note": "Tile atlases are grayscale diagnostic renderings of live VRAM tiles. For BG1 4bpp, each live tile is compared both at the same index and against all 288 decompressed static resource tiles, including horizontal/vertical flips. A same-index mismatch alone is not evidence of a resource mismatch. BG map coordinates and candidate Latin glyph tile IDs are also recorded; exact glyph placement still requires semantic review.",
+        "note": "Tile atlases are grayscale diagnostic renderings of live VRAM tiles. BG bit depth is normalized from the SNES PPU render-mode table when Mesen2-Diz IPC metadata disagrees. Each live 4bpp tile is compared both at the same index and against all 288 decompressed static resource tiles, including horizontal/vertical flips. A same-index mismatch alone is not evidence of a resource mismatch. BG map coordinates and candidate Latin glyph tile IDs are also recorded; exact glyph placement still requires semantic review.",
     }
     path = args.out_dir / "worldmap-overview-tile-atlas-report.json"
     path.write_text(json.dumps(output, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
