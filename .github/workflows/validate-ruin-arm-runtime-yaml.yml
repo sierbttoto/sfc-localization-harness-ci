@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - ".github/workflows/ruin-arm-worldmap-runtime-qa.yml"
+      - ".github/workflows/ruin-arm-mesen2diz-pilot.yml"
       - ".github/workflows/validate-ruin-arm-runtime-yaml.yml"
   workflow_dispatch:
 
