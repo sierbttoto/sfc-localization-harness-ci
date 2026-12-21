@@ -1,0 +1,40 @@
+name: Mesen2-Diz Read-only Capture Tests
+
+on:
+  pull_request:
+    paths:
+      - ".github/scripts/mesen2_diz_ipc_probe.py"
+      - ".github/scripts/mesen2_diz_worldmap_flag_trace.py"
+      - ".github/scripts/test_mesen2_diz_worldmap_flag_trace.py"
+      - ".github/workflows/test-mesen2diz-readonly-capture.yml"
+  push:
+    branches:
+      - feat/mesen2diz-breakpoint-state-capture
+    paths:
+      - ".github/scripts/mesen2_diz_ipc_probe.py"
+      - ".github/scripts/mesen2_diz_worldmap_flag_trace.py"
+      - ".github/scripts/test_mesen2_diz_worldmap_flag_trace.py"
+      - ".github/workflows/test-mesen2diz-readonly-capture.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13.18"
+      - name: Compile and run Mesen2-Diz regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m py_compile \
+            .github/scripts/mesen2_diz_ipc_probe.py \
+            .github/scripts/mesen2_diz_worldmap_flag_trace.py \
+            .github/scripts/test_mesen2_diz_worldmap_flag_trace.py
+          python .github/scripts/test_mesen2_diz_worldmap_flag_trace.py
