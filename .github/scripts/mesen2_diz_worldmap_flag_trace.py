@@ -34,7 +34,7 @@ BUTTON_KEYS = {
 }
 ALLOWED_WRAM_ADDRESSES = {
     "$7E0380", "$7E8000", "$7E800C", "$7E008A", "$7E03E8",
-    "$7E1CB1", "$7E1CB2", "$7E1CB3", "$7E1CB4",
+    "$7E1CB1", "$7E1CB2", "$7E1CB3", "$7E1CB4", "$7F1E00",
 }
 FLAG_START = 0x1CB1
 FLAG_END = 0x1CB4
@@ -48,6 +48,18 @@ FLAG_WATCH_RANGES = [{
     "ops": ["write"],
     "sampleRate": 1,
 }]
+PPU_LAYOUT_REGISTER_WINDOWS = (
+    (0x2101, 0x2101),  # OBSEL: OBJ character base and sprite sizes
+    (0x2107, 0x210C),  # BG1-4 tilemap base/size and BG1-4 character bases
+    (0x212C, 0x212D),  # TM/TS: main/sub screen layer enables
+    (0x2130, 0x2131),  # CGWSEL/CGADSUB: color math composition
+)
+PPU_LAYOUT_REGISTER_WATCH_RANGES = [
+    {"start": "$002101", "end": "$002101", "ops": ["write"], "sampleRate": 1},
+    {"start": "$002107", "end": "$00210C", "ops": ["write"], "sampleRate": 1},
+    {"start": "$00212C", "end": "$00212D", "ops": ["write"], "sampleRate": 1},
+    {"start": "$002130", "end": "$002131", "ops": ["write"], "sampleRate": 1},
+]
 DMA_REGISTER_WINDOWS = (
     (0x420B, 0x420B),  # MDMAEN: DMA channel launch mask
     (0x4300, 0x437A),  # DMAP/BBAD/A1T/A1B/DAS/DASB/A2A/NTRL per channel
@@ -58,7 +70,7 @@ DMA_REGISTER_WATCH_RANGES = [
     {"start": "$004300", "end": "$00437A", "ops": ["write"], "sampleRate": 1},
     {"start": "$002115", "end": "$002119", "ops": ["write"], "sampleRate": 1},
 ]
-ALL_WATCH_RANGES = FLAG_WATCH_RANGES + DMA_REGISTER_WATCH_RANGES
+ALL_WATCH_RANGES = FLAG_WATCH_RANGES + DMA_REGISTER_WATCH_RANGES + PPU_LAYOUT_REGISTER_WATCH_RANGES
 
 # Heuristic BG/static-map tile-index probe window from the overview atlas analyzer.
 # This is not the translated 2bpp CJK font allocation.
@@ -138,7 +150,10 @@ def select_dma_register_write_events(events: list[dict[str, Any]]) -> list[dict[
             address = parse_number(event.get("address", 0)) & 0xFFFF
         except (TypeError, ValueError):
             continue
-        if any(first <= address <= last for first, last in DMA_REGISTER_WINDOWS):
+        if (
+            any(first <= address <= last for first, last in DMA_REGISTER_WINDOWS)
+            or any(first <= address <= last for first, last in PPU_LAYOUT_REGISTER_WINDOWS)
+        ):
             selected.append(event)
     return selected
 
@@ -468,7 +483,10 @@ class TraceRunner:
         normalized = address.upper()
         if normalized not in ALLOWED_WRAM_ADDRESSES:
             raise ValueError(f"WRAM capture address is not on the allowlist: {address}")
-        offset = int(normalized[3:], 16)
+        bank = int(normalized[1:3], 16)
+        if bank not in {0x7E, 0x7F}:
+            raise ValueError(f"WRAM capture address must be in bank $7E/$7F: {address}")
+        offset = ((bank - 0x7E) << 16) | int(normalized[3:], 16)
         response = self.call(
             "readMemory",
             memoryType="SnesWorkRam",
@@ -505,6 +523,15 @@ class TraceRunner:
             bg_state = self.call("getBgState").get("data", {})
             capture["bg_state"] = bg_state
             capture["dma_state"] = self.call("getDmaState").get("data", {})
+            # Read-only snapshot of the eight 4bpp tiles identified by the early $7F-to-VRAM DMA trace.
+            source_buffer = self.read_wram("$7F1E00", 0x100)
+            capture["resource_source_buffer_readback"] = {
+                "address": source_buffer["address"],
+                "length": source_buffer["width"],
+                "sha256": hashlib.sha256(bytes(source_buffer["bytes"])).hexdigest(),
+                "hex": "".join(f"{value:02X}" for value in source_buffer["bytes"]),
+                "interpretation": "Current WRAM contents only; compare with the pristine decompressed ROM resource to detect post-decompression changes.",
+            }
             for layer in bg_state.get("layers", []) or []:
                 layer_id = int(layer.get("layer", 0) or 0)
                 if layer_id and (layer.get("enabled") or layer.get("mainScreen") or layer.get("subScreen")):
