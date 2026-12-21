@@ -1,6 +1,6 @@
 Ruin Arm private runtime QA dispatch marker
-Requested: Google Drive OIDC and five-scenario paired runtime QA after workflow YAML validation
+Requested: Google Drive OIDC ROM identity verification and five-scenario paired runtime QA
 Base SHA-256: 5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364
 Candidate SHA-256: 8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92
-Purpose: authenticate through restricted Google Drive OIDC, verify both ROM identities, and run five paired Snes9x scenarios.
+Purpose: authenticate via GitHub OIDC, verify the restricted Drive ROM files and identities, then run the five paired Snes9x scenarios.
 No ROM bytes, credentials, access tokens, service-account keys, or download URLs are included in this marker.
