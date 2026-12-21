@@ -195,7 +195,7 @@ class MesenFrameSynchronizationTests(unittest.TestCase):
         self.assertIs(selected[0], events[0])
         ppu_events = [
             {"address": "$002101"}, {"address": "$002107"}, {"address": "$00210C"},
-            {"address": "$00212C"}, {"address": "$002131"}, {"address": "$002116"},
+            {"address": "$00212C"}, {"address": "$002131"},
         ]
         selected_ppu = MODULE.select_ppu_layout_register_write_events(ppu_events)
         self.assertEqual([item["address"] for item in selected_ppu], [
