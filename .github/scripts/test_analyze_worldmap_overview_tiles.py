@@ -46,6 +46,57 @@ class WorldMapOverviewTileAtlasTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             MODULE.decode_planar_tile(bytes(15), 2)
 
+    def test_encodes_4bpp_tile_round_trip(self) -> None:
+        rows = [[((x * 3) + (y * 5)) & 0x0F for x in range(8)] for y in range(8)]
+        raw = MODULE.encode_planar_tile(rows, 4)
+        self.assertEqual(len(raw), 32)
+        self.assertEqual(MODULE.decode_planar_tile(raw, 4), rows)
+
+    def test_finds_exact_tile_at_a_different_static_index(self) -> None:
+        rows = [[((x * 7) + (y * 3) + 1) & 0x0F for x in range(8)] for y in range(8)]
+        raw = MODULE.encode_planar_tile(rows, 4)
+        static_region = bytearray(MODULE.WORLD_MAP_4BPP_TILE_REGION_BYTES)
+        source_index = 177
+        start = source_index * 32
+        static_region[start:start + 32] = raw
+        lookup = MODULE.build_static_4bpp_tile_lookup(bytes(static_region))
+        result = MODULE.compare_4bpp_tile_to_static_resource(raw, 12, lookup)
+        self.assertFalse(result["same_index_match"])
+        self.assertEqual(result["exact_source_tile_indices"], [source_index])
+        self.assertTrue(result["any_exact_match"])
+        self.assertTrue(result["any_match"])
+
+    def test_finds_horizontal_vertical_and_combined_flips(self) -> None:
+        rows = [[((x * 5) + (y * 9) + x * y + 1) & 0x0F for x in range(8)] for y in range(8)]
+        static_region = bytearray(MODULE.WORLD_MAP_4BPP_TILE_REGION_BYTES)
+        cases = [
+            (31, False, False, "exact"),
+            (47, True, False, "horizontal"),
+            (63, False, True, "vertical"),
+            (79, True, True, "horizontal+vertical"),
+        ]
+        for tile_index, horizontal, vertical, _ in cases:
+            transformed = MODULE.flip_tile_pixels(rows, horizontal=horizontal, vertical=vertical)
+            raw = MODULE.encode_planar_tile(transformed, 4)
+            start = tile_index * 32
+            static_region[start:start + 32] = raw
+        lookup = MODULE.build_static_4bpp_tile_lookup(bytes(static_region))
+        for source_index, horizontal, vertical, expected_transform in cases:
+            live_rows = MODULE.flip_tile_pixels(rows, horizontal=horizontal, vertical=vertical)
+            live = MODULE.encode_planar_tile(live_rows, 4)
+            if expected_transform == "exact":
+                result = MODULE.compare_4bpp_tile_to_static_resource(live, source_index, lookup)
+                self.assertEqual(result["exact_source_tile_indices"], [source_index])
+            else:
+                result = MODULE.compare_4bpp_tile_to_static_resource(live, 200, lookup)
+                self.assertTrue(
+                    any(
+                        item["tile_index"] == source_index
+                        and item["transform"] == expected_transform
+                        for item in result["flip_source_tile_matches"]
+                    )
+                )
+
     def test_write_png_emits_valid_png_signature(self) -> None:
         pixels = [[(0, 0, 0), (255, 255, 255)]]
         with tempfile.TemporaryDirectory() as temp:
