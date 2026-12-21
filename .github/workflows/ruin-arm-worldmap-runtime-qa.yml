@@ -85,7 +85,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: sierbttoto/sfc-localization-harness
-          ref: 4b18d04b3048255416f2fc3e522edb0dac3dc96d
+          ref: aa06ad1644a411b5f6a3d6d49cb8ee075aed3260
           token: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
           path: private-project
           persist-credentials: true
@@ -95,7 +95,7 @@ jobs:
         run: |
           set -euo pipefail
           actual="$(git -C private-project rev-parse HEAD)"
-          expected="4b18d04b3048255416f2fc3e522edb0dac3dc96d"
+          expected="aa06ad1644a411b5f6a3d6d49cb8ee075aed3260"
           if [ "$actual" != "$expected" ]; then
             echo "::error::Private Harness checkout mismatch: $actual != $expected"
             exit 1
@@ -219,12 +219,18 @@ jobs:
               ):
                   if required_scene not in direction_scenes:
                       errors.append(f"Natural map {direction} cursor probe is missing checkpoint {required_scene}.")
+              direction_cancel_index = next(
+                  (i for i, step in enumerate(direction_steps)
+                   if step.get("scene") == f"natural_{direction}_after_cancel_current_card"),
+                  -1,
+              )
               direction_move_holds = [
-                  step for step in direction_steps
-                  if step.get("action") == "hold" and step.get("button") == direction.upper() and step.get("frames") == 60
+                  step for i, step in enumerate(direction_steps)
+                  if i > direction_cancel_index and step.get("action") == "hold"
+                  and step.get("button") == direction.upper() and step.get("frames") == 60
               ]
-              if len(direction_move_holds) != 1:
-                  errors.append(f"Natural map {direction} cursor probe must contain exactly one 60-frame directional hold.")
+              if direction_cancel_index < 0 or len(direction_move_holds) != 1:
+                  errors.append(f"Natural map {direction} cursor probe must contain exactly one 60-frame directional hold after cancelling the current card.")
               direction_captures = [step for step in direction_steps if step.get("action") == "wram_capture"]
               if len(direction_captures) < 40:
                   errors.append(f"Natural map {direction} cursor probe must retain at least 40 read-only WRAM captures.")
