@@ -15,8 +15,12 @@ WORLD_MAP_RESOURCE_PC = 0x1A062A
 WORLD_MAP_RESOURCE_EXPECTED_SIZE = 13736
 WORLD_MAP_RESOURCE_EXPECTED_SHA256 = "15478d444d9690e77f024120e07c1d27608e9edf9de33ea3dd716ce8143e9003"
 WORLD_MAP_4BPP_TILE_REGION_BYTES = 0x2400
-LATIN_LABEL_TILE_FIRST = 0x0EB
-LATIN_LABEL_TILE_END = 0x120  # exclusive
+# Heuristic 4bpp static-map tile-index window seen in the label atlas.
+# These IDs are NOT the translated 2bpp CJK font allocation.
+OVERVIEW_MAP_ATLAS_PROBE_TILE_FIRST = 0x0EB
+OVERVIEW_MAP_ATLAS_PROBE_TILE_END = 0x120  # exclusive
+TRANSLATED_CJK_FONT_TILE_FIRST = 0x100
+TRANSLATED_CJK_FONT_TILE_END = 0x17B  # exclusive; separate 2bpp font resource
 
 # SNES BG bit depth per mode. These values match SnesPpu::RenderModeX().
 # In Mode 1 the actual depths are BG1=4bpp, BG2=4bpp, BG3=2bpp, BG4=disabled.
@@ -281,7 +285,7 @@ def build_layer_atlas(
             tile_index = int(entry.get("tileIndex", 0))
         except (TypeError, ValueError):
             continue
-        if LATIN_LABEL_TILE_FIRST <= tile_index < LATIN_LABEL_TILE_END:
+        if OVERVIEW_MAP_ATLAS_PROBE_TILE_FIRST <= tile_index < OVERVIEW_MAP_ATLAS_PROBE_TILE_END:
             entry_occurrences.setdefault(tile_index, []).append({
                 "x": entry.get("x"), "y": entry.get("y"),
                 "palette": entry.get("palette"), "hFlip": entry.get("hFlip"),
@@ -366,7 +370,7 @@ def build_layer_atlas(
         "static_4bpp_global_any_match_count": global_any_matches if bpp == 4 else None,
         "static_4bpp_global_unmatched_count": len(decoded) - global_any_matches if bpp == 4 else None,
         "static_4bpp_tile_bank_count": static_4bpp_lookup["tile_count"] if bpp == 4 and static_4bpp_lookup else None,
-        "latin_label_tile_occurrences": {
+        "overview_map_atlas_probe_tile_occurrences": {
             f"{tile:03X}": positions for tile, positions in sorted(entry_occurrences.items())
         },
         "tiles": tile_summary,
@@ -433,10 +437,24 @@ def main() -> int:
             "decompressed_sha256": static_sha,
             "overview_4bpp_tile_region_bytes": WORLD_MAP_4BPP_TILE_REGION_BYTES,
             "overview_4bpp_tile_count": WORLD_MAP_4BPP_TILE_REGION_BYTES // 32,
-            "candidate_latin_tile_range": [f"0x{LATIN_LABEL_TILE_FIRST:03X}", f"0x{LATIN_LABEL_TILE_END - 1:03X}"],
+            "overview_map_atlas_probe_tile_range": [
+                f"0x{OVERVIEW_MAP_ATLAS_PROBE_TILE_FIRST:03X}",
+                f"0x{OVERVIEW_MAP_ATLAS_PROBE_TILE_END - 1:03X}",
+            ],
+            "translated_cjk_font_resource_tile_range": [
+                f"0x{TRANSLATED_CJK_FONT_TILE_FIRST:03X}",
+                f"0x{TRANSLATED_CJK_FONT_TILE_END - 1:03X}",
+            ],
+            "translated_cjk_font_bpp": 2,
+            "range_relationship_note": (
+                "The overview-map atlas probe is a heuristic 4bpp BG tile-index window. "
+                "The translated CJK font allocation is a separate 2bpp resource range; "
+                "numeric tile IDs must not be treated as evidence that the same graphics "
+                "are shared between BG and OBJ/font memory."
+            ),
         },
         "captures": results,
-        "note": "Tile atlases are grayscale diagnostic renderings of live VRAM tiles. BG bit depth is normalized from the SNES PPU render-mode table when Mesen2-Diz IPC metadata disagrees. Each live 4bpp tile is compared both at the same index and against all 288 decompressed static resource tiles, including horizontal/vertical flips. A same-index mismatch alone is not evidence of a resource mismatch. BG map coordinates and candidate Latin glyph tile IDs are also recorded; exact glyph placement still requires semantic review.",
+        "note": "Tile atlases are grayscale diagnostic renderings of live VRAM tiles. BG bit depth is normalized from the SNES PPU render-mode table when Mesen2-Diz IPC metadata disagrees. Each live 4bpp tile is compared both at the same index and against all 288 decompressed static resource tiles, including horizontal/vertical flips. A same-index mismatch alone is not evidence of a resource mismatch. overview_map_atlas_probe_tile_occurrences records only heuristic numeric BG tile-index occurrences; it does not identify the 13 Latin location labels or prove glyph semantics. The translated CJK font uses a separate 2bpp tile allocation.",
     }
     path = args.out_dir / "worldmap-overview-tile-atlas-report.json"
     path.write_text(json.dumps(output, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
