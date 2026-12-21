@@ -29,3 +29,4 @@ Requested: candidate-only final diagnostic run. Execute the WRAM-seeded 13-locat
 New diagnostic: sample the first location's post-RIGHT visual phase at +4,+8,...,+44 frames in 4-frame increments, preserving PNG/VRA for each. The +1 frame checkpoint remains. Read-only $7E:800C/$7E:008A probes occur after the +44 frame sample. No additional WRAM writes.
 Base SHA-256: 5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364
 Candidate SHA-256: 8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92
+Phase-sweep test assertion correction: the test now checks that the after-settle $7E:800C capture is immediately before the $7E:008A after-settle capture. Run the +1 and +4..+44 frame visual sweep with all prior 13 location assertions; no ROM/SRAM or extra WRAM writes.
