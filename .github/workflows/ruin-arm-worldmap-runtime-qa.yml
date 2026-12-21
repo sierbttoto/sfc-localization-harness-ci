@@ -247,14 +247,19 @@ jobs:
               immediate_choice_index = next(i for i, step in enumerate(direct_steps) if step.get("label") == "choice_01_after_right")
               expect_index = next(i for i, step in enumerate(direct_steps) if step.get("action") == "wram_expect" and step.get("address") == "$7E800C")
               immediate_scene_index = next(i for i, step in enumerate(direct_steps) if step.get("scene") == "world_map_location_01_no_immediate")
-              settle_wait_index = next(i for i, step in enumerate(direct_steps) if step.get("action") == "wait" and step.get("frames") == 44)
+              phase_indices = [
+                  next(i for i, step in enumerate(direct_steps) if step.get("scene") == f"world_map_location_01_no_phase_{phase:02d}")
+                  for phase in range(4, 45, 4)
+              ]
               settle_choice_index = next(i for i, step in enumerate(direct_steps) if step.get("label") == "choice_01_after_settle")
               settle_flag_index = next(i for i, step in enumerate(direct_steps) if step.get("label") == "flag_008a_after_settle")
               no_scene_index = next(i for i, step in enumerate(direct_steps) if step.get("scene") == "world_map_location_01_no")
-              if not (right_index < immediate_choice_index < expect_index < immediate_scene_index < settle_wait_index < settle_choice_index < settle_flag_index < no_scene_index):
-                  errors.append("Immediate No render, 44-frame wait, post-settle probes and No screenshot are out of order.")
+              if not (right_index < immediate_choice_index < expect_index < immediate_scene_index < phase_indices[0] < phase_indices[-1] < settle_choice_index < settle_flag_index < no_scene_index):
+                  errors.append("Immediate No render, 4-frame phase sweep, post-sweep probes and delayed No screenshot are out of order.")
               if direct_steps[immediate_scene_index].get("frames") != 1:
                   errors.append("Immediate No render checkpoint must advance exactly one frame after the RIGHT input.")
+              if [direct_steps[i].get("frames") for i in phase_indices] != [3] + [4] * 10:
+                  errors.append("No-selector phase sweep must capture +4 through +44 frames in 4-frame increments.")
               if direct_steps[no_scene_index].get("frames") != 1:
                   errors.append("No screenshot must be captured one frame after post-settle read probes.")
           except StopIteration:
