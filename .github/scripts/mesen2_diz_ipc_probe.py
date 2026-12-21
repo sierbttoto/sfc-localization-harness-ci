@@ -20,7 +20,7 @@ READ_ONLY_COMMANDS = {
     "getIpcInfo", "getStatus", "getRomInfo", "pause", "isPaused", "getAbsoluteAddress",
     "getCpuState", "getProgramCounter", "getDisassembly", "readMemory",
     "getBgState", "getPpuState", "getDmaState", "getVram", "getTimingInfo",
-    "getCdlStatistics", "getBreakpoints", "watchCpuMemory", "pollMemoryEvents",
+    "getCdlStatistics", "getBreakpoints", "getOam", "watchCpuMemory", "pollMemoryEvents",
     "clearCpuMemoryWatches",
 }
 
@@ -275,6 +275,7 @@ def main() -> int:
         queries = [
             ("getProgramCounter", {"cpuType": "Snes"}),
             ("getBreakpoints", {"cpuType": "Snes"}),
+            ("getOam", {}),
             ("readMemory", {"memoryType": "SnesWorkRam", "address": "0x1CB1", "length": 4}),
             ("readMemory", {"memoryType": "SnesMemory", "address": "0x7E1CB1", "length": 4}),
             ("getPpuState", {"cpuType": "Snes"}),
@@ -290,6 +291,15 @@ def main() -> int:
             report["safety"]["commands_sent"].append(name)
             if name == "getBreakpoints" and item.get("ok"):
                 report["breakpoint_inventory"] = item.get("response", {}).get("data", {})
+            if name == "getOam" and item.get("ok"):
+                oam_data = item.get("response", {}).get("data", {})
+                report["oam_inventory"] = {
+                    "oam_mode": oam_data.get("oamMode"),
+                    "sprite_count": len(oam_data.get("sprites", []) or []),
+                    "sprite_tile_ids": sorted({
+                        str(sprite.get("tile", "")) for sprite in (oam_data.get("sprites", []) or [])
+                    }),
+                }
 
         report["commands"].append(record(client, "pollMemoryEvents", maxEvents=256))
         report["safety"]["commands_sent"].append("pollMemoryEvents")
