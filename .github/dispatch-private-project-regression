@@ -1,4 +1,4 @@
 Private Harness regression dispatch
-Requested: run the complete synthetic-only NextGen regression suite after adding the read-only Ruin Arm dynamic WRAM reference audit tool and tests.
+Requested: run full synthetic-only NextGen regression after adding guarded Snes9x WRAM-only write support, little-endian/address bounds tests and the 13-location Yes/No world-map diagnostic tour.
 Revision under test: feat/ruin-arm-nextgen-adapter
-Scope: Python regression tests only. No ROM file is checked out or modified by this workflow; no candidate build, checksum update or BPS creation.
+Scope: Python tests only; no commercial ROM is loaded by this workflow. No ROM/candidate modifications, checksum update or release BPS.
