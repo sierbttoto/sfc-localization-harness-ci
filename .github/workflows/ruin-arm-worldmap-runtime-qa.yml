@@ -190,7 +190,8 @@ jobs:
             private-project/nextgen/tests/test_scene_replay_qa.py \
             private-project/nextgen/tests/test_expected_glyph_tiles.py \
             private-project/nextgen/tests/test_bps_roundtrip_qa.py \
-            private-project/nextgen/tests/test_scene_frame_comparison.py
+            private-project/nextgen/tests/test_scene_frame_comparison.py \
+            private-project/nextgen/tests/test_ruin_arm_combined_candidate_runtime_matrix.py
 
       - name: Download pristine ROM and combined candidate once
         shell: bash
