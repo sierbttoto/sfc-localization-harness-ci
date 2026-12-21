@@ -115,6 +115,10 @@ jobs:
           direct_map_tour = json.loads((game / "qa/ruin-arm-worldmap-direct-card-tour-v2.json").read_text(encoding="utf-8"))
           natural_map_scenario = json.loads((game / "qa/ruin-arm-natural-map-travel-card-v1.json").read_text(encoding="utf-8"))
           natural_map_v2_scenario = json.loads((game / "qa/ruin-arm-natural-map-travel-card-v2.json").read_text(encoding="utf-8"))
+          natural_map_direction_scenarios = {
+              direction: json.loads((game / f"qa/ruin-arm-natural-map-{direction}-cursor-travel-probe-v1.json").read_text(encoding="utf-8"))
+              for direction in ("up", "right", "down", "left")
+          }
           name_entry_scenario = json.loads((game / "qa/ruin-arm-name-entry-custom-grid-combined-v1.json").read_text(encoding="utf-8"))
           opening_scenario = json.loads((game / "qa/ruin-arm-opening-dialogue-sequence-combined-v1.json").read_text(encoding="utf-8"))
           npc_scenario = json.loads((game / "qa/ruin-arm-first-village-npc-scan-combined-v1.json").read_text(encoding="utf-8"))
@@ -180,6 +184,34 @@ jobs:
               errors.append("Natural map prompt/direction probe must retain at least 40 read-only WRAM captures.")
           if any(step.get("address") not in {"$7E0380", "$7E8000", "$7E800C", "$7E008A", "$7E1CB1", "$7E1CB2", "$7E1CB3", "$7E1CB4"} for step in natural_v2_captures):
               errors.append("Natural map prompt/direction probe contains an unexpected WRAM capture address.")
+          for direction, direction_scenario in natural_map_direction_scenarios.items():
+              if direction_scenario.get("candidate_sha256", "").lower() != expected_candidate:
+                  errors.append(f"Natural map {direction} cursor probe is not bound to the requested candidate SHA-256.")
+              if direction_scenario.get("base_rom_sha256", "").lower() != expected_base:
+                  errors.append(f"Natural map {direction} cursor probe is not bound to the requested base ROM SHA-256.")
+              direction_steps = direction_scenario.get("steps", [])
+              if not direction_steps:
+                  errors.append(f"Natural map {direction} cursor probe has no replay steps.")
+              if any(step.get("action") == "wram_write" for step in direction_steps):
+                  errors.append(f"Natural map {direction} cursor probe must never write WRAM.")
+              direction_scenes = {step.get("scene") for step in direction_steps if step.get("scene")}
+              for required_scene in (
+                  "natural_world_map_open",
+                  "natural_card_01_frame_1",
+                  f"natural_{direction}_after_cancel_current_card",
+                  f"natural_{direction}_after_move_60",
+                  f"natural_{direction}_card_after_move_frame_1",
+                  f"natural_{direction}_second_a_after_card_frame_1",
+                  f"natural_{direction}_third_a_after_card_frame_1",
+              ):
+                  if required_scene not in direction_scenes:
+                      errors.append(f"Natural map {direction} cursor probe is missing checkpoint {required_scene}.")
+              direction_captures = [step for step in direction_steps if step.get("action") == "wram_capture"]
+              if len(direction_captures) < 35:
+                  errors.append(f"Natural map {direction} cursor probe must retain at least 35 read-only WRAM captures.")
+              if any(step.get("address") not in {"$7E0380", "$7E8000", "$7E800C", "$7E008A", "$7E1CB1", "$7E1CB2", "$7E1CB3", "$7E1CB4"} for step in direction_captures):
+                  errors.append(f"Natural map {direction} cursor probe contains an unexpected WRAM capture address.")
+          
           if name_entry_scenario.get("candidate_sha256", "").lower() != expected_candidate:
               errors.append("Custom-name grid scene script is not bound to the requested candidate SHA-256.")
           if name_entry_scenario.get("base_rom_sha256", "").lower() != expected_base:
@@ -361,6 +393,7 @@ jobs:
             private-project/nextgen/tests/test_snes9x_state.py \
             private-project/nextgen/tests/test_scene_replay_qa.py \
             private-project/nextgen/tests/test_ruin_arm_worldmap_no_phase_audit.py \
+            private-project/nextgen/tests/test_ruin_arm_natural_map_cursor_route_probes.py \
             private-project/nextgen/tests/test_expected_glyph_tiles.py \
             private-project/nextgen/tests/test_bps_roundtrip_qa.py \
             private-project/nextgen/tests/test_scene_frame_comparison.py \
@@ -718,6 +751,46 @@ jobs:
             --rom "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
             --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-natural-map-travel-card-v2.json \
             --out "$RUNNER_TEMP/ruin-arm-natural-map-travel-card-v2" \
+            --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
+
+      - name: Run natural world-map UP cursor, card and travel-prompt probe
+        env:
+          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
+        run: |
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py \
+            --rom "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
+            --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-natural-map-up-cursor-travel-probe-v1.json \
+            --out "$RUNNER_TEMP/ruin-arm-natural-map-up-cursor-travel-probe" \
+            --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
+
+      - name: Run natural world-map RIGHT cursor, card and travel-prompt probe
+        env:
+          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
+        run: |
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py \
+            --rom "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
+            --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-natural-map-right-cursor-travel-probe-v1.json \
+            --out "$RUNNER_TEMP/ruin-arm-natural-map-right-cursor-travel-probe" \
+            --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
+
+      - name: Run natural world-map DOWN cursor, card and travel-prompt probe
+        env:
+          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
+        run: |
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py \
+            --rom "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
+            --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-natural-map-down-cursor-travel-probe-v1.json \
+            --out "$RUNNER_TEMP/ruin-arm-natural-map-down-cursor-travel-probe" \
+            --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
+
+      - name: Run natural world-map LEFT cursor, card and travel-prompt probe
+        env:
+          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
+        run: |
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py \
+            --rom "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
+            --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-natural-map-left-cursor-travel-probe-v1.json \
+            --out "$RUNNER_TEMP/ruin-arm-natural-map-left-cursor-travel-probe" \
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
       - name: Run direct WRAM-seeded 13-location world-map card and Yes/No QA tour
@@ -1090,6 +1163,10 @@ jobs:
           MAP_DIRECT_CARD_TOUR_SRC="$RUNNER_TEMP/ruin-arm-worldmap-direct-card-tour"
           NATURAL_MAP_SRC="$RUNNER_TEMP/ruin-arm-natural-map-travel-card"
           NATURAL_MAP_V2_SRC="$RUNNER_TEMP/ruin-arm-natural-map-travel-card-v2"
+          NATURAL_MAP_UP_SRC="$RUNNER_TEMP/ruin-arm-natural-map-up-cursor-travel-probe"
+          NATURAL_MAP_RIGHT_SRC="$RUNNER_TEMP/ruin-arm-natural-map-right-cursor-travel-probe"
+          NATURAL_MAP_DOWN_SRC="$RUNNER_TEMP/ruin-arm-natural-map-down-cursor-travel-probe"
+          NATURAL_MAP_LEFT_SRC="$RUNNER_TEMP/ruin-arm-natural-map-left-cursor-travel-probe"
           if { [ ! -d "$WORLD_SRC" ] || [ ! -f "$WORLD_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NAME_SRC" ] || [ ! -f "$NAME_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$OPEN_SRC" ] || [ ! -f "$OPEN_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NPC_SRC" ] || [ ! -f "$NPC_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$FOLLOW_SRC" ] || [ ! -f "$FOLLOW_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_CHORD_SRC" ] || [ ! -f "$MAP_CHORD_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_SELECT_HELD_SRC" ] || [ ! -f "$MAP_SELECT_HELD_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NAME_RIGHT_SRC" ] || [ ! -f "$NAME_RIGHT_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NAME_DOWN_SRC" ] || [ ! -f "$NAME_DOWN_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_PAUSE_THEN_A_SRC" ] || [ ! -f "$MAP_PAUSE_THEN_A_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NAME_POPUP_STEP_SRC" ] || [ ! -f "$NAME_POPUP_STEP_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_ARFF_UP_SRC" ] || [ ! -f "$MAP_ARFF_UP_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_ARFF_DOWN_SRC" ] || [ ! -f "$MAP_ARFF_DOWN_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_ARFF_LEFT_SRC" ] || [ ! -f "$MAP_ARFF_LEFT_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_ARFF_RIGHT_SRC" ] || [ ! -f "$MAP_ARFF_RIGHT_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_BORGAN_NORTH_SRC" ] || [ ! -f "$MAP_BORGAN_NORTH_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_FULL_DIALOGUE_NORTH_SRC" ] || [ ! -f "$MAP_FULL_DIALOGUE_NORTH_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_EXTENDED_DIALOGUE_NORTH_SRC" ] || [ ! -f "$MAP_EXTENDED_DIALOGUE_NORTH_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_PROLOGUE_DIALOGUE_NORTH_SRC" ] || [ ! -f "$MAP_PROLOGUE_DIALOGUE_NORTH_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_DIRECT_CARD_TOUR_SRC" ] || [ ! -f "$MAP_DIRECT_CARD_TOUR_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NATURAL_MAP_SRC" ] || [ ! -f "$NATURAL_MAP_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NATURAL_MAP_V2_SRC" ] || [ ! -f "$NATURAL_MAP_V2_SRC/scene-runtime-manifest.json" ]; }; then
             echo "No world-map or custom-name runtime evidence was produced; skipping private evidence commit."
             exit 0
@@ -1099,6 +1176,7 @@ jobs:
           mkdir -p "$QA_DIR/world-map" "$QA_DIR/name-entry" "$QA_DIR/opening-dialogue" "$QA_DIR/village-npc" "$QA_DIR/dialogue-followthrough" "$QA_DIR/baseline/world-map" "$QA_DIR/baseline/name-entry" "$QA_DIR/baseline/opening-dialogue" "$QA_DIR/baseline/village-npc" "$QA_DIR/baseline/dialogue-followthrough" "$QA_DIR/visual-comparisons/world-map" "$QA_DIR/visual-comparisons/name-entry" "$QA_DIR/visual-comparisons/opening-dialogue" "$QA_DIR/visual-comparisons/village-npc" "$QA_DIR/visual-comparisons/dialogue-followthrough"
           mkdir -p "$QA_DIR/input-calibration/world-map-long-chord" "$QA_DIR/input-calibration/world-map-select-held" "$QA_DIR/input-calibration/name-entry-right" "$QA_DIR/input-calibration/name-entry-down"
           mkdir -p "$QA_DIR/input-calibration/world-map-select-pause-then-a" "$QA_DIR/input-calibration/name-entry-popup-step"
+          mkdir -p "$QA_DIR/input-calibration/world-map-natural-up-cursor-travel" "$QA_DIR/input-calibration/world-map-natural-right-cursor-travel" "$QA_DIR/input-calibration/world-map-natural-down-cursor-travel" "$QA_DIR/input-calibration/world-map-natural-left-cursor-travel"
           mkdir -p "$QA_DIR/input-calibration/world-map-leave-arff-up"
           mkdir -p "$QA_DIR/input-calibration/world-map-leave-arff-down"
           mkdir -p "$QA_DIR/input-calibration/world-map-leave-arff-left"
@@ -1153,6 +1231,14 @@ jobs:
           cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-shortcut-select-held-calibration-v1.json "$QA_DIR/input-calibration/" 2>/dev/null || true
           cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-name-entry-option-right-calibration-v1.json "$QA_DIR/input-calibration/" 2>/dev/null || true
           cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-name-entry-option-down-calibration-v1.json "$QA_DIR/input-calibration/" 2>/dev/null || true
+          for pair in "world-map-natural-up-cursor-travel:$NATURAL_MAP_UP_SRC" "world-map-natural-right-cursor-travel:$NATURAL_MAP_RIGHT_SRC" "world-map-natural-down-cursor-travel:$NATURAL_MAP_DOWN_SRC" "world-map-natural-left-cursor-travel:$NATURAL_MAP_LEFT_SRC"; do
+            IFS=: read -r label source_dir <<< "$pair"
+            if [ -d "$source_dir" ]; then
+              cp "$source_dir"/scene-*.png "$QA_DIR/input-calibration/$label/" 2>/dev/null || true
+              cp "$source_dir"/scene-*.vram.bin "$QA_DIR/input-calibration/$label/" 2>/dev/null || true
+              cp "$source_dir/scene-runtime-manifest.json" "$QA_DIR/input-calibration/$label/" 2>/dev/null || true
+            fi
+          done
           for pair in "world-map-select-pause-then-a:$MAP_PAUSE_THEN_A_SRC" "name-entry-popup-step:$NAME_POPUP_STEP_SRC"; do
             IFS=: read -r label source_dir <<< "$pair"
             if [ -d "$source_dir" ]; then
@@ -1216,6 +1302,10 @@ jobs:
             cp "$NATURAL_MAP_V2_SRC/scene-runtime-manifest.json" "$QA_DIR/input-calibration/world-map-natural-travel-card-v2/" 2>/dev/null || true
           fi
           cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-natural-map-travel-card-v2.json "$QA_DIR/input-calibration/" 2>/dev/null || true
+          cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-natural-map-up-cursor-travel-probe-v1.json "$QA_DIR/input-calibration/" 2>/dev/null || true
+          cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-natural-map-right-cursor-travel-probe-v1.json "$QA_DIR/input-calibration/" 2>/dev/null || true
+          cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-natural-map-down-cursor-travel-probe-v1.json "$QA_DIR/input-calibration/" 2>/dev/null || true
+          cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-natural-map-left-cursor-travel-probe-v1.json "$QA_DIR/input-calibration/" 2>/dev/null || true
           cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-direct-card-tour-v2.json "$QA_DIR/input-calibration/" 2>/dev/null || true
           if [ -d "$MAP_DIRECT_CARD_TOUR_SRC" ]; then
             cp "$MAP_DIRECT_CARD_TOUR_SRC"/scene-*.png "$QA_DIR/input-calibration/world-map-direct-card-tour/" 2>/dev/null || true
