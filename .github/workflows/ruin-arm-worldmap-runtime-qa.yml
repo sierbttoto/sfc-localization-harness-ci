@@ -236,6 +236,22 @@ jobs:
           if len(settle_capture) != 1 or settle_capture[0].get("address") != "$7E800C" or settle_capture[0].get("width") != 2:
               errors.append("Direct map-card tour must read-only capture $7E:800C after the 44-frame settle interval.")
 
+          direct_steps = direct_map_tour.get("steps", [])
+          try:
+              right_index = next(i for i, step in enumerate(direct_steps) if step.get("action") == "tap" and step.get("button") == "RIGHT")
+              immediate_choice_index = next(i for i, step in enumerate(direct_steps) if step.get("label") == "choice_01_after_right")
+              expect_index = next(i for i, step in enumerate(direct_steps) if step.get("action") == "wram_expect" and step.get("address") == "$7E800C")
+              settle_wait_index = next(i for i, step in enumerate(direct_steps) if step.get("action") == "wait" and step.get("frames") == 44)
+              settle_choice_index = next(i for i, step in enumerate(direct_steps) if step.get("label") == "choice_01_after_settle")
+              settle_flag_index = next(i for i, step in enumerate(direct_steps) if step.get("label") == "flag_008a_after_settle")
+              no_scene_index = next(i for i, step in enumerate(direct_steps) if step.get("scene") == "world_map_location_01_no")
+              if not (right_index < immediate_choice_index < expect_index < settle_wait_index < settle_choice_index < settle_flag_index < no_scene_index):
+                  errors.append("Post-settle choice probes must follow the 44-frame wait and precede the No screenshot.")
+              if direct_steps[no_scene_index].get("frames") != 1:
+                  errors.append("No screenshot must be captured one frame after post-settle read probes.")
+          except StopIteration:
+              errors.append("Direct map-card tour is missing a required RIGHT/44-frame/post-settle checkpoint.")
+
           name_entry_checkpoints = {step.get("scene") for step in name_entry_scenario.get("steps", []) if step.get("scene")}
           name_entry_required = {
               "hero_name_prompt", "hero_custom_name_option_selected", "hero_name_symbol_grid",
