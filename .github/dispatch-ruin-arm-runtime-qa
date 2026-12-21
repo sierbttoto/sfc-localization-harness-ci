@@ -1,6 +1,6 @@
 Ruin Arm private runtime QA dispatch marker
-Requested: extend full village dialogue page-by-page until the dialogue box clears, then confirm northbound movement and SELECT-pause/A world-map entry
+Requested: rerun corrected custom-name character-list sequence and the latest full/extended Arff dialogue-drain north-route diagnostics
 Base SHA-256: 5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364
 Candidate SHA-256: 8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92
-Purpose: verify exact private ROM identities, replay the complete Arff opening route and all known dialogue advances, capture ten additional pages, test six northbound movement checkpoints and the map shortcut, then retain paired regression QA evidence privately.
+Purpose: verify exact ROM identity and QA-only BPS round-trip; capture the actual name character-list popup and page/scroll/select controls; replay the expanded village dialogue-drain routes page-by-page, then test north movement and SELECT+A only after checking that the dialogue panel has cleared. Keep PNG/VRA evidence private. Do not treat checkpoint names as semantic proof.
 No ROM bytes, credentials, access tokens, service-account keys, or download URLs are included in this marker.
