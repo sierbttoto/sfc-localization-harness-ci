@@ -84,8 +84,10 @@ class MesenFrameSynchronizationTests(unittest.TestCase):
         self.assertEqual(snapshot["cpu_state"]["pc"], "A89C")
         self.assertGreater(snapshot["cpu_state"]["cycleCount"], 0)
         self.assertGreater(snapshot["ppu_state"]["frameCount"], 0)
-        self.assertIn("waitForEvent", client.commands)
         self.assertIn("resume", client.commands)
+        self.assertGreaterEqual(client.commands.count("getPpuState"), 2)
+        self.assertGreaterEqual(client.commands.count("getCpuState"), 2)
+        self.assertGreaterEqual(client.commands.count("getTimingInfo"), 2)
 
     def test_step_frames_counts_real_ppu_progress(self) -> None:
         client = FakeIpcClient()
