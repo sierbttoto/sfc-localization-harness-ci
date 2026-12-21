@@ -193,6 +193,16 @@ jobs:
               errors.append("Direct map-card tour does not use the documented runtime-only map flags/mode seed.")
           if [step.get("value") for step in direct_writes[6:]] != [i * 2 for i in range(13)]:
               errors.append("Direct map-card tour must select exactly the 13 documented location indices 0..24.")
+          direct_expectations = [step for step in direct_map_tour.get("steps", []) if step.get("action") == "wram_expect"]
+          if len(direct_expectations) != 13:
+              errors.append(f"Direct map-card tour must assert all 13 No states in WRAM; found {len(direct_expectations)}.")
+          if any(
+              step.get("address") != "$7E800C"
+              or step.get("expected_value") != 0x0101
+              or step.get("width") != 2
+              for step in direct_expectations
+          ):
+              errors.append("Direct map-card tour must assert $7E:800C == $0101 after each No selection.")
 
           name_entry_checkpoints = {step.get("scene") for step in name_entry_scenario.get("steps", []) if step.get("scene")}
           name_entry_required = {
