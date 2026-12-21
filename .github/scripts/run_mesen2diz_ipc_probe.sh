@@ -1,0 +1,159 @@
+#!/usr/bin/env bash
+# Non-blocking Mesen2-Diz pilot. This script never modifies the ROM or SRAM.
+set +e
+
+REPORT="$RUNNER_TEMP/mesen2-diz-ipc-probe.json"
+SOURCE_AUDIT="$RUNNER_TEMP/mesen2-diz-source-audit.json"
+ZIP="$RUNNER_TEMP/Mesen2-Diz-Linux-x64.zip"
+APP_DIR="$RUNNER_TEMP/Mesen2-Diz"
+XDG_DIR="$RUNNER_TEMP/mesen2-diz-xdg"
+ROM="$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc"
+ASSET_SHA256="81a97a6e505848146f4d8a2a8a4f742c8ee74d26d63e948fa2543067e34eea8e"
+STATUS="failed_before_ipc_probe"
+REASON=""
+MESEN_PID=""
+
+# Record whether the v2.1.1g source tag actually calls the IPC server startup method.
+python - <<'PY' "$SOURCE_AUDIT"
+import json, re, sys
+from pathlib import Path
+
+root = Path("mesen2-diz-source")
+hits = []
+if root.exists():
+    for source in root.rglob("*.cs"):
+        try:
+            content = source.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for number, line in enumerate(content.splitlines(), 1):
+            if re.search(r"IpcServer\.(Start|RestartForRom)\s*\(", line):
+                hits.append({
+                    "file": source.relative_to(root).as_posix(),
+                    "line": number,
+                    "text": line.strip(),
+                })
+report = {
+    "repository": "danielburgess/Mesen2-Diz",
+    "release_tag": "v2.1.1g",
+    "source_checkout_present": root.exists(),
+    "ipc_server_start_call_count": len(hits),
+    "ipc_server_start_calls": hits,
+    "note": "Static source check only; runtime IPC connection is tested separately.",
+}
+Path(sys.argv[1]).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+PY
+
+if [ ! -s "$SOURCE_AUDIT" ]; then
+  printf '%s\n' '{"ipc_server_start_call_count":null,"note":"Source audit did not produce output."}' > "$SOURCE_AUDIT"
+fi
+
+if [ ! -f "$ROM" ]; then
+  REASON="The SHA-verified combined candidate ROM was not present in RUNNER_TEMP."
+elif ! command -v xvfb-run >/dev/null 2>&1; then
+  sudo apt-get update
+  sudo apt-get install -y xvfb libSDL2-2.0-0 libfontconfig1 libfreetype6 libopenal1 unzip
+fi
+
+if [ -z "$REASON" ] && [ ! -f "$ROM" ]; then
+  REASON="Candidate ROM disappeared before Mesen2-Diz launch."
+fi
+if [ -z "$REASON" ] && ! command -v xvfb-run >/dev/null 2>&1; then
+  REASON="Unable to install xvfb-run and SDL2 runtime dependencies."
+fi
+
+if [ -z "$REASON" ]; then
+  if ! curl -fL --retry 2 --retry-delay 2 \
+    "https://github.com/danielburgess/Mesen2-Diz/releases/download/v2.1.1g/Mesen2-Diz-Linux-x64.zip" \
+    -o "$ZIP"; then
+    REASON="Could not download the pinned Mesen2-Diz Linux release asset."
+  elif [ "$(sha256sum "$ZIP" | awk '{print $1}')" != "$ASSET_SHA256" ]; then
+    REASON="Mesen2-Diz release asset SHA-256 mismatch."
+  elif ! unzip -q "$ZIP" -d "$APP_DIR"; then
+    REASON="Could not extract the verified Mesen2-Diz Linux release archive."
+  fi
+fi
+
+if [ -z "$REASON" ]; then
+  mkdir -p "$XDG_DIR/Mesen2"
+  cat > "$XDG_DIR/Mesen2/settings.json" <<'JSON'
+{
+  "Debug": {
+    "Ipc": {
+      "Enabled": true,
+      "PipeName": "RuinArmMesen2DizProbe",
+      "DisconnectOnRomLoad": false,
+      "MemoryWatchRingSize": 65536
+    }
+  }
+}
+JSON
+  export XDG_CONFIG_HOME="$XDG_DIR"
+
+  MESEN_EXE="$(find "$APP_DIR" -maxdepth 4 -type f \( -name Mesen -o -name Mesen2-Diz \) -perm -u+x | head -n 1)"
+  MESEN_DLL="$(find "$APP_DIR" -maxdepth 4 -type f -name Mesen.dll | head -n 1)"
+  if [ -n "$MESEN_EXE" ]; then
+    xvfb-run -a "$MESEN_EXE" --noaudio --noinput --doNotSaveSettings "$ROM" \
+      > "$RUNNER_TEMP/mesen2-diz-runtime.log" 2>&1 &
+    MESEN_PID=$!
+  elif [ -n "$MESEN_DLL" ]; then
+    xvfb-run -a dotnet "$MESEN_DLL" --noaudio --noinput --doNotSaveSettings "$ROM" \
+      > "$RUNNER_TEMP/mesen2-diz-runtime.log" 2>&1 &
+    MESEN_PID=$!
+  else
+    REASON="Verified release archive did not contain a Mesen Linux executable or Mesen.dll."
+  fi
+fi
+
+if [ -z "$REASON" ] && [ -n "$MESEN_PID" ]; then
+  echo "$MESEN_PID" > "$RUNNER_TEMP/mesen2-diz.pid"
+  sleep 10
+  if ! kill -0 "$MESEN_PID" 2>/dev/null; then
+    REASON="Mesen2-Diz exited before the IPC probe; inspect the runtime log."
+  else
+    python .github/scripts/mesen2_diz_ipc_probe.py \
+      --rom "$ROM" \
+      --expected-sha256 "8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92" \
+      --pipe-name "RuinArmMesen2DizProbe" \
+      --timeout-seconds 45 \
+      --out "$REPORT"
+    PROBE_RC=$?
+    if [ "$PROBE_RC" -eq 0 ]; then
+      STATUS="completed_read_only_smoke"
+    else
+      STATUS="ipc_probe_failed"
+    fi
+  fi
+fi
+
+if [ ! -s "$REPORT" ]; then
+  python - "$REPORT" "$STATUS" "$REASON" <<'PY'
+import json, sys
+from pathlib import Path
+report = {
+    "schema_version": 1,
+    "tool": "Mesen2-Diz",
+    "probe_status": sys.argv[2],
+    "failure": sys.argv[3] or "Probe did not produce a report.",
+    "safety": {
+        "rom_modified": False,
+        "sram_accessed": False,
+        "save_state_created": False,
+        "write_memory_commands_sent": False,
+        "cpu_register_mutations_sent": False,
+        "controller_input_overrides_sent": False,
+    },
+}
+Path(sys.argv[1]).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+PY
+fi
+
+if [ -n "$MESEN_PID" ]; then
+  kill "$MESEN_PID" 2>/dev/null || true
+fi
+
+echo "Mesen2-Diz pilot status: $STATUS"
+if [ -n "$REASON" ]; then echo "Pilot note: $REASON"; fi
+cat "$REPORT"
+# The Mesen2-Diz probe is experimental and non-blocking; Snes9x remains authoritative.
+exit 0
