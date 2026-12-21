@@ -85,7 +85,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: sierbttoto/sfc-localization-harness
-          ref: b35bec8c0dcfe40202348491740a5e984913b1a4
+          ref: bf6d7f4f81b1a39512e0b7f71007d6f88d422064
           token: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
           path: private-project
           persist-credentials: true
@@ -95,7 +95,7 @@ jobs:
         run: |
           set -euo pipefail
           actual="$(git -C private-project rev-parse HEAD)"
-          expected="b35bec8c0dcfe40202348491740a5e984913b1a4"
+          expected="bf6d7f4f81b1a39512e0b7f71007d6f88d422064"
           if [ "$actual" != "$expected" ]; then
             echo "::error::Private Harness checkout mismatch: $actual != $expected"
             exit 1
@@ -753,6 +753,11 @@ jobs:
           }
           assert report["summary"]["rom_modified"] is False
           assert report["summary"]["bps_created"] is False
+          bits = report["candidate_event_flag_bit_indices"]
+          assert bits["$7E1CB1"]["candidate_bit_ids_hex"] == [f"0x{x:04X}" for x in range(0x588, 0x590)]
+          assert bits["$7E1CB2"]["candidate_bit_ids_hex"] == [f"0x{x:04X}" for x in range(0x590, 0x598)]
+          assert bits["$7E1CB3"]["candidate_bit_ids_hex"] == [f"0x{x:04X}" for x in range(0x598, 0x5A0)]
+          assert bits["$7E1CB4"]["candidate_bit_ids_hex"] == [f"0x{x:04X}" for x in range(0x5A0, 0x5A8)]
           print(json.dumps(report["summary"], ensure_ascii=False))
           PY
 
