@@ -21,20 +21,26 @@ class FakeIpcClient:
         self.frame = 90
         self.paused = True
         self.advance_steps = advance_steps
-        self.pc = "0000"
-        self.cycle_count = 0
+        self.pc = "A899"
+        self.cycle_count = 12000
+        self.reset_pending = False
+        self.reset_ready = False
+        self.resume_after_reset = False
         self.commands: list[str] = []
 
     def command(self, name: str, **arguments: Any) -> dict[str, Any]:
         self.commands.append(name)
         data: dict[str, Any] = {}
         if name == "powerCycle":
-            self.frame = 0
-            self.paused = True
-            self.pc = "0000"
-            self.cycle_count = 0
+            # Like Mesen2-Diz, powerCycle only queues a reset. The emulated
+            # machine reaches the reset vector asynchronously after a later
+            # status poll; an early resume must not beat the queued reset.
+            self.reset_pending = True
+            self.reset_ready = False
         elif name == "resume":
-            self.paused = False
+            self.resume_after_reset = self.reset_ready
+            if self.reset_ready:
+                self.paused = False
         elif name == "waitForEvent":
             self.frame += 1
             self.pc = "A89C"
@@ -46,6 +52,12 @@ class FakeIpcClient:
         elif name == "isPaused":
             data = {"paused": self.paused}
         elif name == "getStatus":
+            if self.reset_pending and not self.reset_ready:
+                self.reset_ready = True
+                self.frame = 0
+                self.paused = True
+                self.pc = "8000"
+                self.cycle_count = 0
             data = {
                 "romLoaded": True, "paused": self.paused,
                 "cpuState": {"pc": self.pc},
@@ -57,7 +69,10 @@ class FakeIpcClient:
                 self.frame += 1
                 self.pc = "A89C"
                 self.cycle_count += 341 * 262
-            data = {"frameCount": self.frame, "scanline": 0, "cycle": 0}
+            data = {
+                "frameCount": self.frame, "scanline": 0, "cycle": 0,
+                "forcedBlank": self.frame == 0,
+            }
         elif name == "getTimingInfo":
             data = {"frameCount": self.frame}
         elif name == "step":
@@ -85,6 +100,9 @@ class MesenFrameSynchronizationTests(unittest.TestCase):
         self.assertGreater(snapshot["cpu_state"]["cycleCount"], 0)
         self.assertGreater(snapshot["ppu_state"]["frameCount"], 0)
         self.assertIn("resume", client.commands)
+        self.assertTrue(client.resume_after_reset)
+        self.assertLess(client.commands.index("powerCycle"), client.commands.index("resume"))
+        self.assertGreaterEqual(client.commands.index("resume"), client.commands.index("getTimingInfo"))
         self.assertGreaterEqual(client.commands.count("getPpuState"), 2)
         self.assertGreaterEqual(client.commands.count("getCpuState"), 2)
         self.assertGreaterEqual(client.commands.count("getTimingInfo"), 2)
