@@ -147,8 +147,11 @@ jobs:
               "register_address_counts": {f"${a:04X}": n for a,n in sorted(counts.items()) if a in (0x2115,0x2116,0x2117,0x420B) or 0x4300 <= a <= 0x4307},
               "scene_event_counts_top20": scene_counts.most_common(20),
               "dma_launch_count": len(launches),
-              "launches_from_bank_7F": [x for x in launches if x["source_bank"] == 0x7F][:100],
-              "all_launches_first40": launches[:40],
+              "total_bank_7F_launches": sum(1 for x in launches if x["source_bank"] == 0x7F),
+              "bank_7F_launch_scenes": collections.Counter(str(x["scene"]) for x in launches if x["source_bank"] == 0x7F).most_common(),
+              "bank_7F_launches_after_frame_20000": [x for x in launches if x["source_bank"] == 0x7F and int(x["frame"] or 0) >= 20000],
+              "worldmap_scene_launches": [x for x in launches if x["scene"] in {"natural_world_map_open", "natural_arff_info_card_open", "natural_map_after_left", "natural_map_after_right", "natural_map_after_up", "natural_map_after_down"}],
+              "all_launches_last80": launches[-80:],
               "register_events_first100": register_events[:100],
           }, ensure_ascii=False, indent=2))
           PY
