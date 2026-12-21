@@ -197,10 +197,11 @@ class MesenFrameSynchronizationTests(unittest.TestCase):
             {"address": "$002101"}, {"address": "$002107"}, {"address": "$00210C"},
             {"address": "$00212C"}, {"address": "$002131"}, {"address": "$002116"},
         ]
-        selected_ppu = MODULE.select_dma_register_write_events(ppu_events)
+        selected_ppu = MODULE.select_ppu_layout_register_write_events(ppu_events)
         self.assertEqual([item["address"] for item in selected_ppu], [
             "$002101", "$002107", "$00210C", "$00212C", "$002131",
         ])
+        self.assertEqual(MODULE.select_dma_register_write_events(ppu_events), [])
 
     def test_wram_bank_7f_read_uses_second_64k_of_snes_work_ram(self) -> None:
         client = FakeIpcClient()
