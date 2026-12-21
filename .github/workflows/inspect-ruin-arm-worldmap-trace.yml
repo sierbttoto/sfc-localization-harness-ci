@@ -74,6 +74,8 @@ jobs:
           }, ensure_ascii=False, indent=2))
 
           def parse_ppu_event_address(value):
+              if isinstance(value, int):
+                  return value & 0xFFFF
               text = str(value or "0").strip().replace("$", "").replace("0x", "")
               if ":" in text:
                   bank, offset = text.rsplit(":", 1)
