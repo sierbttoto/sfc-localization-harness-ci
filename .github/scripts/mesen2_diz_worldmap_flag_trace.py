@@ -24,7 +24,7 @@ ALLOWED_COMMANDS = {
     "waitForEvent", "powerCycle", "step", "setControllerInput", "clearControllerInput",
     "watchCpuMemory", "pollMemoryEvents", "clearCpuMemoryWatches",
     "readMemory", "getCpuState", "getPpuState", "getTimingInfo",
-    "getBgState", "getDmaState", "getTilemap", "getVram", "getBreakpoints",
+    "getBgState", "getDmaState", "getTilemap", "getVram", "getOam", "getBreakpoints",
 }
 
 BUTTON_KEYS = {
@@ -435,6 +435,30 @@ class TraceRunner:
             capture["vram_word_count"] = vram.get("wordCount")
         except Exception as exc:
             capture["capture_error"] = f"{type(exc).__name__}: {exc}"
+        # OAM is a read-only 544-byte snapshot. The translated location-label
+        # glyphs occupy OBJ tile IDs 0x100-0x17A, so this identifies whether
+        # those labels are drawn with sprites rather than background tiles.
+        try:
+            oam_state = self.call("getOam").get("data", {})
+            capture["oam_state"] = oam_state
+            glyph_sprites = []
+            for sprite in oam_state.get("sprites", []) or []:
+                try:
+                    tile_value = str(sprite.get("tile", "0")).replace("$", "")
+                    if tile_value.lower().startswith("0x"):
+                        tile_value = tile_value[2:]
+                    sprite_tile = int(tile_value, 16)
+                except (TypeError, ValueError):
+                    continue
+                if 0x100 <= sprite_tile <= 0x17A:
+                    glyph_sprites.append({**sprite, "tile_index": sprite_tile})
+            capture["candidate_glyph_sprites"] = glyph_sprites
+            capture["candidate_glyph_sprite_count"] = len(glyph_sprites)
+            capture["unique_candidate_glyph_sprite_tiles"] = sorted({
+                item["tile_index"] for item in glyph_sprites
+            })
+        except Exception as oam_exc:
+            capture["oam_capture_error"] = f"{type(oam_exc).__name__}: {oam_exc}"
         self.ppu_layout_captures.append(capture)
 
     def checkpoint(self, scene: str) -> None:
