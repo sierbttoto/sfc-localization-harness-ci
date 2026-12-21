@@ -1,0 +1,273 @@
+#!/usr/bin/env python3
+"""Read-only Mesen2-Diz IPC smoke probe; supports Windows named pipes and Linux AF_UNIX."""
+from __future__ import annotations
+
+import argparse
+import ctypes
+import hashlib
+import json
+import os
+import platform
+import socket
+import time
+from pathlib import Path
+from typing import Any
+
+BASE_SHA256 = "5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364"
+CANDIDATE_SHA256 = "8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92"
+
+READ_ONLY_COMMANDS = {
+    "getIpcInfo", "getStatus", "getRomInfo", "pause", "isPaused",
+    "getCpuState", "getProgramCounter", "getDisassembly", "readMemory",
+    "getBgState", "getPpuState", "getDmaState", "getVram", "getTimingInfo",
+    "getCdlStatistics", "watchCpuMemory", "pollMemoryEvents",
+    "clearCpuMemoryWatches",
+}
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        while chunk := stream.read(1024 * 1024):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+class IpcTransport:
+    def __init__(self, pipe_name: str, timeout_seconds: int = 40) -> None:
+        self.pipe_name = pipe_name
+        self.timeout_seconds = timeout_seconds
+        self.stream = None
+        self.socket = None
+        self.pipe_path = None
+
+    def connect(self) -> None:
+        deadline = time.monotonic() + self.timeout_seconds
+        last_error: str | None = None
+
+        if os.name == "nt":
+            import msvcrt
+            from ctypes import wintypes
+
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            kernel32.CreateFileW.argtypes = [
+                wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+                wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE,
+            ]
+            kernel32.CreateFileW.restype = wintypes.HANDLE
+            path = r"\\.\pipe" + "\\" + self.pipe_name
+            self.pipe_path = path
+
+            while time.monotonic() < deadline:
+                handle = kernel32.CreateFileW(
+                    path,
+                    0x80000000 | 0x40000000,  # GENERIC_READ | GENERIC_WRITE
+                    0,
+                    None,
+                    3,  # OPEN_EXISTING
+                    0,
+                    None,
+                )
+                invalid = ctypes.c_void_p(-1).value
+                if handle not in (None, invalid):
+                    fd = msvcrt.open_osfhandle(int(handle), os.O_RDWR | os.O_BINARY)
+                    self.stream = os.fdopen(fd, "r+b", buffering=0)
+                    return
+                last_error = f"Win32 error {ctypes.get_last_error()}"
+                time.sleep(0.5)
+        else:
+            path = "/tmp/CoreFxPipe_" + self.pipe_name
+            self.pipe_path = path
+            while time.monotonic() < deadline:
+                client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                try:
+                    client.connect(path)
+                    self.socket = client
+                    self.stream = client.makefile("rwb", buffering=0)
+                    return
+                except OSError as exc:
+                    last_error = f"{type(exc).__name__}: {exc}"
+                    client.close()
+                    time.sleep(0.5)
+
+        raise TimeoutError(
+            f"Timed out waiting for Mesen2-Diz pipe {self.pipe_path}; last error: {last_error}"
+        )
+
+    def command(self, name: str, **arguments: Any) -> dict[str, Any]:
+        if name not in READ_ONLY_COMMANDS:
+            raise ValueError(f"Command is not on the read-only allowlist: {name}")
+        if self.stream is None:
+            raise RuntimeError("IPC pipe is not connected.")
+        payload = json.dumps(
+            {"command": name, **arguments}, separators=(",", ":")
+        ).encode("utf-8") + b"\n"
+        self.stream.write(payload)
+        line = self.stream.readline()
+        if not line:
+            raise ConnectionError(f"IPC server closed while handling {name}.")
+        response = json.loads(line.decode("utf-8"))
+        if not isinstance(response, dict):
+            raise ValueError(f"Unexpected IPC response for {name}: {response!r}")
+        return response
+
+    def close(self) -> None:
+        if self.stream is not None:
+            self.stream.close()
+            self.stream = None
+        if self.socket is not None:
+            self.socket.close()
+            self.socket = None
+
+
+def record(client: IpcTransport, name: str, **kwargs: Any) -> dict[str, Any]:
+    started = time.time()
+    try:
+        response = client.command(name, **kwargs)
+        return {
+            "command": name,
+            "ok": bool(response.get("success")),
+            "elapsed_ms": round((time.time() - started) * 1000, 2),
+            "response": response,
+        }
+    except Exception as exc:
+        return {
+            "command": name,
+            "ok": False,
+            "elapsed_ms": round((time.time() - started) * 1000, 2),
+            "error": f"{type(exc).__name__}: {exc}",
+        }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--rom", required=True, type=Path)
+    parser.add_argument("--expected-sha256", required=True)
+    parser.add_argument("--pipe-name", default="RuinArmMesen2DizProbe")
+    parser.add_argument("--timeout-seconds", type=int, default=40)
+    parser.add_argument("--out", required=True, type=Path)
+    args = parser.parse_args()
+
+    actual_sha = sha256_file(args.rom)
+    if actual_sha.lower() != args.expected_sha256.lower():
+        raise SystemExit(f"ROM SHA-256 mismatch: {actual_sha}")
+    if actual_sha not in {BASE_SHA256, CANDIDATE_SHA256}:
+        raise SystemExit("ROM hash is not one of the two approved Ruin Arm inputs.")
+
+    report: dict[str, Any] = {
+        "schema_version": 1,
+        "tool": "Mesen2-Diz",
+        "probe_status": "starting",
+        "platform": platform.platform(),
+        "rom": {
+            "filename": args.rom.name,
+            "size_bytes": args.rom.stat().st_size,
+            "sha256": actual_sha,
+        },
+        "ipc": {"pipe_name": args.pipe_name, "protocol": "newline-delimited JSON"},
+        "safety": {
+            "rom_modified": False,
+            "sram_accessed": False,
+            "save_state_created": False,
+            "write_memory_commands_sent": False,
+            "cpu_register_mutations_sent": False,
+            "controller_input_overrides_sent": False,
+            "commands_sent": [],
+        },
+        "commands": [],
+    }
+
+    client = IpcTransport(args.pipe_name, args.timeout_seconds)
+    try:
+        client.connect()
+        report["ipc"]["connected"] = True
+        report["ipc"]["pipe_path"] = client.pipe_path
+
+        for name in ("getIpcInfo", "getStatus", "getRomInfo"):
+            item = record(client, name)
+            report["commands"].append(item)
+            report["safety"]["commands_sent"].append(name)
+            if not item["ok"]:
+                raise RuntimeError(f"{name} failed: {item.get('error') or item['response']}")
+
+        pause = record(client, "pause")
+        report["commands"].append(pause)
+        report["safety"]["commands_sent"].append("pause")
+        if not pause["ok"]:
+            raise RuntimeError(f"pause failed: {pause.get('error') or pause['response']}")
+
+        watch = record(
+            client,
+            "watchCpuMemory",
+            cpuType="Snes",
+            ranges=[{
+                "start": "$7E1CB1",
+                "end": "$7E1CB4",
+                "ops": ["write"],
+                "sampleRate": 1,
+            }],
+        )
+        report["commands"].append(watch)
+        report["safety"]["commands_sent"].append("watchCpuMemory")
+
+        cpu = record(client, "getCpuState", cpuType="Snes")
+        report["commands"].append(cpu)
+        report["safety"]["commands_sent"].append("getCpuState")
+        if cpu["ok"]:
+            data = cpu["response"].get("data", {})
+            bank = int(str(data.get("k", "00")), 16)
+            pc = int(str(data.get("pc", "0000")), 16)
+            address = (bank << 16) | pc
+            report["cpu_disassembly_address"] = f"0x{address:06X}"
+            dis = record(
+                client, "getDisassembly",
+                cpuType="Snes", address=f"0x{address:06X}", rows=12,
+            )
+            report["commands"].append(dis)
+            report["safety"]["commands_sent"].append("getDisassembly")
+
+        queries = [
+            ("getProgramCounter", {"cpuType": "Snes"}),
+            ("readMemory", {"memoryType": "SnesWorkRam", "address": "0x1CB1", "length": 4}),
+            ("readMemory", {"memoryType": "SnesMemory", "address": "0x7E1CB1", "length": 4}),
+            ("getPpuState", {"cpuType": "Snes"}),
+            ("getBgState", {}),
+            ("getDmaState", {}),
+            ("getVram", {"address": 0, "length": 16}),
+            ("getTimingInfo", {"cpuType": "Snes"}),
+            ("getCdlStatistics", {"memoryType": "SnesPrgRom"}),
+        ]
+        for name, kwargs in queries:
+            report["commands"].append(record(client, name, **kwargs))
+            report["safety"]["commands_sent"].append(name)
+
+        report["commands"].append(record(client, "pollMemoryEvents", maxEvents=256))
+        report["safety"]["commands_sent"].append("pollMemoryEvents")
+        report["probe_status"] = "completed_read_only_smoke"
+    except Exception as exc:
+        report["probe_status"] = "failed"
+        report["failure"] = f"{type(exc).__name__}: {exc}"
+    finally:
+        try:
+            if client.stream is not None:
+                report["cleanup_watch"] = record(client, "clearCpuMemoryWatches")
+        except Exception:
+            pass
+        client.close()
+
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps({
+        "probe_status": report["probe_status"],
+        "rom_sha256": actual_sha,
+        "pipe_name": args.pipe_name,
+        "commands_ok": sum(bool(item.get("ok")) for item in report["commands"]),
+        "commands_total": len(report["commands"]),
+        "failure": report.get("failure"),
+        "report": str(args.out),
+    }, ensure_ascii=False))
+    return 0 if report["probe_status"] == "completed_read_only_smoke" else 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
