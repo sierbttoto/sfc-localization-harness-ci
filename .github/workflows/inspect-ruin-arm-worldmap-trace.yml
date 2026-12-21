@@ -141,6 +141,25 @@ jobs:
                       "transfer_size": length,
                       "register_snapshot": {f"${k:04X}": f"${v:02X}" for k,v in regs.items() if k in range(0x4300,0x4308) or k in range(0x2115,0x2118)},
                   })
+          raw_bank_7f_windows = []
+          for launch in [x for x in launches if x["source_bank"] == 0x7F][:12]:
+              center = int(launch["event_index"])
+              window = []
+              for event_index in range(max(0, center - 14), min(len(events), center + 1)):
+                  event = events[event_index]
+                  address = num(event.get("address")) & 0xFFFF
+                  if address in (0x2115, 0x2116, 0x2117, 0x2118, 0x2119, 0x420B) or 0x4300 <= address <= 0x4307:
+                      window.append({
+                          "index": event_index,
+                          "address": f"${address:04X}",
+                          "value": event.get("value"),
+                          "width": event.get("accessWidth"),
+                          "opType": event.get("opType"),
+                          "masterClock": event.get("masterClock"),
+                          "frame": event.get("frame_after_step_chunk"),
+                      })
+              raw_bank_7f_windows.append({"launch": launch, "register_events_before_launch": window})
+
           print("\\nDMA/VRAM REGISTER EVENT COUNTS")
           print(json.dumps({
               "dma_event_count": len(events),
@@ -162,6 +181,7 @@ jobs:
               "bank_7F_launches_after_frame_20000": [x for x in launches if x["source_bank"] == 0x7F and int(x["frame"] or 0) >= 20000],
               "worldmap_scene_launches": [x for x in launches if x["scene"] in {"natural_world_map_open", "natural_arff_info_card_open", "natural_map_after_left", "natural_map_after_right", "natural_map_after_up", "natural_map_after_down"}],
               "all_launches_last80": launches[-80:],
+              "raw_register_events_around_first_bank_7f_launches": raw_bank_7f_windows,
               "register_events_first100": register_events[:100],
           }, ensure_ascii=False, indent=2))
           PY
