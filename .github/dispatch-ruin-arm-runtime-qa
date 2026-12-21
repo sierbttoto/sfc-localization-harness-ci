@@ -1,6 +1,6 @@
 Ruin Arm private runtime QA dispatch marker
-Requested: identify the true Arff village exit route then verify SELECT-pause/A world-map shortcut in overworld
+Requested: Arff exit route calibration after advancing the opening village dialogue, followed by SELECT-pause-then-A world-map checks
 Base SHA-256: 5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364
 Candidate SHA-256: 8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92
-Purpose: verify private ROM identities, run four independent Arff village cardinal-exit route scans with SELECT-pause-then-A map captures, then re-run the established paired five-scene QA matrix.
+Purpose: verify the candidate/base inputs, capture four cardinal routes after completing the opening Borgan dialogue, test world-map access from each route, and retain paired regression QA evidence privately.
 No ROM bytes, credentials, access tokens, service-account keys, or download URLs are included in this marker.
