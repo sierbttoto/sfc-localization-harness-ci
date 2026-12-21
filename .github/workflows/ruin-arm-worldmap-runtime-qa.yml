@@ -1621,7 +1621,7 @@ jobs:
         run: |
           set +x
           if [ -f "$RUNNER_TEMP/mesen2-diz.pid" ]; then kill "$(cat "$RUNNER_TEMP/mesen2-diz.pid")" 2>/dev/null || true; fi
-          rm -rf "$RUNNER_TEMP/Mesen2-Diz" "$RUNNER_TEMP/mesen2-diz-xdg" "$RUNNER_TEMP/Mesen2-Diz-Linux-x64.zip" "$RUNNER_TEMP/mesen2-diz.pid" "$RUNNER_TEMP/mesen2-diz-runtime.log"
+          rm -rf "$RUNNER_TEMP/Mesen2-Diz" "$RUNNER_TEMP/mesen2-diz-xdg" "$RUNNER_TEMP/mesen2-diz-save-data" "$RUNNER_TEMP/mesen2-diz-save-states" "$RUNNER_TEMP/Mesen2-Diz-Linux-x64.zip" "$RUNNER_TEMP/mesen2-diz.pid" "$RUNNER_TEMP/mesen2-diz-runtime.log"
           rm -f "$RUNNER_TEMP/ruin-arm-base-drive-download" \
             "$RUNNER_TEMP/ruin-arm-candidate-drive-download" \
             "$RUNNER_TEMP/ruin-arm-pristine-japanese.sfc" \
