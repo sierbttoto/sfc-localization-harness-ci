@@ -20,8 +20,8 @@ APPROVED_CANDIDATE = "8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa069
 APPROVED_BASE = "5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364"
 
 ALLOWED_COMMANDS = {
-    "getIpcInfo", "getStatus", "getRomInfo", "pause", "isPaused",
-    "powerCycle", "step", "setControllerInput", "clearControllerInput",
+    "getIpcInfo", "getStatus", "getRomInfo", "pause", "resume", "isPaused",
+    "waitForEvent", "powerCycle", "step", "setControllerInput", "clearControllerInput",
     "watchCpuMemory", "pollMemoryEvents", "clearCpuMemoryWatches",
     "readMemory", "getCpuState", "getPpuState", "getTimingInfo",
 }
@@ -107,10 +107,16 @@ class IpcTransport:
 
 
 class TraceRunner:
-    def __init__(self, client: IpcTransport, frame_chunk: int) -> None:
+    def __init__(
+        self, client: IpcTransport, frame_chunk: int, *,
+        step_timeout_seconds: float = 60.0,
+    ) -> None:
         self.client = client
         self.frame_chunk = max(1, min(frame_chunk, 500))
+        self.step_timeout_seconds = max(0.01, float(step_timeout_seconds))
         self.frame_count = 0
+        self.last_ppu_frame_count: int | None = None
+        self.boot_snapshot: dict[str, Any] | None = None
         self.step_index = -1
         self.active_scene: str | None = None
         self.events: list[dict[str, Any]] = []
@@ -138,6 +144,55 @@ class TraceRunner:
             raise RuntimeError(f"{name} failed: {response}")
         return response
 
+    def wait_for_event(self, event: str, timeout_ms: int = 20000) -> dict[str, Any]:
+        response = self.call("waitForEvent", event=event, timeout=int(timeout_ms))
+        data = response.get("data", {})
+        if not data.get("triggered", False) or data.get("timedOut", False):
+            raise TimeoutError(f"Timed out waiting for Mesen2-Diz event {event}: {data}")
+        return data
+
+    def wait_until_paused(self, timeout_seconds: float = 10.0) -> dict[str, Any]:
+        deadline = time.monotonic() + timeout_seconds
+        last: dict[str, Any] = {}
+        while time.monotonic() < deadline:
+            response = self.call("isPaused")
+            last = response.get("data", {})
+            if bool(last.get("paused")):
+                return last
+            time.sleep(0.05)
+        raise TimeoutError(f"Mesen2-Diz did not pause before timeout: {last}")
+
+    def boot_after_power_cycle(self) -> dict[str, Any]:
+        # powerCycle is asynchronous. Resume the reset CPU, wait for a real PPU
+        # frame boundary, then pause and verify CPU/PPU progress before replay.
+        self.call("powerCycle")
+        self.call("resume")
+        self.wait_for_event("frameComplete", timeout_ms=30000)
+        self.call("pause")
+        self.wait_until_paused(timeout_seconds=15.0)
+        status = self.call("getStatus").get("data", {})
+        cpu = self.call("getCpuState", cpuType="Snes").get("data", {})
+        ppu = self.call("getPpuState", cpuType="Snes").get("data", {})
+        timing = self.call("getTimingInfo", cpuType="Snes").get("data", {})
+        pc = str(cpu.get("pc", "0000")).upper()
+        cycle_count = int(cpu.get("cycleCount", 0) or 0)
+        ppu_frame = int(ppu.get("frameCount", 0) or 0)
+        timing_frame = int(timing.get("frameCount", 0) or 0)
+        if not status.get("romLoaded"):
+            raise RuntimeError(f"ROM is not loaded after powerCycle: {status}")
+        if pc in {"0000", "0"} or cycle_count <= 0 or ppu_frame <= 0 or timing_frame <= 0:
+            raise RuntimeError(
+                "Mesen2-Diz reset did not reach a live CPU/PPU frame; "
+                f"pc={pc}, cycleCount={cycle_count}, ppuFrame={ppu_frame}, "
+                f"timingFrame={timing_frame}, status={status}"
+            )
+        self.last_ppu_frame_count = ppu_frame
+        self.boot_snapshot = {
+            "status": status, "cpu_state": cpu, "ppu_state": ppu,
+            "timing_info": timing,
+        }
+        return self.boot_snapshot
+
     def set_button(self, button: str) -> None:
         key = BUTTON_KEYS.get(button.upper())
         if not key:
@@ -164,12 +219,46 @@ class TraceRunner:
                 **event,
             })
 
+    @staticmethod
+    def _frame_delta(before: int, after: int) -> int:
+        return (int(after) - int(before)) & 0xFFFFFFFF
+
     def step_frames(self, frames: int) -> None:
         remaining = int(frames)
+        if remaining < 0:
+            raise ValueError("Frame count cannot be negative.")
         while remaining > 0:
             chunk = min(remaining, self.frame_chunk)
+            if self.last_ppu_frame_count is None:
+                initial = self.call("getPpuState", cpuType="Snes").get("data", {})
+                if initial.get("frameCount") is None:
+                    raise RuntimeError(f"Mesen2-Diz did not report a PPU frame counter: {initial}")
+                self.last_ppu_frame_count = int(initial["frameCount"])
+
+            before_frame = self.last_ppu_frame_count
             self.call("step", cpuType="Snes", count=chunk, stepType="PpuFrame")
-            self.frame_count += chunk
+            deadline = time.monotonic() + self.step_timeout_seconds
+            last_ppu: dict[str, Any] = {}
+            last_pause: dict[str, Any] = {}
+            actual_delta = 0
+            while time.monotonic() < deadline:
+                last_ppu = self.call("getPpuState", cpuType="Snes").get("data", {})
+                if last_ppu.get("frameCount") is None:
+                    raise RuntimeError(f"Mesen2-Diz PPU frame counter disappeared during step: {last_ppu}")
+                actual_delta = self._frame_delta(before_frame, int(last_ppu["frameCount"]))
+                last_pause = self.call("isPaused").get("data", {})
+                if actual_delta >= chunk and bool(last_pause.get("paused")):
+                    break
+                time.sleep(0.02)
+            if actual_delta != chunk or not bool(last_pause.get("paused")):
+                raise TimeoutError(
+                    "Mesen2-Diz frame step did not complete exactly; "
+                    f"requested={chunk}, actual={actual_delta}, paused={last_pause.get('paused')}, "
+                    f"ppu={last_ppu}"
+                )
+
+            self.last_ppu_frame_count = int(last_ppu["frameCount"])
+            self.frame_count += actual_delta
             remaining -= chunk
             self.poll_events()
 
@@ -211,9 +300,18 @@ class TraceRunner:
         ppu_response = self.call("getPpuState", cpuType="Snes")
         cpu = cpu_response.get("data", {})
         ppu = ppu_response.get("data", {})
+        pc = str(cpu.get("pc", "0000")).upper()
+        cycle_count = int(cpu.get("cycleCount", 0) or 0)
+        ppu_frame = int(ppu.get("frameCount", 0) or 0)
+        if pc in {"0000", "0"} or cycle_count <= 0 or ppu_frame <= 0:
+            raise RuntimeError(
+                f"Invalid emulator checkpoint {scene}: pc={pc}, cycleCount={cycle_count}, "
+                f"ppuFrame={ppu_frame}"
+            )
         self.checkpoints.append({
             "scene": scene,
             "scenario_frames_stepped": self.frame_count,
+            "emulator_ppu_frame": ppu_frame,
             "cpu_state": {
                 "pc": cpu.get("pc"),
                 "program_bank": cpu.get("k"),
@@ -416,20 +514,13 @@ def main() -> int:
             "status": status.get("data", {}),
         }
 
-        runner.call("powerCycle")
-        time.sleep(0.4)
-        deadline = time.monotonic() + 20
-        last_status: dict[str, Any] = {}
-        while time.monotonic() < deadline:
-            status_after_cycle = runner.call("getStatus")
-            last_status = status_after_cycle.get("data", {})
-            if last_status.get("romLoaded"):
-                break
-            time.sleep(0.2)
-        if not last_status.get("romLoaded"):
-            raise RuntimeError(f"ROM did not return to a loaded state after powerCycle: {last_status}")
-        runner.call("pause")
-        report["emulator_after_power_cycle"] = last_status
+        boot = runner.boot_after_power_cycle()
+        report["emulator_after_power_cycle"] = boot["status"]
+        report["emulator_boot_snapshot"] = {
+            "cpu_state": boot["cpu_state"],
+            "ppu_state": boot["ppu_state"],
+            "timing_info": boot["timing_info"],
+        }
         watch = runner.call(
             "watchCpuMemory",
             cpuType="Snes",
@@ -465,11 +556,19 @@ def main() -> int:
         report["safety"]["commands_sent"] = sorted(set(runner.commands_sent))
         report["commands"] = runner.commands
         ppu_frames = [item["ppu_state"].get("frame_count") for item in runner.checkpoints if item.get("ppu_state", {}).get("frame_count") is not None]
+        ppu_frame_start = int(boot["ppu_state"]["frameCount"])
+        ppu_frame_end = int(report["final_ppu_state"]["frameCount"])
+        actual_ppu_delta = runner._frame_delta(ppu_frame_start, ppu_frame_end)
+        if actual_ppu_delta != runner.frame_count:
+            raise RuntimeError(
+                "Scenario frame accounting does not match emulator PPU progression: "
+                f"scenario={runner.frame_count}, emulator={actual_ppu_delta}"
+            )
         report["summary"] = {
             "frames_stepped": runner.frame_count,
-            "ppu_frame_start": ppu_frames[0] if ppu_frames else None,
-            "ppu_frame_end": ppu_frames[-1] if ppu_frames else None,
-            "ppu_frame_delta": (ppu_frames[-1] - ppu_frames[0]) if len(ppu_frames) >= 2 else None,
+            "ppu_frame_start": ppu_frame_start,
+            "ppu_frame_end": ppu_frame_end,
+            "ppu_frame_delta": actual_ppu_delta,
             "final_cpu_pc": report.get("final_cpu_state", {}).get("pc"),
             "checkpoints": len(runner.checkpoints),
             "wram_captures": len(runner.captures),
