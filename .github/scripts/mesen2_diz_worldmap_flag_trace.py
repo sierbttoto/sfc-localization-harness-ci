@@ -177,7 +177,7 @@ class TraceRunner:
         normalized = address.upper()
         if normalized not in ALLOWED_WRAM_ADDRESSES:
             raise ValueError(f"WRAM capture address is not on the allowlist: {address}")
-        offset = int(normalized[4:], 16)
+        offset = int(normalized[3:], 16)
         response = self.call(
             "readMemory",
             memoryType="SnesWorkRam",
@@ -397,9 +397,18 @@ def main() -> int:
         )
         report["memory_watch"] = watch.get("data", {})
         runner.call("powerCycle")
-        time.sleep(0.25)
+        deadline = time.monotonic() + 20
+        last_status: dict[str, Any] = {}
+        while time.monotonic() < deadline:
+            status_after_cycle = runner.call("getStatus")
+            last_status = status_after_cycle.get("data", {})
+            if last_status.get("romLoaded"):
+                break
+            time.sleep(0.2)
+        if not last_status.get("romLoaded"):
+            raise RuntimeError(f"ROM did not return to a loaded state after powerCycle: {last_status}")
         runner.call("pause")
-        time.sleep(0.1)
+        report["emulator_after_power_cycle"] = last_status
         report["initial_flag_bytes"] = runner.read_flag_bytes()
         runner.poll_events()
         runner.run_scenario(scenario)
@@ -463,6 +472,10 @@ def main() -> int:
                 runner.call("pause")
             except Exception as cleanup_error:
                 report["cleanup_error"] = f"{type(cleanup_error).__name__}: {cleanup_error}"
+        if runner is not None:
+            report["safety"]["commands_sent"] = sorted(set(runner.commands_sent))
+            report["commands"] = runner.commands
+            report["safety"]["all_controller_inputs_released"] = not runner.input_override_active
         client.close()
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
