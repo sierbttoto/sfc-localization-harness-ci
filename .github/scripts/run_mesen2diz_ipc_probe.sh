@@ -9,6 +9,8 @@ SOURCE_AUDIT="$RUNNER_TEMP/mesen2-diz-source-audit.json"
 ZIP="$RUNNER_TEMP/Mesen2-Diz-Linux-x64.zip"
 APP_DIR="$RUNNER_TEMP/Mesen2-Diz"
 XDG_DIR="$RUNNER_TEMP/mesen2-diz-xdg"
+SAVE_DATA_DIR="$RUNNER_TEMP/mesen2-diz-save-data"
+SAVE_STATE_DIR="$RUNNER_TEMP/mesen2-diz-save-states"
 ROM="$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc"
 ASSET_SHA256="81a97a6e505848146f4d8a2a8a4f742c8ee74d26d63e948fa2543067e34eea8e"
 STATUS="failed_before_ipc_probe"
@@ -77,9 +79,18 @@ if [ -z "$REASON" ]; then
 fi
 
 if [ -z "$REASON" ]; then
-  mkdir -p "$XDG_DIR/Mesen2"
-  cat > "$XDG_DIR/Mesen2/settings.json" <<'JSON'
+  rm -rf "$SAVE_DATA_DIR" "$SAVE_STATE_DIR"
+  mkdir -p "$XDG_DIR/Mesen2" "$SAVE_DATA_DIR" "$SAVE_STATE_DIR"
+  cat > "$XDG_DIR/Mesen2/settings.json" <<JSON
 {
+  "Preferences": {
+    "OverrideSaveDataFolder": true,
+    "SaveDataFolder": "$SAVE_DATA_DIR",
+    "OverrideSaveStateFolder": true,
+    "SaveStateFolder": "$SAVE_STATE_DIR",
+    "EnableAutoSaveState": false,
+    "EnableRewind": false
+  },
   "Debug": {
     "Ipc": {
       "Enabled": true,
@@ -131,6 +142,7 @@ if [ -z "$REASON" ] && [ -n "$MESEN_PID" ]; then
         --pipe-name "RuinArmMesen2DizProbe" \
         --timeout-seconds 45 \
         --frame-chunk 300 \
+        --save-data-sandbox "$SAVE_DATA_DIR" \
         --out "$TRACE_REPORT"
       TRACE_RC=$?
       if [ "$TRACE_RC" -eq 0 ]; then
@@ -156,7 +168,8 @@ report = {
     "failure": sys.argv[3] or "Probe did not produce a report.",
     "safety": {
         "rom_modified": False,
-        "sram_accessed": False,
+        "persistent_sram_untouched": True,
+        "temporary_save_data_sandbox_used": True,
         "save_state_created": False,
         "write_memory_commands_sent": False,
         "cpu_register_mutations_sent": False,
@@ -180,7 +193,9 @@ report = {
         "rom_modified": False,
         "wram_write_commands_sent": False,
         "cpu_register_mutations_sent": False,
-        "sram_commands_sent": False,
+        "sram_ipc_commands_sent": False,
+        "persistent_sram_untouched": True,
+        "temporary_save_data_sandbox_used": True,
         "save_state_commands_sent": False,
         "controller_input_overrides_sent": False,
         "all_controller_inputs_released": True,
