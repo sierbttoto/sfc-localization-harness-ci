@@ -1,0 +1,154 @@
+name: Inspect Ruin Arm World Map Trace Evidence
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/inspect-ruin-arm-worldmap-trace.yml
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out analysis workflow
+        uses: actions/checkout@v4
+
+      - name: Check out private QA evidence branch
+        uses: actions/checkout@v4
+        with:
+          repository: sierbttoto/sfc-localization-harness
+          ref: qa/ruin-arm-worldmap-50829527090
+          token: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN }}
+          path: private-evidence
+
+      - name: Decompress and summarize read-only trace
+        shell: bash
+        run: |
+          python - <<'PY'
+          import collections
+          import gzip
+          import json
+          from pathlib import Path
+
+          report_path = Path("private-evidence/nextgen/games/ruin-arm-zhTW/qa_runs/50829527090-worldmap/mesen2-diz/mesen2-diz-worldmap-flag-trace.json.gz")
+          with gzip.open(report_path, "rt", encoding="utf-8") as stream:
+              report = json.load(stream)
+
+          print("TRACE SUMMARY")
+          print(json.dumps({
+              "probe_status": report.get("probe_status"),
+              "rom": report.get("rom"),
+              "scenario": report.get("scenario"),
+              "summary": report.get("summary"),
+              "memory_write_events": report.get("memory_write_events"),
+              "event_dropped": report.get("event_dropped"),
+              "flag_transition_count": len(report.get("flag_transitions", [])),
+              "safety": report.get("safety"),
+          }, ensure_ascii=False, indent=2))
+
+          print("\\nPPU LAYOUT CAPTURES")
+          for capture in report.get("ppu_layout_captures", []):
+              bg = capture.get("bg_state", {})
+              layers = []
+              for layer in bg.get("layers", []):
+                  layers.append({
+                      "layer": layer.get("layer"),
+                      "enabled": layer.get("enabled"),
+                      "bpp_reported": layer.get("bpp"),
+                      "charBaseAddress": layer.get("charBaseAddress"),
+                      "mapBaseAddress": layer.get("mapBaseAddress"),
+                      "hScroll": layer.get("hScroll"),
+                      "vScroll": layer.get("vScroll"),
+                      "mainScreen": layer.get("mainScreen"),
+                      "subScreen": layer.get("subScreen"),
+                  })
+              dma = capture.get("dma_state", {}).get("channels", [])
+              print(json.dumps({
+                  "scene": capture.get("scene"),
+                  "ppu_state": capture.get("ppu_state"),
+                  "bg_mode": bg.get("bgMode"),
+                  "mainScreenLayers": bg.get("mainScreenLayers"),
+                  "subScreenLayers": bg.get("subScreenLayers"),
+                  "layers": layers,
+                  "dma_channels_0_7": [{
+                      "channel": d.get("channel"),
+                      "active": d.get("active"),
+                      "transferMode": d.get("transferMode"),
+                      "ioAddress": d.get("ioAddress"),
+                      "sourceBank": d.get("sourceBank"),
+                      "sourceAddress": d.get("sourceAddress"),
+                      "transferSize": d.get("transferSize"),
+                  } for d in dma],
+                  "vram_sha256": capture.get("vram_sha256"),
+                  "vram_size_bytes": capture.get("vram_size_bytes"),
+                  "oam_tile_id_analysis": capture.get("oam_tile_id_analysis"),
+              }, ensure_ascii=False, indent=2))
+
+          def num(v):
+              if isinstance(v, int):
+                  return v
+              s = str(v or "0").strip().replace("$", "")
+              if ":" in s:
+                  bank, off = s.rsplit(":", 1)
+                  return (int(bank.replace("0x", ""), 16) << 16) | int(off.replace("0x", ""), 16)
+              return int(s.replace("0x", ""), 16)
+
+          events = report.get("dma_register_write_events", [])
+          counts = collections.Counter()
+          scene_counts = collections.Counter()
+          launches = []
+          regs = {}
+          register_events = []
+          for index, event in enumerate(events):
+              try:
+                  addr = num(event.get("address")) & 0xFFFF
+                  value = num(event.get("value"))
+              except (TypeError, ValueError):
+                  continue
+              width = int(event.get("accessWidth", 1) or 1)
+              for k in range(max(1, min(width, 2))):
+                  regs[(addr + k) & 0xFFFF] = (value >> (8 * k)) & 0xFF
+              counts[addr] += 1
+              scene_counts[str(event.get("scene"))] += 1
+              if addr in (0x2115, 0x2116, 0x2117, 0x420B) or 0x4300 <= addr <= 0x4307:
+                  register_events.append({
+                      "index": index,
+                      "address": f"${addr:04X}",
+                      "value": f"${value:04X}",
+                      "width": width,
+                      "frame": event.get("frame_after_step_chunk"),
+                      "scene": event.get("scene"),
+                      "scenario_step_index": event.get("scenario_step_index"),
+                  })
+              if addr == 0x420B and (value & 0x01):
+                  source = (regs.get(0x4304, 0) << 16) | (regs.get(0x4302, 0) | (regs.get(0x4303, 0) << 8))
+                  length = regs.get(0x4306, 0) << 8 | regs.get(0x4305, 0)
+                  launches.append({
+                      "event_index": index,
+                      "scene": event.get("scene"),
+                      "frame": event.get("frame_after_step_chunk"),
+                      "vmain": regs.get(0x2115),
+                      "vmadd": regs.get(0x2116, 0) | (regs.get(0x2117, 0) << 8),
+                      "dmap": regs.get(0x4300),
+                      "bbad": regs.get(0x4301),
+                      "source_bank": regs.get(0x4304),
+                      "source_address": regs.get(0x4302, 0) | (regs.get(0x4303, 0) << 8),
+                      "source_24bit": f"${source:06X}",
+                      "transfer_size": length,
+                      "register_snapshot": {f"${k:04X}": f"${v:02X}" for k,v in regs.items() if k in range(0x4300,0x4308) or k in range(0x2115,0x2118)},
+                  })
+          print("\\nDMA/VRAM REGISTER EVENT COUNTS")
+          print(json.dumps({
+              "dma_event_count": len(events),
+              "register_address_counts": {f"${a:04X}": n for a,n in sorted(counts.items()) if a in (0x2115,0x2116,0x2117,0x420B) or 0x4300 <= a <= 0x4307},
+              "scene_event_counts_top20": scene_counts.most_common(20),
+              "dma_launch_count": len(launches),
+              "launches_from_bank_7F": [x for x in launches if x["source_bank"] == 0x7F][:100],
+              "all_launches_first40": launches[:40],
+              "register_events_first100": register_events[:100],
+          }, ensure_ascii=False, indent=2))
+          PY
