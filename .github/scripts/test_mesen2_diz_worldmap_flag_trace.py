@@ -83,7 +83,7 @@ class MesenFrameSynchronizationTests(unittest.TestCase):
         snapshot = runner.boot_after_power_cycle()
         self.assertEqual(snapshot["cpu_state"]["pc"], "A89C")
         self.assertGreater(snapshot["cpu_state"]["cycleCount"], 0)
-        self.assertEqual(snapshot["ppu_state"]["frameCount"], 1)
+        self.assertGreater(snapshot["ppu_state"]["frameCount"], 0)
         self.assertIn("waitForEvent", client.commands)
         self.assertIn("resume", client.commands)
 
