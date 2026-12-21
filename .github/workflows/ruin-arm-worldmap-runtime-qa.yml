@@ -40,8 +40,8 @@ jobs:
       - name: Check and mask one-time Dropbox URLs
         shell: bash
         env:
-          WORLD_MAP_BASE_URL: ${{ secrets.DROPBOX_RUIN_ARM_WORLD_MAP_BASE_URL }}
-          WORLD_MAP_CANDIDATE_URL: ${{ secrets.DROPBOX_RUIN_ARM_WORLD_MAP_CANDIDATE_URL }}
+          WORLD_MAP_BASE_URL: ${{ secrets.DROPBOX_BASE_ROM_DOWNLOAD_URL }}
+          WORLD_MAP_CANDIDATE_URL: ${{ secrets.DROPBOX_ROM_DOWNLOAD_URL }}
         run: |
           set +x
           python - <<'PY'
