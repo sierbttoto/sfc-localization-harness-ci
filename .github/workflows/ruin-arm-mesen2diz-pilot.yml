@@ -1,0 +1,229 @@
+name: Ruin Arm Mesen2-Diz IPC Pilot
+
+on:
+  push:
+    paths:
+      - ".github/dispatch-ruin-arm-mesen2diz-pilot"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  mesen2-diz-readonly-pilot:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out public QA runner
+        uses: actions/checkout@v4
+
+      - name: Check out Mesen2-Diz source at the tested release tag
+        uses: actions/checkout@v4
+        with:
+          repository: danielburgess/Mesen2-Diz
+          ref: v2.1.1g
+          path: mesen2-diz-source
+
+      - name: Check out private localization project
+        uses: actions/checkout@v4
+        with:
+          repository: sierbttoto/sfc-localization-harness
+          ref: 7a985e7743183e98ceadb1e329d5431c8e70d562
+          token: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
+          path: private-project
+          persist-credentials: true
+
+      - name: Validate Google Drive federation configuration
+        shell: pwsh
+        env:
+          GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_SERVICE_ACCOUNT_EMAIL: ${{ vars.GCP_SERVICE_ACCOUNT_EMAIL }}
+          GDRIVE_FOLDER_ID: ${{ vars.GDRIVE_FOLDER_ID }}
+        run: |
+          $missing = @()
+          if (-not $env:GCP_WORKLOAD_IDENTITY_PROVIDER) { $missing += "GCP_WORKLOAD_IDENTITY_PROVIDER" }
+          if (-not $env:GCP_SERVICE_ACCOUNT_EMAIL) { $missing += "GCP_SERVICE_ACCOUNT_EMAIL" }
+          if (-not $env:GDRIVE_FOLDER_ID) { $missing += "GDRIVE_FOLDER_ID" }
+          if ($missing.Count -gt 0) { throw "Missing required GitHub Actions variables: $($missing -join ', ')" }
+          if ($env:GCP_SERVICE_ACCOUNT_EMAIL -notlike "*.iam.gserviceaccount.com") { throw "Invalid service-account email format." }
+          "Google Drive Workload Identity variables are present."
+
+      - id: google-auth
+        name: Authenticate to Google Cloud with GitHub OIDC
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT_EMAIL }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/drive.readonly
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13.18"
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Audit IPC startup wiring in the exact Mesen2-Diz source tag
+        shell: pwsh
+        run: |
+          $source = Join-Path $env:GITHUB_WORKSPACE "mesen2-diz-source"
+          $matches = Get-ChildItem -Path $source -Recurse -Filter *.cs |
+            Select-String -Pattern 'IpcServer\.(Start|RestartForRom)\s*\('
+          $result = [ordered]@{
+            repository = "danielburgess/Mesen2-Diz"
+            release_tag = "v2.1.1g"
+            source_commit = (git -C $source rev-parse HEAD).Trim()
+            startup_call_count = @($matches).Count
+            startup_calls = @($matches | ForEach-Object {
+              [ordered]@{
+                file = $_.Path.Substring($source.Length + 1).Replace('\','/')
+                line = $_.LineNumber
+                text = $_.Line.Trim()
+              }
+            })
+          }
+          $path = Join-Path $env:RUNNER_TEMP "mesen2-diz-source-audit.json"
+          $result | ConvertTo-Json -Depth 8 | Set-Content -Path $path -Encoding utf8
+          Write-Host "Mesen2-Diz IPC startup call count: $(@($matches).Count)"
+          Get-Content $path
+
+      - name: Download and verify pristine Japanese ROM and combined candidate
+        shell: pwsh
+        env:
+          GOOGLE_ACCESS_TOKEN: ${{ steps.google-auth.outputs.access_token }}
+          GDRIVE_FOLDER_ID: ${{ vars.GDRIVE_FOLDER_ID }}
+        run: |
+          $outDir = $env:RUNNER_TEMP
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/download_ruin_arm_drive_inputs.py --out-dir "$outDir"
+
+      - name: Download and verify Mesen2-Diz v2.1.1g Windows release
+        shell: pwsh
+        run: |
+          $url = "https://github.com/danielburgess/Mesen2-Diz/releases/download/v2.1.1g/Mesen2-Diz-Windows-net8.zip"
+          $zip = Join-Path $env:RUNNER_TEMP "Mesen2-Diz-Windows-net8.zip"
+          Invoke-WebRequest -Uri $url -OutFile $zip
+          $actual = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
+          $expected = "62e223b6c2a5da3e98cae1dae34fddee15c82a903338fab9116f866db4df980c"
+          if ($actual -ne $expected) { throw "Mesen2-Diz ZIP SHA-256 mismatch: $actual" }
+          $destination = Join-Path $env:RUNNER_TEMP "Mesen2-Diz"
+          Expand-Archive -LiteralPath $zip -DestinationPath $destination -Force
+          $executables = @(Get-ChildItem -Path $destination -Recurse -File |
+            Where-Object { $_.Name -in @("Mesen.exe", "Mesen2-Diz.exe") })
+          if ($executables.Count -lt 1) {
+            Get-ChildItem -Path $destination -Recurse -File | Select-Object -First 40 FullName
+            throw "No Mesen executable was found in the verified release archive."
+          }
+          $exe = $executables[0].FullName
+          "MESEN2_DIZ_EXE=$exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "MESEN2_DIZ_ZIP_SHA256=$actual" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "MESEN2_DIZ_ZIP_BYTES=$((Get-Item $zip).Length)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Verified Mesen2-Diz executable: $exe"
+          Write-Host "Release ZIP SHA-256: $actual"
+
+      - name: Prepare isolated Mesen2-Diz settings and start the exact candidate ROM
+        shell: pwsh
+        run: |
+          $documents = [Environment]::GetFolderPath("MyDocuments")
+          $configDir = Join-Path $documents "Mesen2"
+          New-Item -ItemType Directory -Force -Path $configDir | Out-Null
+          $settingsPath = Join-Path $configDir "settings.json"
+          $settings = @{
+            Debug = @{
+              Ipc = @{
+                Enabled = $true
+                PipeName = "RuinArmMesen2DizProbe"
+                DisconnectOnRomLoad = $false
+                MemoryWatchRingSize = 65536
+              }
+            }
+          } | ConvertTo-Json -Depth 12
+          [System.IO.File]::WriteAllText($settingsPath, $settings, [System.Text.UTF8Encoding]::new($false))
+          $rom = Join-Path $env:RUNNER_TEMP "ruin-arm-name-entry-worldmap-combined.sfc"
+          if (-not (Test-Path $rom)) { throw "Verified candidate ROM is missing." }
+          $quotedRom = '"' + $rom + '"'
+          $arguments = @("--noaudio", "--noinput", "--doNotSaveSettings", $quotedRom)
+          $process = Start-Process -FilePath $env:MESEN2_DIZ_EXE -ArgumentList $arguments -PassThru -WorkingDirectory (Split-Path $env:MESEN2_DIZ_EXE)
+          "MESEN2_DIZ_PID=$($process.Id)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Start-Sleep -Seconds 8
+          if ($process.HasExited) { throw "Mesen2-Diz exited before IPC probe; exit code $($process.ExitCode)." }
+          Write-Host "Mesen2-Diz started with candidate SHA-pinned ROM. PID=$($process.Id)"
+
+      - name: Run read-only Mesen2-Diz IPC probe
+        id: probe
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $rom = Join-Path $env:RUNNER_TEMP "ruin-arm-name-entry-worldmap-combined.sfc"
+          $report = Join-Path $env:RUNNER_TEMP "mesen2-diz-ipc-probe.json"
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/mesen2_diz_ipc_probe.py --rom "$rom" --expected-sha256 "8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92" --pipe-name "RuinArmMesen2DizProbe" --timeout-seconds 40 --out "$report"
+
+      - name: Ensure sanitized probe report exists
+        if: always()
+        shell: pwsh
+        run: |
+          $report = Join-Path $env:RUNNER_TEMP "mesen2-diz-ipc-probe.json"
+          if (-not (Test-Path $report)) {
+            @{
+              schema_version = 1
+              tool = "Mesen2-Diz"
+              probe_status = "not_started_or_failed_before_probe"
+              safety = @{
+                rom_modified = $false
+                sram_accessed = $false
+                save_state_created = $false
+                write_memory_commands_sent = $false
+                cpu_register_mutations_sent = $false
+                controller_input_overrides_sent = $false
+              }
+              note = "Probe report was not produced; inspect preceding workflow steps."
+            } | ConvertTo-Json -Depth 8 | Set-Content -Path $report -Encoding utf8
+          }
+
+      - name: Push sanitized Mesen2-Diz evidence to private Harness
+        if: always()
+        shell: pwsh
+        env:
+          PRIVATE_REPO_WRITE_TOKEN: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN }}
+        run: |
+          $qaDir = "private-project/nextgen/games/ruin-arm-zhTW/qa_runs/$($env:GITHUB_RUN_ID)-mesen2diz"
+          New-Item -ItemType Directory -Force -Path $qaDir | Out-Null
+          Copy-Item (Join-Path $env:RUNNER_TEMP "mesen2-diz-ipc-probe.json") (Join-Path $qaDir "mesen2-diz-ipc-probe.json") -Force
+          if (Test-Path (Join-Path $env:RUNNER_TEMP "mesen2-diz-source-audit.json")) {
+            Copy-Item (Join-Path $env:RUNNER_TEMP "mesen2-diz-source-audit.json") (Join-Path $qaDir "mesen2-diz-source-audit.json") -Force
+          }
+          @{
+            release_tag = "v2.1.1g"
+            release_asset = "Mesen2-Diz-Windows-net8.zip"
+            release_asset_sha256 = $env:MESEN2_DIZ_ZIP_SHA256
+            release_asset_bytes = $env:MESEN2_DIZ_ZIP_BYTES
+            candidate_sha256 = "8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92"
+            source_rom_sha256 = "5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364"
+            workflow_run_id = $env:GITHUB_RUN_ID
+            workflow_url = "https://github.com/$($env:GITHUB_REPOSITORY)/actions/runs/$($env:GITHUB_RUN_ID)"
+            note = "Sanitized metadata only. ROM, BPS, savestates, and memory dumps are never committed."
+          } | ConvertTo-Json -Depth 8 | Set-Content -Path (Join-Path $qaDir "mesen2-diz-pilot-metadata.json") -Encoding utf8
+          $forbidden = @(Get-ChildItem -Path $qaDir -Recurse -File |
+            Where-Object { $_.Extension.ToLowerInvariant() -in @(".sfc", ".smc", ".bps", ".state", ".bin") })
+          if ($forbidden.Count -gt 0) { throw "Binary ROM/BPS/savestate artifacts must not be committed." }
+          git -C private-project config user.name "github-actions[bot]"
+          git -C private-project config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          $qaBranch = "qa/ruin-arm-mesen2diz-$($env:GITHUB_RUN_ID)"
+          git -C private-project switch -c $qaBranch
+          git -C private-project add "nextgen/games/ruin-arm-zhTW/qa_runs/$($env:GITHUB_RUN_ID)-mesen2diz"
+          git -C private-project commit -m "Add sanitized Ruin Arm Mesen2-Diz pilot evidence $($env:GITHUB_RUN_ID)"
+          git -C private-project push origin $qaBranch
+          Write-Host "Evidence branch: $qaBranch"
+
+      - name: Stop emulator and remove temporary ROM and installer files
+        if: always()
+        shell: pwsh
+        run: |
+          if ($env:MESEN2_DIZ_PID) { Stop-Process -Id ([int]$env:MESEN2_DIZ_PID) -Force -ErrorAction SilentlyContinue }
+          @("ruin-arm-pristine-japanese.sfc", "ruin-arm-name-entry-worldmap-combined.sfc", "ruin-arm-base-drive-download", "ruin-arm-candidate-drive-download", "Mesen2-Diz-Windows-net8.zip") | ForEach-Object {
+            Remove-Item -LiteralPath (Join-Path $env:RUNNER_TEMP $_) -Force -ErrorAction SilentlyContinue
+          }
