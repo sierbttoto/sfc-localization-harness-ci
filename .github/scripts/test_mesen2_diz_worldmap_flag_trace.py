@@ -39,7 +39,10 @@ class FakeIpcClient:
             self.reset_ready = False
         elif name == "resume":
             self.resume_after_reset = self.reset_ready
-            if self.reset_ready:
+            # A resume during normal stepping must unpause immediately.
+            # Only suppress it while an asynchronous power-cycle is pending;
+            # the boot test then waits for the reset signature before resume.
+            if not self.reset_pending or self.reset_ready:
                 self.paused = False
         elif name == "waitForEvent":
             self.frame += 1
