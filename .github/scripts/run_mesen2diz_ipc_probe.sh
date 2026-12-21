@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Non-blocking Mesen2-Diz pilot. This script never modifies the ROM or SRAM.
+# Non-blocking Mesen2-Diz pilot. ROM is read-only; game battery data is isolated in a disposable RUNNER_TEMP folder.
 set +e
 
 REPORT="$RUNNER_TEMP/mesen2-diz-ipc-probe.json"
