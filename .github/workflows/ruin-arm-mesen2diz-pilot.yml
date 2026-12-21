@@ -29,7 +29,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: sierbttoto/sfc-localization-harness
-          ref: 7a985e7743183e98ceadb1e329d5431c8e70d562
+          ref: e40ca28ba1e3b31402d8dc6e48305aaf24120fd5
           token: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
           path: private-project
           persist-credentials: true
