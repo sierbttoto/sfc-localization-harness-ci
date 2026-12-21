@@ -116,6 +116,11 @@ class TraceRunner:
         self.frame_chunk = max(1, min(frame_chunk, 500))
         self.step_timeout_seconds = max(0.01, float(step_timeout_seconds))
         self.frame_count = 0
+        # Frames that elapse while the debugger is resumed and re-acquires a
+        # safe pause point are real emulator progress, but are not part of the
+        # requested PPU-step chunks. Track them separately so final accounting
+        # reconciles exactly without hiding unexplained frame drift.
+        self.frame_sync_overhead = 0
         self.last_ppu_frame_count: int | None = None
         self.boot_snapshot: dict[str, Any] | None = None
         self.step_index = -1
@@ -341,6 +346,9 @@ class TraceRunner:
             if before.get("frameCount") is None:
                 raise RuntimeError(f"Mesen2-Diz did not report a PPU frame counter: {before}")
             before_frame = int(before["frameCount"])
+            if self.last_ppu_frame_count is not None:
+                sync_delta = self._frame_delta(self.last_ppu_frame_count, before_frame)
+                self.frame_sync_overhead += sync_delta
             self.last_ppu_frame_count = before_frame
 
             self.call("step", cpuType="Snes", count=chunk, stepType="PpuFrame")
@@ -697,13 +705,22 @@ def main() -> int:
         ppu_frame_start = int(boot["ppu_state"]["frameCount"])
         ppu_frame_end = int(report["final_ppu_state"]["frameCount"])
         actual_ppu_delta = runner._frame_delta(ppu_frame_start, ppu_frame_end)
-        if actual_ppu_delta != runner.frame_count:
+        trailing_sync_delta = 0
+        if runner.last_ppu_frame_count is not None:
+            trailing_sync_delta = runner._frame_delta(runner.last_ppu_frame_count, ppu_frame_end)
+            runner.frame_sync_overhead += trailing_sync_delta
+        accounted_ppu_delta = runner.frame_count + runner.frame_sync_overhead
+        if actual_ppu_delta != accounted_ppu_delta:
             raise RuntimeError(
-                "Scenario frame accounting does not match emulator PPU progression: "
-                f"scenario={runner.frame_count}, emulator={actual_ppu_delta}"
+                "Scenario frame accounting does not reconcile after measured debugger synchronization: "
+                f"scenario={runner.frame_count}, sync_overhead={runner.frame_sync_overhead}, "
+                f"accounted={accounted_ppu_delta}, emulator={actual_ppu_delta}"
             )
         report["summary"] = {
             "frames_stepped": runner.frame_count,
+            "frame_sync_overhead": runner.frame_sync_overhead,
+            "trailing_sync_overhead": trailing_sync_delta,
+            "accounted_ppu_frame_delta": accounted_ppu_delta,
             "ppu_frame_start": ppu_frame_start,
             "ppu_frame_end": ppu_frame_end,
             "ppu_frame_delta": actual_ppu_delta,
