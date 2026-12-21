@@ -1309,6 +1309,30 @@ jobs:
               print(json.dumps(summary, ensure_ascii=False, indent=2))
           PY
 
+      - name: Set up .NET 8 for Mesen2-Diz
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Check out Mesen2-Diz v2.1.1g source for IPC startup audit
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          repository: danielburgess/Mesen2-Diz
+          ref: v2.1.1g
+          path: mesen2-diz-source
+
+      - name: Install Mesen2-Diz Linux GUI runtime dependencies
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libSDL2-2.0-0 libfontconfig1 libfreetype6 libopenal1 unzip
+
+      - name: Run non-blocking Mesen2-Diz read-only IPC probe
+        shell: bash
+        run: |
+          bash .github/scripts/run_mesen2diz_ipc_probe.sh
+
       - name: Push sanitized screenshots, VRA dumps and reports to private Harness
         if: always()
         shell: bash
@@ -1362,6 +1386,7 @@ jobs:
           QA_BRANCH="qa/ruin-arm-worldmap-${GITHUB_RUN_ID}"
           QA_DIR="private-project/nextgen/games/ruin-arm-zhTW/qa_runs/${GITHUB_RUN_ID}-worldmap"
           mkdir -p "$QA_DIR/world-map" "$QA_DIR/name-entry" "$QA_DIR/opening-dialogue" "$QA_DIR/village-npc" "$QA_DIR/dialogue-followthrough" "$QA_DIR/baseline/world-map" "$QA_DIR/baseline/name-entry" "$QA_DIR/baseline/opening-dialogue" "$QA_DIR/baseline/village-npc" "$QA_DIR/baseline/dialogue-followthrough" "$QA_DIR/visual-comparisons/world-map" "$QA_DIR/visual-comparisons/name-entry" "$QA_DIR/visual-comparisons/opening-dialogue" "$QA_DIR/visual-comparisons/village-npc" "$QA_DIR/visual-comparisons/dialogue-followthrough"
+          mkdir -p "$QA_DIR/mesen2-diz"
           mkdir -p "$QA_DIR/input-calibration/world-map-long-chord" "$QA_DIR/input-calibration/world-map-select-held" "$QA_DIR/input-calibration/name-entry-right" "$QA_DIR/input-calibration/name-entry-down"
           mkdir -p "$QA_DIR/input-calibration/world-map-select-pause-then-a" "$QA_DIR/input-calibration/name-entry-popup-step"
           mkdir -p "$QA_DIR/input-calibration/world-map-natural-up-cursor-travel" "$QA_DIR/input-calibration/world-map-natural-right-cursor-travel" "$QA_DIR/input-calibration/world-map-natural-down-cursor-travel" "$QA_DIR/input-calibration/world-map-natural-left-cursor-travel"
@@ -1524,6 +1549,23 @@ jobs:
           cp "$RUNNER_TEMP/dynamic-wram-reference-audit.json" "$QA_DIR/" 2>/dev/null || true
           cp "$RUNNER_TEMP/worldmap-bps-roundtrip-summary.json" "$QA_DIR/" 2>/dev/null || true
           cp "$RUNNER_TEMP/paired-runtime-visual-comparison-summary.json" "$QA_DIR/" 2>/dev/null || true
+          if [ ! -s "$RUNNER_TEMP/mesen2-diz-ipc-probe.json" ]; then
+            printf '%s\n' '{"schema_version":1,"tool":"Mesen2-Diz","probe_status":"not_run_due_to_prior_workflow_failure","safety":{"rom_modified":false,"sram_accessed":false,"write_memory_commands_sent":false}}' > "$RUNNER_TEMP/mesen2-diz-ipc-probe.json"
+          fi
+          cp "$RUNNER_TEMP/mesen2-diz-ipc-probe.json" "$QA_DIR/mesen2-diz/" 2>/dev/null || true
+          cp "$RUNNER_TEMP/mesen2-diz-source-audit.json" "$QA_DIR/mesen2-diz/" 2>/dev/null || true
+          cat > "$QA_DIR/mesen2-diz/pilot-metadata.json" <<'JSON'
+          {
+            "release_tag": "v2.1.1g",
+            "release_asset": "Mesen2-Diz-Linux-x64.zip",
+            "release_asset_sha256": "81a97a6e505848146f4d8a2a8a4f742c8ee74d26d63e948fa2543067e34eea8e",
+            "candidate_sha256": "8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92",
+            "base_rom_sha256": "5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364",
+            "workflow_run_id": "$GITHUB_RUN_ID",
+            "rom_binaries_committed": false,
+            "release_bps_created": false
+          }
+          JSON
           cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-overlay-open-v1.json "$QA_DIR/" 2>/dev/null || true
           cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-name-entry-custom-grid-combined-v1.json "$QA_DIR/" 2>/dev/null || true
           cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-opening-dialogue-sequence-combined-v1.json "$QA_DIR/" 2>/dev/null || true
@@ -1567,6 +1609,8 @@ jobs:
         shell: bash
         run: |
           set +x
+          if [ -f "$RUNNER_TEMP/mesen2-diz.pid" ]; then kill "$(cat "$RUNNER_TEMP/mesen2-diz.pid")" 2>/dev/null || true; fi
+          rm -rf "$RUNNER_TEMP/Mesen2-Diz" "$RUNNER_TEMP/mesen2-diz-xdg" "$RUNNER_TEMP/Mesen2-Diz-Linux-x64.zip" "$RUNNER_TEMP/mesen2-diz.pid" "$RUNNER_TEMP/mesen2-diz-runtime.log"
           rm -f "$RUNNER_TEMP/ruin-arm-base-drive-download" \
             "$RUNNER_TEMP/ruin-arm-candidate-drive-download" \
             "$RUNNER_TEMP/ruin-arm-pristine-japanese.sfc" \
