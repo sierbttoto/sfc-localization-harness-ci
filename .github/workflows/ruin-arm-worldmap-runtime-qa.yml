@@ -1302,14 +1302,11 @@ jobs:
               cp "$source_dir/scene-runtime-manifest.json" "$QA_DIR/input-calibration/$label/" 2>/dev/null || true
             fi
           done
-          for pair in "name-entry-page-cycle:$NAME_PAGE_CYCLE_SRC"; do
-            IFS=: read -r label source_dir <<< "$pair"
-            if [ -d "$source_dir" ]; then
-              cp "$source_dir"/scene-*.png "$QA_DIR/input-calibration/$label/" 2>/dev/null || true
-              cp "$source_dir"/scene-*.vram.bin "$QA_DIR/input-calibration/$label/" 2>/dev/null || true
-              cp "$source_dir/scene-runtime-manifest.json" "$QA_DIR/input-calibration/$label/" 2>/dev/null || true
-            fi
-          done
+          if [ -d "$NAME_PAGE_CYCLE_SRC" ]; then
+            cp "$NAME_PAGE_CYCLE_SRC"/scene-*.png "$QA_DIR/input-calibration/name-entry-page-cycle/" 2>/dev/null || true
+            cp "$NAME_PAGE_CYCLE_SRC"/scene-*.vram.bin "$QA_DIR/input-calibration/name-entry-page-cycle/" 2>/dev/null || true
+            cp "$NAME_PAGE_CYCLE_SRC/scene-runtime-manifest.json" "$QA_DIR/input-calibration/name-entry-page-cycle/" 2>/dev/null || true
+          fi
           for pair in "world-map-select-pause-then-a:$MAP_PAUSE_THEN_A_SRC" "name-entry-popup-step:$NAME_POPUP_STEP_SRC"; do
             IFS=: read -r label source_dir <<< "$pair"
             if [ -d "$source_dir" ]; then
