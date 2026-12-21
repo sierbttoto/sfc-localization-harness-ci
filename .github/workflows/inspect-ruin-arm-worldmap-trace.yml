@@ -21,7 +21,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: sierbttoto/sfc-localization-harness
-          ref: qa/ruin-arm-worldmap-50842988482
+          ref: qa/ruin-arm-worldmap-50851013013
           token: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN }}
           path: private-evidence
 
@@ -34,9 +34,30 @@ jobs:
           import json
           from pathlib import Path
 
-          report_path = Path("private-evidence/nextgen/games/ruin-arm-zhTW/qa_runs/50842988482-worldmap/mesen2-diz/mesen2-diz-worldmap-flag-trace.json.gz")
+          report_path = Path("private-evidence/nextgen/games/ruin-arm-zhTW/qa_runs/50851013013-worldmap/mesen2-diz/mesen2-diz-worldmap-flag-trace.json.gz")
           with gzip.open(report_path, "rt", encoding="utf-8") as stream:
               report = json.load(stream)
+
+          expected_source_slice_sha256 = "b8560253042718d452cde062409f73b40bb116edb5fb90a61a9b98f813e75ec1"
+          import hashlib
+          source_buffer_checks = []
+          for capture in report.get("ppu_layout_captures", []):
+              readback = capture.get("resource_source_buffer_readback", {})
+              raw_hex = readback.get("hex", "")
+              raw_bytes = bytes.fromhex(raw_hex) if raw_hex else b""
+              digest = hashlib.sha256(raw_bytes).hexdigest() if raw_bytes else None
+              source_buffer_checks.append({
+                  "scene": capture.get("scene"),
+                  "address": readback.get("address"),
+                  "length": readback.get("length"),
+                  "reported_sha256": readback.get("sha256"),
+                  "recomputed_sha256": digest,
+                  "matches_pristine_1E00_slice": digest == expected_source_slice_sha256,
+                  "pristine_sha256": expected_source_slice_sha256,
+                  "size_ok": len(raw_bytes) == 0x100,
+                  "first_32_bytes": raw_bytes[:32].hex().upper(),
+                  "last_32_bytes": raw_bytes[-32:].hex().upper(),
+              })
 
           print("TRACE SUMMARY")
           print(json.dumps({
@@ -48,6 +69,37 @@ jobs:
               "event_dropped": report.get("event_dropped"),
               "flag_transition_count": len(report.get("flag_transitions", [])),
               "safety": report.get("safety"),
+              "source_buffer_readback_checks": source_buffer_checks,
+          }, ensure_ascii=False, indent=2))
+
+          ppu_events = report.get("ppu_layout_register_write_events", [])
+          ppu_counts = collections.Counter()
+          ppu_scene_counts = collections.Counter()
+          ppu_latest = {}
+          for event in ppu_events:
+              try:
+                  address = num(event.get("address")) & 0xFFFF
+              except (TypeError, ValueError):
+                  continue
+              ppu_counts["REG_%04X" % address] += 1
+              scene = str(event.get("scene"))
+              ppu_scene_counts[scene] += 1
+              ppu_latest[(scene, address)] = {
+                  "value": event.get("value"),
+                  "frame": event.get("frame_after_step_chunk"),
+                  "step": event.get("scenario_step_index"),
+                  "masterClock": event.get("masterClock"),
+              }
+          print("\\nPPU CONFIGURATION WRITE EVENTS")
+          print(json.dumps({
+              "event_count": len(ppu_events),
+              "counts_by_register": dict(sorted(ppu_counts.items())),
+              "counts_by_scene": ppu_scene_counts.most_common(),
+              "latest_values_by_scene": [
+                  {"scene": scene, "register": "REG_%04X" % address, **value}
+                  for (scene, address), value in sorted(ppu_latest.items())
+              ],
+              "last_80_events": ppu_events[-80:],
           }, ensure_ascii=False, indent=2))
 
           print("\\nPPU LAYOUT CAPTURES")
