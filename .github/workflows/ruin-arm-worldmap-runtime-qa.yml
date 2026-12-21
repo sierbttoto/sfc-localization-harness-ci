@@ -1,6 +1,9 @@
 name: Private Ruin Arm World Map Snes9x QA
 
 on:
+  push:
+    paths:
+      - ".github/dispatch-ruin-arm-runtime-qa"
   workflow_dispatch:
     inputs:
       candidate_sha256:
