@@ -284,11 +284,11 @@ def reconstruct_flag_transitions(initial: dict[str, int], events: list[dict[str,
             value = parse_number(event.get("value", 0))
         except (TypeError, ValueError):
             continue
-        if not (FLAG_START <= offset <= FLAG_END):
+        if offset > FLAG_END or offset + max(1, min(width, 2)) - 1 < FLAG_START:
             continue
         for byte_index in range(max(1, min(width, 2))):
             byte_offset = offset + byte_index
-            if byte_offset > FLAG_END:
+            if not (FLAG_START <= byte_offset <= FLAG_END):
                 continue
             key = f"$7E{byte_offset:04X}"
             new_value = (value >> (8 * byte_index)) & 0xFF
@@ -317,6 +317,7 @@ def main() -> int:
     parser.add_argument("--pipe-name", default="RuinArmMesen2DizProbe")
     parser.add_argument("--timeout-seconds", type=int, default=45)
     parser.add_argument("--frame-chunk", type=int, default=300)
+    parser.add_argument("--save-data-sandbox", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
 
@@ -325,6 +326,13 @@ def main() -> int:
         raise SystemExit(f"ROM SHA-256 mismatch: {actual_sha}")
     if actual_sha != APPROVED_CANDIDATE:
         raise SystemExit("Natural world-map trace is restricted to the approved combined candidate ROM.")
+    sandbox = args.save_data_sandbox.resolve()
+    runner_temp = Path(os.environ.get("RUNNER_TEMP", "")).resolve()
+    if not runner_temp.is_dir() or not sandbox.is_relative_to(runner_temp):
+        raise SystemExit("Save-data sandbox must be inside RUNNER_TEMP.")
+    sandbox.mkdir(parents=True, exist_ok=True)
+    if any(sandbox.iterdir()):
+        raise SystemExit("Save-data sandbox must be empty before Mesen2-Diz starts.")
     scenario = json.loads(args.scenario.read_text(encoding="utf-8"))
     if scenario.get("candidate_sha256", "").lower() != actual_sha:
         raise SystemExit("Scenario candidate hash does not match the ROM.")
@@ -350,12 +358,15 @@ def main() -> int:
             "frame_chunk": args.frame_chunk,
             "rom_write_steps": 0,
             "wram_write_steps": 0,
+            "save_data_sandbox_name": sandbox.name,
         },
         "safety": {
             "rom_modified": False,
             "wram_write_commands_sent": False,
             "cpu_register_mutations_sent": False,
-            "sram_commands_sent": False,
+            "sram_ipc_commands_sent": False,
+            "persistent_sram_untouched": True,
+            "temporary_save_data_sandbox_used": True,
             "save_state_commands_sent": False,
             "cheat_commands_sent": False,
             "controller_input_overrides_sent": False,
@@ -403,8 +414,8 @@ def main() -> int:
             "watchCpuMemory",
             cpuType="Snes",
             ranges=[{
-                "start": "$7E1CB1",
-                "end": "$7E1CB4",
+                "start": "$7E1CB0",
+                "end": "$7E1CB5",
                 "ops": ["write"],
                 "sampleRate": 1,
             }],
@@ -479,6 +490,20 @@ def main() -> int:
             report["safety"]["all_controller_inputs_released"] = not runner.input_override_active
         client.close()
 
+    sandbox_files = []
+    for item in sorted(sandbox.iterdir()):
+        if item.is_file():
+            sandbox_files.append({
+                "name": item.name,
+                "size_bytes": item.stat().st_size,
+                "sha256": sha256_file(item),
+            })
+    report["save_data_sandbox"] = {
+        "temporary_only": True,
+        "path_is_under_runner_temp": sandbox.is_relative_to(runner_temp),
+        "files_created": sandbox_files,
+        "cleanup_required": True,
+    }
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({
