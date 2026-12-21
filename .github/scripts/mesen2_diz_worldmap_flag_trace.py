@@ -312,13 +312,37 @@ class TraceRunner:
             raise ValueError("Frame count cannot be negative.")
         while remaining > 0:
             chunk = min(remaining, self.frame_chunk)
-            if self.last_ppu_frame_count is None:
-                initial = self.call("getPpuState", cpuType="Snes").get("data", {})
-                if initial.get("frameCount") is None:
-                    raise RuntimeError(f"Mesen2-Diz did not report a PPU frame counter: {initial}")
-                self.last_ppu_frame_count = int(initial["frameCount"])
 
-            before_frame = self.last_ppu_frame_count
+            # A completed PPU step leaves Mesen's debugger paused. The public
+            # resume command clears that completed request and resumes both the
+            # debugger and emulation thread. Re-arm the next PPU step only after
+            # the emulator reports that it is running; otherwise a second
+            # DebugApi.Step can be acknowledged while the emulation thread is
+            # still parked at the previous pause.
+            pause_state = self.call("isPaused").get("data", {})
+            if bool(pause_state.get("paused")):
+                self.call("resume")
+                resume_deadline = time.monotonic() + min(10.0, self.step_timeout_seconds)
+                while time.monotonic() < resume_deadline:
+                    pause_state = self.call("isPaused").get("data", {})
+                    if not bool(pause_state.get("paused")):
+                        break
+                    time.sleep(0.01)
+                else:
+                    raise TimeoutError(
+                        "Mesen2-Diz did not resume before the next PPU step; "
+                        f"pause_state={pause_state}"
+                    )
+
+            # Rebase immediately before arming the next step. Resuming can
+            # advance the live PPU counter by a fraction of a frame before the
+            # debugger's safe-instruction break is acquired.
+            before = self.call("getPpuState", cpuType="Snes").get("data", {})
+            if before.get("frameCount") is None:
+                raise RuntimeError(f"Mesen2-Diz did not report a PPU frame counter: {before}")
+            before_frame = int(before["frameCount"])
+            self.last_ppu_frame_count = before_frame
+
             self.call("step", cpuType="Snes", count=chunk, stepType="PpuFrame")
             deadline = time.monotonic() + self.step_timeout_seconds
             last_ppu: dict[str, Any] = {}
@@ -333,9 +357,12 @@ class TraceRunner:
                 if actual_delta >= chunk and bool(last_pause.get("paused")):
                     break
                 time.sleep(0.02)
-            if actual_delta != chunk or not bool(last_pause.get("paused")):
+            # The safe-instruction break can be acquired just after a VBlank
+            # frame-counter edge. In that case the commanded PPU duration is
+            # still exact, but the coarse frame counter reports one extra edge.
+            if not (chunk <= actual_delta <= chunk + 1) or not bool(last_pause.get("paused")):
                 raise TimeoutError(
-                    "Mesen2-Diz frame step did not complete exactly; "
+                    "Mesen2-Diz frame step did not complete within the expected frame window; "
                     f"requested={chunk}, actual={actual_delta}, paused={last_pause.get('paused')}, "
                     f"ppu={last_ppu}"
                 )
