@@ -1585,7 +1585,15 @@ jobs:
           if [ ! -s "$RUNNER_TEMP/mesen2-diz-worldmap-flag-trace.json" ]; then
             printf '%s\n' '{"schema_version":1,"tool":"Mesen2-Diz","probe_status":"not_run","failure":"Natural world-map flag trace did not produce a report.","safety":{"rom_modified":false,"wram_write_commands_sent":false,"cpu_register_mutations_sent":false,"all_controller_inputs_released":true}}' > "$RUNNER_TEMP/mesen2-diz-worldmap-flag-trace.json"
           fi
-          cp "$RUNNER_TEMP/mesen2-diz-worldmap-flag-trace.json" "$QA_DIR/mesen2-diz/" 2>/dev/null || true
+          # Keep the complete trace but gzip it before committing; raw JSON can exceed GitHub's 100 MB file limit.
+          TRACE_JSON_GZ="$QA_DIR/mesen2-diz/mesen2-diz-worldmap-flag-trace.json.gz"
+          gzip -9 -c "$RUNNER_TEMP/mesen2-diz-worldmap-flag-trace.json" > "$TRACE_JSON_GZ"
+          TRACE_GZ_BYTES="$(stat -c '%s' "$TRACE_JSON_GZ")"
+          if [ "$TRACE_GZ_BYTES" -ge 90000000 ]; then
+            echo "::error::Compressed Mesen2-Diz trace is still too large to commit safely ($TRACE_GZ_BYTES bytes)."
+            exit 1
+          fi
+          echo "Compressed full Mesen2-Diz trace: $TRACE_GZ_BYTES bytes."
           if [ -d "$RUNNER_TEMP/worldmap-overview-tile-atlases" ]; then
             cp "$RUNNER_TEMP/worldmap-overview-tile-atlases/"* "$QA_DIR/mesen2-diz/" 2>/dev/null || true
           fi
