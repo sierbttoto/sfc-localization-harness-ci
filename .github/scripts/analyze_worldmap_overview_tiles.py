@@ -102,6 +102,93 @@ def decode_planar_tile(raw: bytes, bpp: int) -> list[list[int]]:
     return rows
 
 
+def encode_planar_tile(rows: list[list[int]], bpp: int) -> bytes:
+    """Encode an 8x8 pixel matrix into SNES planar tile bytes."""
+    if bpp not in {2, 4, 8}:
+        raise ValueError(f"Unsupported SNES tile depth: {bpp}")
+    if len(rows) != 8 or any(len(row) != 8 for row in rows):
+        raise ValueError("Expected an 8x8 pixel matrix")
+    limit = 1 << bpp
+    if any(pixel < 0 or pixel >= limit for row in rows for pixel in row):
+        raise ValueError(f"Pixel values must be in the range 0..{limit - 1}")
+    raw = bytearray(bpp * 8)
+    for y in range(8):
+        for plane in range(bpp):
+            byte_index = (plane // 2) * 16 + y * 2 + (plane & 1)
+            value = 0
+            for x in range(8):
+                value |= ((rows[y][x] >> plane) & 1) << (7 - x)
+            raw[byte_index] = value
+    return bytes(raw)
+
+
+def flip_tile_pixels(rows: list[list[int]], *, horizontal: bool = False,
+                     vertical: bool = False) -> list[list[int]]:
+    """Return a copied SNES tile pixel matrix with optional axis flips."""
+    result = [list(row) for row in rows]
+    if horizontal:
+        result = [list(reversed(row)) for row in result]
+    if vertical:
+        result.reverse()
+    return result
+
+
+def build_static_4bpp_tile_lookup(static_worldmap_resource: bytes) -> dict[str, Any]:
+    """Index all 288 overview 4bpp tiles, including their H/V-flipped forms."""
+    tile_bytes = 32
+    region = static_worldmap_resource[:WORLD_MAP_4BPP_TILE_REGION_BYTES]
+    if len(region) != WORLD_MAP_4BPP_TILE_REGION_BYTES:
+        raise ValueError(
+            "Static world-map 4bpp tile region must contain exactly 0x2400 bytes"
+        )
+    exact: dict[str, list[int]] = {}
+    flipped: dict[str, list[dict[str, Any]]] = {}
+    for tile_index in range(WORLD_MAP_4BPP_TILE_REGION_BYTES // tile_bytes):
+        raw = region[tile_index * tile_bytes:(tile_index + 1) * tile_bytes]
+        digest = hashlib.sha256(raw).hexdigest()
+        exact.setdefault(digest, []).append(tile_index)
+        pixels = decode_planar_tile(raw, 4)
+        for horizontal, vertical, name in (
+            (True, False, "horizontal"),
+            (False, True, "vertical"),
+            (True, True, "horizontal+vertical"),
+        ):
+            transformed = encode_planar_tile(
+                flip_tile_pixels(pixels, horizontal=horizontal, vertical=vertical), 4
+            )
+            transformed_hash = hashlib.sha256(transformed).hexdigest()
+            flipped.setdefault(transformed_hash, []).append({
+                "tile_index": tile_index,
+                "transform": name,
+            })
+    return {
+        "tile_count": WORLD_MAP_4BPP_TILE_REGION_BYTES // tile_bytes,
+        "exact": exact,
+        "flipped": flipped,
+    }
+
+
+def compare_4bpp_tile_to_static_resource(
+    raw: bytes, tile_index: int, lookup: dict[str, Any]
+) -> dict[str, Any]:
+    """Compare a live 4bpp tile by same index and across the full static tile bank."""
+    if len(raw) != 32:
+        raise ValueError("A 4bpp SNES tile must contain 32 bytes")
+    digest = hashlib.sha256(raw).hexdigest()
+    same_index = digest in lookup["exact"].get(digest, [])  # overwritten below with the proper index test
+    exact_indices = list(lookup["exact"].get(digest, []))
+    flip_matches = list(lookup["flipped"].get(digest, []))
+    return {
+        "same_index_match": tile_index in exact_indices,
+        "same_index_tile_index": tile_index,
+        "exact_source_tile_indices": exact_indices,
+        "flip_source_tile_matches": flip_matches,
+        "any_exact_match": bool(exact_indices),
+        "any_flip_match": bool(flip_matches),
+        "any_match": bool(exact_indices or flip_matches),
+    }
+
+
 def png_chunk(kind: bytes, data: bytes) -> bytes:
     return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
 
@@ -132,6 +219,7 @@ def draw_hex_label(pixels: list[list[tuple[int, int, int]]], x0: int, y0: int, v
 def build_layer_atlas(
     vram: bytes, layer: dict[str, Any], tilemap: dict[str, Any], output_dir: Path,
     scene_slug: str, static_worldmap_resource: bytes,
+    static_4bpp_lookup: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     layer_id = int(layer.get("layer", 0) or 0)
     bpp = int(layer.get("bpp", 0) or 0)
@@ -196,21 +284,45 @@ def build_layer_atlas(
                         canvas[cell_y + 1 + y * 2 + dy][cell_x + x * 2 + dx] = rgb
         draw_hex_label(canvas, cell_x + 1, cell_y + 18, tile_index)
         runtime_offset = char_base_word * 2 + tile_index * tile_bytes
-        static_offset = tile_index * tile_bytes
         static_match = None
-        if bpp == 4 and static_offset + tile_bytes <= WORLD_MAP_4BPP_TILE_REGION_BYTES:
-            static_tile = static_worldmap_resource[static_offset:static_offset + tile_bytes]
-            static_match = raw == static_tile
+        static_comparison = None
+        if bpp == 4 and static_4bpp_lookup is not None:
+            static_comparison = compare_4bpp_tile_to_static_resource(
+                raw, tile_index, static_4bpp_lookup
+            )
+            static_match = static_comparison["same_index_match"]
         tile_summary.append({
             "tile_index": tile_index,
             "vram_byte_offset": runtime_offset,
             "raw_tile_sha256": digest,
             "nonzero_pixels": ink_pixels,
+            # Backward-compatible name: this is specifically a same-index check.
             "matches_decompressed_worldmap_4bpp_tile": static_match,
+            "static_resource_comparison": static_comparison,
         })
 
     image_path = output_dir / f"{scene_slug}-bg{layer_id}-bpp{bpp}-tiles.png"
     write_png(image_path, width, height, canvas)
+    same_index_matches = sum(
+        1 for item in tile_summary
+        if item["static_resource_comparison"] is not None
+        and item["static_resource_comparison"]["same_index_match"]
+    )
+    global_exact_matches = sum(
+        1 for item in tile_summary
+        if item["static_resource_comparison"] is not None
+        and item["static_resource_comparison"]["any_exact_match"]
+    )
+    global_flip_matches = sum(
+        1 for item in tile_summary
+        if item["static_resource_comparison"] is not None
+        and item["static_resource_comparison"]["any_flip_match"]
+    )
+    global_any_matches = sum(
+        1 for item in tile_summary
+        if item["static_resource_comparison"] is not None
+        and item["static_resource_comparison"]["any_match"]
+    )
     return {
         "layer": layer_id,
         "bpp": bpp,
@@ -221,8 +333,13 @@ def build_layer_atlas(
         "unique_tile_count": len(decoded),
         "skipped_out_of_vram_tile_ids": skipped,
         "atlas_png": image_path.name,
-        "static_4bpp_resource_match_count": sum(1 for item in tile_summary if item["matches_decompressed_worldmap_4bpp_tile"] is True),
-        "static_4bpp_resource_mismatch_count": sum(1 for item in tile_summary if item["matches_decompressed_worldmap_4bpp_tile"] is False),
+        "static_4bpp_same_index_match_count": same_index_matches if bpp == 4 else None,
+        "static_4bpp_same_index_mismatch_count": len(decoded) - same_index_matches if bpp == 4 else None,
+        "static_4bpp_global_exact_match_count": global_exact_matches if bpp == 4 else None,
+        "static_4bpp_global_flip_match_count": global_flip_matches if bpp == 4 else None,
+        "static_4bpp_global_any_match_count": global_any_matches if bpp == 4 else None,
+        "static_4bpp_global_unmatched_count": len(decoded) - global_any_matches if bpp == 4 else None,
+        "static_4bpp_tile_bank_count": static_4bpp_lookup["tile_count"] if bpp == 4 and static_4bpp_lookup else None,
         "latin_label_tile_occurrences": {
             f"{tile:03X}": positions for tile, positions in sorted(entry_occurrences.items())
         },
@@ -246,6 +363,7 @@ def main() -> int:
     if static_sha != WORLD_MAP_RESOURCE_EXPECTED_SHA256:
         raise SystemExit(f"World-map resource SHA-256 mismatch: {static_sha}")
     args.out_dir.mkdir(parents=True, exist_ok=True)
+    static_4bpp_lookup = build_static_4bpp_tile_lookup(static_resource)
     results = []
     for capture in report.get("ppu_layout_captures", []) or []:
         vram_name = capture.get("vram_file")
@@ -267,7 +385,7 @@ def main() -> int:
                 continue
             layer_results.append(build_layer_atlas(
                 vram, layer, tilemap.get("data", {}), args.out_dir,
-                scene_slug, static_resource,
+                scene_slug, static_resource, static_4bpp_lookup,
             ))
         results.append({
             "scene": capture.get("scene"),
@@ -292,7 +410,7 @@ def main() -> int:
             "candidate_latin_tile_range": [f"0x{LATIN_LABEL_TILE_FIRST:03X}", f"0x{LATIN_LABEL_TILE_END - 1:03X}"],
         },
         "captures": results,
-        "note": "Tile atlases are grayscale diagnostic renderings of live VRAM tiles. The report also compares 4bpp runtime tiles to the decompressed ROM resource and lists map coordinates using candidate Latin glyph tile IDs. Exact glyph placement still requires semantic review.",
+        "note": "Tile atlases are grayscale diagnostic renderings of live VRAM tiles. For BG1 4bpp, each live tile is compared both at the same index and against all 288 decompressed static resource tiles, including horizontal/vertical flips. A same-index mismatch alone is not evidence of a resource mismatch. BG map coordinates and candidate Latin glyph tile IDs are also recorded; exact glyph placement still requires semantic review.",
     }
     path = args.out_dir / "worldmap-overview-tile-atlas-report.json"
     path.write_text(json.dumps(output, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
