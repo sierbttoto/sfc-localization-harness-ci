@@ -23,3 +23,6 @@ Correction: restore the first location's $7E:800C == $0101 wram_expect immediate
 New diagnostic: save a one-frame No-state screenshot immediately after RIGHT and the $7E:800C assertion, before the 44-frame settle period. This captures the renderer while the $7E:008A bit-2 gate may still be active. Keep the later 44-frame read-only captures and No screenshot. No new WRAM writes.
 Base SHA-256: 5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364
 Candidate SHA-256: 8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92
+
+
+Requested: candidate-only final diagnostic run. Execute the WRAM-seeded 13-location world-map card and Yes/No tour plus the custom-name grid and popup-step calibration on the exact combined candidate. Skip Japanese-base replay and all original-vs-Chinese screenshot comparison steps; user has already manually played the candidate and reports normal gameplay. Keep candidate SHA-256 8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92. Save only candidate PNG/VRA/manifests and QA summaries to the private Harness. No ROM/BPS/SRAM/save-state files in Git; no ROM writes or release BPS creation.
