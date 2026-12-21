@@ -40,3 +40,8 @@ Regression fix: align the first-location settle flag assertion with the establis
 Scenario: nextgen/games/ruin-arm-zhTW/qa/ruin-arm-natural-map-travel-card-v1.json
 Base SHA-256: 5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364
 Candidate SHA-256: 8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92
+Requested: test whether a second A from the naturally opened Arff location information card opens the travel confirmation prompt, then probe UP/RIGHT/DOWN/LEFT independently and capture the natural location index after each direction.
+Scenario: nextgen/games/ruin-arm-zhTW/qa/ruin-arm-natural-map-travel-card-v2.json
+Base SHA-256: 5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364
+Candidate SHA-256: 8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92
+Purpose: use the successful natural story/prologue route; no WRAM writes or seeded flags. Read-only captures only. Preserve PNG/VRA/manifest in private Harness; do not modify ROM or persistent SRAM/save data.
