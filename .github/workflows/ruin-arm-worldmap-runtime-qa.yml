@@ -107,6 +107,7 @@ jobs:
           game = Path("private-project/nextgen/games/ruin-arm-zhTW")
           combined = json.loads((game / "analysis/name-entry-worldmap-combined-candidate-2026-12-20.json").read_text(encoding="utf-8"))
           scenario = json.loads((game / "qa/ruin-arm-worldmap-overlay-open-v1.json").read_text(encoding="utf-8"))
+          direct_map_tour = json.loads((game / "qa/ruin-arm-worldmap-direct-card-tour-v1.json").read_text(encoding="utf-8"))
           name_entry_scenario = json.loads((game / "qa/ruin-arm-name-entry-custom-grid-combined-v1.json").read_text(encoding="utf-8"))
           opening_scenario = json.loads((game / "qa/ruin-arm-opening-dialogue-sequence-combined-v1.json").read_text(encoding="utf-8"))
           npc_scenario = json.loads((game / "qa/ruin-arm-first-village-npc-scan-combined-v1.json").read_text(encoding="utf-8"))
@@ -122,6 +123,10 @@ jobs:
               errors.append("World-map scene script is not bound to the requested candidate SHA-256.")
           if scenario.get("base_rom_sha256", "").lower() != expected_base:
               errors.append("World-map scene script is not bound to the requested base ROM SHA-256.")
+          if direct_map_tour.get("candidate_sha256", "").lower() != expected_candidate:
+              errors.append("Direct WRAM-seeded map-card tour is not bound to the requested candidate SHA-256.")
+          if direct_map_tour.get("base_rom_sha256", "").lower() != expected_base:
+              errors.append("Direct WRAM-seeded map-card tour is not bound to the requested base ROM SHA-256.")
           if name_entry_scenario.get("candidate_sha256", "").lower() != expected_candidate:
               errors.append("Custom-name grid scene script is not bound to the requested candidate SHA-256.")
           if name_entry_scenario.get("base_rom_sha256", "").lower() != expected_base:
@@ -164,6 +169,31 @@ jobs:
           if missing:
               errors.append("World-map scenario is missing expected checkpoints: " + ", ".join(missing))
 
+          direct_map_scenes = {step.get("scene") for step in direct_map_tour.get("steps", []) if step.get("scene")}
+          direct_map_required = {
+              "world_map_overview", "world_map_overview_restored",
+              *{f"world_map_location_{i:02d}_{choice}" for i in range(1, 14) for choice in ("yes", "no")}
+          }
+          missing_direct_map = sorted(direct_map_required - direct_map_scenes)
+          if missing_direct_map:
+              errors.append("Direct map-card tour is missing expected checkpoints: " + ", ".join(missing_direct_map))
+          direct_writes = [step for step in direct_map_tour.get("steps", []) if step.get("action") == "wram_write"]
+          if len(direct_writes) != 19:
+              errors.append(f"Direct map-card tour must contain 19 guarded WRAM writes; found {len(direct_writes)}.")
+          expected_seed = [
+              ("$7E1CB1", 255, 1), ("$7E1CB2", 255, 1),
+              ("$7E1CB3", 255, 1), ("$7E1CB4", 255, 1),
+              ("$7E03E8", 1, 1), ("$7E0380", 0x1B, 1),
+          ]
+          actual_seed = [
+              (str(step.get("address")), step.get("value"), step.get("width", 1))
+              for step in direct_writes[:6]
+          ]
+          if actual_seed != expected_seed:
+              errors.append("Direct map-card tour does not use the documented runtime-only map flags/mode seed.")
+          if [step.get("value") for step in direct_writes[6:]] != [i * 2 for i in range(13)]:
+              errors.append("Direct map-card tour must select exactly the 13 documented location indices 0..24.")
+
           name_entry_checkpoints = {step.get("scene") for step in name_entry_scenario.get("steps", []) if step.get("scene")}
           name_entry_required = {
               "hero_name_prompt", "hero_custom_name_option_selected", "hero_name_symbol_grid",
@@ -181,6 +211,7 @@ jobs:
                   print(" - " + error)
               raise SystemExit(1)
           print(f"Candidate binding passed. World-map scenario contains {len(checkpoints)} named checkpoints.")
+          print(f"Direct WRAM-seeded map-card tour contains {len(direct_map_scenes)} checkpoints and 13 Yes/No pairs.")
           print(f"Custom-name grid scenario contains {len(name_entry_checkpoints)} named checkpoints.")
           print(f"Opening dialogue scenario contains {sum(bool(step.get('scene')) for step in opening_scenario.get('steps', []))} named checkpoints.")
           print(f"First-village NPC scan contains {sum(bool(step.get('scene')) for step in npc_scenario.get('steps', []))} named checkpoints.")
@@ -419,6 +450,16 @@ jobs:
             --out "$RUNNER_TEMP/ruin-arm-worldmap-scenes" \
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256" \
             > "$RUNNER_TEMP/worldmap-scene-run-summary.json"
+
+      - name: Run WRAM-seeded 13-location card and Yes/No tour on the exact combined candidate
+        env:
+          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
+        run: |
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py \
+            --rom "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
+            --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-direct-card-tour-v1.json \
+            --out "$RUNNER_TEMP/ruin-arm-worldmap-direct-card-tour" \
+            --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
       - name: Run world-map longer simultaneous SELECT+A calibration
         env:
@@ -884,7 +925,8 @@ jobs:
           MAP_FULL_DIALOGUE_NORTH_SRC="$RUNNER_TEMP/ruin-arm-worldmap-after-full-village-dialogue-north"
           MAP_EXTENDED_DIALOGUE_NORTH_SRC="$RUNNER_TEMP/ruin-arm-worldmap-extended-dialogue-drain-north"
           MAP_PROLOGUE_DIALOGUE_NORTH_SRC="$RUNNER_TEMP/ruin-arm-worldmap-prologue-dialogue-drain-north-v2"
-          if { [ ! -d "$WORLD_SRC" ] || [ ! -f "$WORLD_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NAME_SRC" ] || [ ! -f "$NAME_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$OPEN_SRC" ] || [ ! -f "$OPEN_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NPC_SRC" ] || [ ! -f "$NPC_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$FOLLOW_SRC" ] || [ ! -f "$FOLLOW_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_CHORD_SRC" ] || [ ! -f "$MAP_CHORD_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_SELECT_HELD_SRC" ] || [ ! -f "$MAP_SELECT_HELD_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NAME_RIGHT_SRC" ] || [ ! -f "$NAME_RIGHT_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NAME_DOWN_SRC" ] || [ ! -f "$NAME_DOWN_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_PAUSE_THEN_A_SRC" ] || [ ! -f "$MAP_PAUSE_THEN_A_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NAME_POPUP_STEP_SRC" ] || [ ! -f "$NAME_POPUP_STEP_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_ARFF_UP_SRC" ] || [ ! -f "$MAP_ARFF_UP_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_ARFF_DOWN_SRC" ] || [ ! -f "$MAP_ARFF_DOWN_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_ARFF_LEFT_SRC" ] || [ ! -f "$MAP_ARFF_LEFT_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_ARFF_RIGHT_SRC" ] || [ ! -f "$MAP_ARFF_RIGHT_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_BORGAN_NORTH_SRC" ] || [ ! -f "$MAP_BORGAN_NORTH_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_FULL_DIALOGUE_NORTH_SRC" ] || [ ! -f "$MAP_FULL_DIALOGUE_NORTH_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_EXTENDED_DIALOGUE_NORTH_SRC" ] || [ ! -f "$MAP_EXTENDED_DIALOGUE_NORTH_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_PROLOGUE_DIALOGUE_NORTH_SRC" ] || [ ! -f "$MAP_PROLOGUE_DIALOGUE_NORTH_SRC/scene-runtime-manifest.json" ]; }; then
+          MAP_DIRECT_CARD_TOUR_SRC="$RUNNER_TEMP/ruin-arm-worldmap-direct-card-tour"
+          if { [ ! -d "$WORLD_SRC" ] || [ ! -f "$WORLD_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NAME_SRC" ] || [ ! -f "$NAME_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$OPEN_SRC" ] || [ ! -f "$OPEN_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NPC_SRC" ] || [ ! -f "$NPC_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$FOLLOW_SRC" ] || [ ! -f "$FOLLOW_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_CHORD_SRC" ] || [ ! -f "$MAP_CHORD_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_SELECT_HELD_SRC" ] || [ ! -f "$MAP_SELECT_HELD_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NAME_RIGHT_SRC" ] || [ ! -f "$NAME_RIGHT_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NAME_DOWN_SRC" ] || [ ! -f "$NAME_DOWN_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_PAUSE_THEN_A_SRC" ] || [ ! -f "$MAP_PAUSE_THEN_A_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NAME_POPUP_STEP_SRC" ] || [ ! -f "$NAME_POPUP_STEP_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_ARFF_UP_SRC" ] || [ ! -f "$MAP_ARFF_UP_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_ARFF_DOWN_SRC" ] || [ ! -f "$MAP_ARFF_DOWN_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_ARFF_LEFT_SRC" ] || [ ! -f "$MAP_ARFF_LEFT_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_ARFF_RIGHT_SRC" ] || [ ! -f "$MAP_ARFF_RIGHT_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_BORGAN_NORTH_SRC" ] || [ ! -f "$MAP_BORGAN_NORTH_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_FULL_DIALOGUE_NORTH_SRC" ] || [ ! -f "$MAP_FULL_DIALOGUE_NORTH_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_EXTENDED_DIALOGUE_NORTH_SRC" ] || [ ! -f "$MAP_EXTENDED_DIALOGUE_NORTH_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_PROLOGUE_DIALOGUE_NORTH_SRC" ] || [ ! -f "$MAP_PROLOGUE_DIALOGUE_NORTH_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$MAP_DIRECT_CARD_TOUR_SRC" ] || [ ! -f "$MAP_DIRECT_CARD_TOUR_SRC/scene-runtime-manifest.json" ]; }; then
             echo "No world-map or custom-name runtime evidence was produced; skipping private evidence commit."
             exit 0
           fi
