@@ -119,10 +119,16 @@ class MesenFrameSynchronizationTests(unittest.TestCase):
         self.assertEqual(runner.last_ppu_frame_count, 100)
         self.assertEqual(client.commands.count("step"), 3)
         self.assertEqual(client.commands.count("resume"), 3)
+        last_step = -1
         for index, command in enumerate(client.commands):
             if command == "step":
-                self.assertIn("resume", client.commands[:index])
-        self.assertEqual(client.commands.count("isPaused"), 6)
+                last_resume = max(
+                    (position for position, name in enumerate(client.commands[:index]) if name == "resume"),
+                    default=-1,
+                )
+                self.assertGreater(last_resume, last_step)
+                last_step = index
+        self.assertEqual(client.commands.count("isPaused"), 9)
 
     def test_step_frames_fails_when_emulator_does_not_advance(self) -> None:
         client = FakeIpcClient(advance_steps=False)
