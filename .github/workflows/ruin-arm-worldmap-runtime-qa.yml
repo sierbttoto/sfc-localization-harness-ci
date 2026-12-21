@@ -206,18 +206,27 @@ jobs:
 
           direct_captures = [step for step in direct_map_tour.get("steps", []) if step.get("action") == "wram_capture"]
           direct_capture_labels = [step.get("label") for step in direct_captures]
-          expected_capture_labels = [
-              label
-              for index in range(1, 14)
-              for label in (f"choice_{index:02d}_before_right", f"choice_{index:02d}_after_right")
-          ]
+          expected_capture_labels = []
+          for index in range(1, 14):
+              expected_capture_labels.append(f"choice_{index:02d}_before_right")
+              if index == 1:
+                  expected_capture_labels.append("flag_008a_before_right")
+              expected_capture_labels.append(f"choice_{index:02d}_after_right")
+              if index == 1:
+                  expected_capture_labels.append("flag_008a_after_right")
           if direct_capture_labels != expected_capture_labels:
               errors.append("Direct map-card tour must capture $7E:800C immediately before and after RIGHT for all 13 locations.")
           if any(
-              step.get("address") != "$7E800C" or step.get("width") != 2
-              for step in direct_captures
+              (step.get("address") != "$7E800C" or step.get("width") != 2)
+              for step in direct_captures if str(step.get("label", "")).startswith("choice_")
           ):
-              errors.append("Direct map-card WRAM captures must use the guarded $7E:800C 16-bit read window.")
+              errors.append("Direct map-card choice captures must use the guarded $7E:800C 16-bit read window.")
+          flag_captures = [step for step in direct_captures if str(step.get("label", "")).startswith("flag_008a_")]
+          if [(step.get("address"), step.get("width"), step.get("label")) for step in flag_captures] != [
+              ("$7E008A", 1, "flag_008a_before_right"),
+              ("$7E008A", 1, "flag_008a_after_right"),
+          ]:
+              errors.append("Direct map-card tour must read-only capture $7E:008A around the first RIGHT input.")
 
           name_entry_checkpoints = {step.get("scene") for step in name_entry_scenario.get("steps", []) if step.get("scene")}
           name_entry_required = {
