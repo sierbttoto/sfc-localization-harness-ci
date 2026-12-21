@@ -99,6 +99,10 @@ class FakeIpcClient:
             data = {"bytes": [0] * 65536, "wordAddress": 0, "wordCount": 32768}
         elif name == "getOam":
             data = {"raw": [0] * 544, "oamMode": 0, "sprites": []}
+        elif name == "readMemory":
+            address = int(str(arguments.get("address", "0")).replace("0x", ""), 16)
+            length = int(arguments.get("length", 0))
+            data = {"bytes": [(address + i) & 0xFF for i in range(length)]}
         else:
             data = {}
         return {"success": True, "data": data}
@@ -166,6 +170,9 @@ class MesenFrameSynchronizationTests(unittest.TestCase):
             {"start": "$7E1CB0", "end": "$7E1CB5", "ops": ["write"], "sampleRate": 1},
             ranges,
         )
+        for expected in MODULE.PPU_LAYOUT_REGISTER_WATCH_RANGES:
+            self.assertIn(expected, ranges)
+        self.assertIn("$7F1E00", MODULE.ALLOWED_WRAM_ADDRESSES)
 
     def test_dma_register_event_filter_keeps_only_relevant_register_writes(self) -> None:
         events = [
@@ -186,6 +193,25 @@ class MesenFrameSynchronizationTests(unittest.TestCase):
             ["$00420B", "0x004300", "004370", "$002116", "$002118", "$002119", "80:420B"],
         )
         self.assertIs(selected[0], events[0])
+        ppu_events = [
+            {"address": "$002101"}, {"address": "$002107"}, {"address": "$00210C"},
+            {"address": "$00212C"}, {"address": "$002131"}, {"address": "$002116"},
+        ]
+        selected_ppu = MODULE.select_dma_register_write_events(ppu_events)
+        self.assertEqual([item["address"] for item in selected_ppu], [
+            "$002101", "$002107", "$00210C", "$00212C", "$002131",
+        ])
+
+    def test_wram_bank_7f_read_uses_second_64k_of_snes_work_ram(self) -> None:
+        client = FakeIpcClient()
+        runner = TraceRunner(client, frame_chunk=3)
+        result = runner.read_wram("$7F1E00", 0x100)
+        command = next(item for item in runner.commands if item["command"] == "readMemory")
+        self.assertEqual(command["response"]["data"]["bytes"][0], 0x00)
+        self.assertEqual(command["response"]["data"]["bytes"][1], 0x01)
+        self.assertEqual(command["response"]["data"]["bytes"][0xFF], 0xFF)
+        self.assertEqual(result["address"], "$7F1E00")
+        self.assertEqual(result["width"], 0x100)
 
     def test_live_ppu_layout_capture_includes_dma_and_full_vram(self) -> None:
         client = FakeIpcClient()
@@ -193,6 +219,9 @@ class MesenFrameSynchronizationTests(unittest.TestCase):
         runner.capture_ppu_layout("natural_world_map_open", {})
         capture = runner.ppu_layout_captures[0]
         self.assertEqual(capture["dma_state"], {"channels": []})
+        self.assertEqual(capture["resource_source_buffer_readback"]["address"], "$7F1E00")
+        self.assertEqual(capture["resource_source_buffer_readback"]["length"], 0x100)
+        self.assertEqual(len(capture["resource_source_buffer_readback"]["hex"]), 0x200)
         self.assertEqual(capture["vram_word_count"], 32768)
         self.assertEqual(len(capture["vram_bytes"]), 65536)
         self.assertEqual(len(capture["oam_state"]["raw"]), 544)
