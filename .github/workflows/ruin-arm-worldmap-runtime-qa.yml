@@ -224,10 +224,10 @@ jobs:
           import hashlib
           import json
           import os
-          import re
           import urllib.error
           import urllib.parse
           import urllib.request
+          import zipfile
           from pathlib import Path
 
           token = os.environ["GOOGLE_ACCESS_TOKEN"]
@@ -235,8 +235,14 @@ jobs:
           root = Path(os.environ["RUNNER_TEMP"])
           targets = {
               "base": {
-                  "aliases": {"ruin-arm-base-jp.sfc", "Ruin Arm (Japan).sfc"},
+                  "aliases": {
+                      "ruin-arm-base-jp.sfc",
+                      "Ruin Arm (Japan).sfc",
+                      "Ruin Arm (Japan).zip",
+                  },
+                  "zip_member": "Ruin Arm (Japan).sfc",
                   "output": root / "ruin-arm-pristine-japanese.sfc",
+                  "download": root / "ruin-arm-base-drive-download",
                   "size": 2_621_440,
                   "sha256": os.environ["EXPECTED_BASE_SHA256"].lower(),
               },
@@ -246,6 +252,7 @@ jobs:
                       "Ruin_Arm_NameEntry_and_WorldMap_Combined_test_not_emulator_verified.sfc",
                   },
                   "output": root / "ruin-arm-name-entry-worldmap-combined.sfc",
+                  "download": root / "ruin-arm-candidate-drive-download",
                   "size": 4_194_304,
                   "sha256": os.environ["EXPECTED_CANDIDATE_SHA256"].lower(),
               },
@@ -260,7 +267,10 @@ jobs:
                   with urllib.request.urlopen(request, timeout=60) as response:
                       return response.read()
               except urllib.error.HTTPError as exc:
-                  raise SystemExit(f"Google Drive API request failed with HTTP {exc.code}. Check folder sharing and API access.") from None
+                  raise SystemExit(
+                      f"Google Drive API request failed with HTTP {exc.code}. "
+                      "Check folder sharing and Drive API access."
+                  ) from None
 
           files = []
           page_token = None
@@ -286,14 +296,20 @@ jobs:
               if len(matches) != 1:
                   found = sorted(entry.get("name", "") for entry in files)
                   raise SystemExit(
-                      f"Expected exactly one {key} ROM in the shared Drive folder; found {len(matches)}. "
-                      f"Accepted names: {sorted(spec['aliases'])}. Visible direct-child files: {found}"
+                      f"Expected exactly one {key} ROM input in the shared Drive folder; "
+                      f"found {len(matches)}. Accepted names: {sorted(spec['aliases'])}. "
+                      f"Visible direct-child files: {found}"
                   )
               entry = matches[0]
               if entry.get("mimeType") == "application/vnd.google-apps.folder":
                   raise SystemExit(f"{key} ROM entry is a folder, not a file.")
-              if int(entry.get("size", "-1")) != spec["size"]:
-                  raise SystemExit(f"{key} ROM size mismatch in Drive metadata: {entry.get('size')}.")
+
+              is_base_zip = key == "base" and entry.get("name") == "Ruin Arm (Japan).zip"
+              if not is_base_zip and int(entry.get("size", "-1")) != spec["size"]:
+                  raise SystemExit(
+                      f"{key} ROM size mismatch in Drive metadata: {entry.get('size')}."
+                  )
+
               file_url = (
                   "https://www.googleapis.com/drive/v3/files/"
                   + urllib.parse.quote(entry["id"], safe="")
@@ -303,26 +319,66 @@ jobs:
                   file_url,
                   headers={"Authorization": "Bearer " + token},
               )
-              digest = hashlib.sha256()
-              size = 0
               try:
-                  with urllib.request.urlopen(request, timeout=120) as response, spec["output"].open("wb") as output:
+                  with urllib.request.urlopen(request, timeout=120) as response, spec["download"].open("wb") as output:
                       while True:
                           chunk = response.read(1024 * 1024)
                           if not chunk:
                               break
                           output.write(chunk)
-                          digest.update(chunk)
-                          size += len(chunk)
               except urllib.error.HTTPError as exc:
-                  raise SystemExit(f"Could not download {key} ROM from Google Drive (HTTP {exc.code}).") from None
+                  raise SystemExit(
+                      f"Could not download {key} ROM from Google Drive (HTTP {exc.code})."
+                  ) from None
 
-              actual_hash = digest.hexdigest()
-              if size != spec["size"]:
-                  raise SystemExit(f"{key} ROM byte-count mismatch: expected {spec['size']}, got {size}.")
+              if is_base_zip:
+                  try:
+                      with zipfile.ZipFile(spec["download"], "r") as archive:
+                          members = [
+                              info for info in archive.infolist()
+                              if Path(info.filename).name == spec["zip_member"]
+                          ]
+                          if len(members) != 1:
+                              raise SystemExit(
+                                  f"Base ZIP must contain exactly one {spec['zip_member']} member; "
+                                  f"found {len(members)}."
+                              )
+                          member = members[0]
+                          if member.flag_bits & 0x1:
+                              raise SystemExit("Base ZIP member is encrypted; refusing to extract it.")
+                          if member.file_size != spec["size"]:
+                              raise SystemExit(
+                                  f"Base ZIP member size mismatch: expected {spec['size']}, "
+                                  f"got {member.file_size}."
+                              )
+                          with archive.open(member, "r") as source, spec["output"].open("wb") as output:
+                              while True:
+                                  chunk = source.read(1024 * 1024)
+                                  if not chunk:
+                                      break
+                                  output.write(chunk)
+                  except zipfile.BadZipFile:
+                      raise SystemExit("The base ROM ZIP in Google Drive is not a valid ZIP archive.") from None
+                  print(
+                      f"BASE archive extracted safely: {spec['zip_member']} "
+                      f"({spec['size']} bytes)."
+                  )
+              else:
+                  spec["download"].replace(spec["output"])
+
+              actual_size = spec["output"].stat().st_size
+              actual_hash = hashlib.sha256(spec["output"].read_bytes()).hexdigest()
+              if actual_size != spec["size"]:
+                  raise SystemExit(
+                      f"{key} ROM byte-count mismatch: expected {spec['size']}, got {actual_size}."
+                  )
               if actual_hash != spec["sha256"]:
                   raise SystemExit(f"{key} ROM SHA-256 mismatch: got {actual_hash}.")
-              print(f"{key.upper()} identity verified: {size} bytes; SHA-256 {actual_hash}")
+              print(
+                  f"{key.upper()} identity verified: {actual_size} bytes; "
+                  f"SHA-256 {actual_hash}"
+              )
+              spec["download"].unlink(missing_ok=True)
 
           print("Both private Google Drive ROM inputs are downloaded and verified.")
           PY
@@ -755,7 +811,9 @@ jobs:
         shell: bash
         run: |
           set +x
-          rm -f "$RUNNER_TEMP/ruin-arm-pristine-japanese.sfc" \
+          rm -f "$RUNNER_TEMP/ruin-arm-base-drive-download" \
+            "$RUNNER_TEMP/ruin-arm-candidate-drive-download" \
+            "$RUNNER_TEMP/ruin-arm-pristine-japanese.sfc" \
             "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
             "$RUNNER_TEMP/ruin-arm-worldmap-bps-check/candidate-from-bps.sfc" \
             "$RUNNER_TEMP/ruin-arm-worldmap-bps-check/candidate-roundtrip-test.bps"
