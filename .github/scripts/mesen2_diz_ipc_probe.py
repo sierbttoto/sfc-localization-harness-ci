@@ -20,7 +20,7 @@ READ_ONLY_COMMANDS = {
     "getIpcInfo", "getStatus", "getRomInfo", "pause", "isPaused", "getAbsoluteAddress",
     "getCpuState", "getProgramCounter", "getDisassembly", "readMemory",
     "getBgState", "getPpuState", "getDmaState", "getVram", "getTimingInfo",
-    "getCdlStatistics", "watchCpuMemory", "pollMemoryEvents",
+    "getCdlStatistics", "getBreakpoints", "watchCpuMemory", "pollMemoryEvents",
     "clearCpuMemoryWatches",
 }
 
@@ -274,6 +274,7 @@ def main() -> int:
 
         queries = [
             ("getProgramCounter", {"cpuType": "Snes"}),
+            ("getBreakpoints", {"cpuType": "Snes"}),
             ("readMemory", {"memoryType": "SnesWorkRam", "address": "0x1CB1", "length": 4}),
             ("readMemory", {"memoryType": "SnesMemory", "address": "0x7E1CB1", "length": 4}),
             ("getPpuState", {"cpuType": "Snes"}),
@@ -284,8 +285,11 @@ def main() -> int:
             ("getCdlStatistics", {"memoryType": "SnesPrgRom"}),
         ]
         for name, kwargs in queries:
-            report["commands"].append(record(client, name, **kwargs))
+            item = record(client, name, **kwargs)
+            report["commands"].append(item)
             report["safety"]["commands_sent"].append(name)
+            if name == "getBreakpoints" and item.get("ok"):
+                report["breakpoint_inventory"] = item.get("response", {}).get("data", {})
 
         report["commands"].append(record(client, "pollMemoryEvents", maxEvents=256))
         report["safety"]["commands_sent"].append("pollMemoryEvents")
