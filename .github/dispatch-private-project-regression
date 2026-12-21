@@ -1,24 +1,4 @@
-Private Harness synthetic regression dispatch marker
-Requested: 2026-12-20
-Private ref: feat/ruin-arm-nextgen-adapter
-Purpose: run the full synthetic NextGen pytest suite on the public hosted runner.
-This workflow does not download or use any commercial ROM, BPS patch, Dropbox link or emulator savestate.
-
-Retry after adding sanitized failure summaries.
-
-Retry after synchronizing name-entry scene sequence assertions.
-
-Run private regression after name-entry grid builder and quadrant tests were added.
-
-Run the full private regression suite after adding world-map bitmap resource decoding and tile/font coverage tests.
-
-Run full private regression after adding world-map bank-D1 assembly output and hook-signature preflight.
-
-Run regression after optional world-map Asar hooks and manifest-bound candidate-builder integration.
-
-Retry full private regression after aligning generated world-map assembly test with build definitions.
-
-Run full private pytest suite after optional world-map Asar smoke integration.
-Run private NextGen synthetic regression after adding simultaneous SELECT+A chord support and name-entry/world-map diagnostic scenarios. ROM binaries are not used.
-
-Run full private NextGen pytest regression after adding the five-scenario combined-candidate paired base/candidate runtime matrix, its schema/binding regression test, and the static runtime QA manifest. This job validates tooling and scenario definitions only; it does not download ROMs or run Snes9x against the commercial game.
+Private Harness regression dispatch
+Requested: run the complete synthetic-only NextGen regression suite after adding the read-only Ruin Arm dynamic WRAM reference audit tool and tests.
+Revision under test: feat/ruin-arm-nextgen-adapter
+Scope: Python regression tests only. No ROM file is checked out or modified by this workflow; no candidate build, checksum update or BPS creation.
