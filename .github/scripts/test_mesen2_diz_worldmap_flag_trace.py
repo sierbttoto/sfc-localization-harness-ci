@@ -140,7 +140,7 @@ class MesenFrameSynchronizationTests(unittest.TestCase):
         )
         self.assertEqual(
             [(item["index"], item["tile_index"]) for item in cjk_numeric],
-            [(5, 0x100), (6, 0x11F), (8, 0x17A)],
+            [(5, 0x100), (6, 0x11F), (7, 0x120), (8, 0x17A)],
         )
         self.assertNotIn(9, [item["index"] for item in cjk_numeric])
         self.assertIn(
