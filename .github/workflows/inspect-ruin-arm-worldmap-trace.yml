@@ -215,6 +215,7 @@ jobs:
               } for e in events if num(e.get("address")) & 0xFFFF in (0x2118, 0x2119)][:100],
               "total_bank_7F_launches": sum(1 for x in launches if x["source_bank"] == 0x7F),
               "bank_7F_launch_scenes": collections.Counter(str(x["scene"]) for x in launches if x["source_bank"] == 0x7F).most_common(),
+              "bank_7F_transfer_groups": [{"key": list(k), "count": v} for k, v in collections.Counter((x["source_24bit"], x["vmadd"], x["transfer_size"], x["dmap"], x["bbad"], str(x["scene"])) for x in launches if x["source_bank"] == 0x7F).items()],
               "bank_7F_launches_after_frame_20000": [x for x in launches if x["source_bank"] == 0x7F and int(x["frame"] or 0) >= 20000],
               "worldmap_scene_launches": [x for x in launches if x["scene"] in {"natural_world_map_open", "natural_arff_info_card_open", "natural_map_after_left", "natural_map_after_right", "natural_map_after_up", "natural_map_after_down"}],
               "all_launches_last80": launches[-80:],
