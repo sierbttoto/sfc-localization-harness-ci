@@ -141,7 +141,7 @@ if [ -z "$REASON" ] && [ -n "$MESEN_PID" ]; then
         --scenario "private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-natural-control-semantics-v3.json" \
         --pipe-name "RuinArmMesen2DizProbe" \
         --timeout-seconds 45 \
-        --frame-chunk 300 \
+        --frame-chunk 60 \
         --save-data-sandbox "$SAVE_DATA_DIR" \
         --out "$TRACE_REPORT"
       TRACE_RC=$?
