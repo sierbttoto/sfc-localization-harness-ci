@@ -36,3 +36,7 @@ Scenario: nextgen/games/ruin-arm-zhTW/qa/ruin-arm-natural-map-travel-card-v1.jso
 Base SHA-256: 5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364
 Candidate SHA-256: 8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92
 Purpose: replay the normal prologue dialogue-drain and northbound route, open the world map by the existing SELECT+A action, then read-only capture story/map WRAM values and test A-open/B-cancel for the first two natural map entries. The scenario contains no wram_write actions. Keep PNG/VRA/JSON evidence private; do not modify ROM, SRAM or persistent saves.
+Regression fix: align the first-location settle flag assertion with the established read-only draw-gate label $7E:008A (flag_008a_after_settle). Rerun runtime-tool tests, then execute the natural no-WRAM-seed world-map/card scenario.
+Scenario: nextgen/games/ruin-arm-zhTW/qa/ruin-arm-natural-map-travel-card-v1.json
+Base SHA-256: 5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364
+Candidate SHA-256: 8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92
