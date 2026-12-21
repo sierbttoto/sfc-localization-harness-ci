@@ -1,0 +1,484 @@
+#!/usr/bin/env python3
+"""Replay the approved natural Ruin Arm route in Mesen2-Diz and trace map-flag writes.
+
+The probe may send temporary controller input overrides, but it never writes ROM,
+WRAM, CPU registers, SRAM, cheats, or save states. Every input override is cleared.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import platform
+import socket
+import time
+from pathlib import Path
+from typing import Any
+
+APPROVED_CANDIDATE = "8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92"
+APPROVED_BASE = "5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364"
+
+ALLOWED_COMMANDS = {
+    "getIpcInfo", "getStatus", "getRomInfo", "pause", "isPaused",
+    "powerCycle", "step", "setControllerInput", "clearControllerInput",
+    "watchCpuMemory", "pollMemoryEvents", "clearCpuMemoryWatches",
+    "readMemory", "getCpuState", "getTimingInfo",
+}
+
+BUTTON_KEYS = {
+    "A": "a", "B": "b", "X": "x", "Y": "y",
+    "L": "l", "R": "r", "UP": "up", "DOWN": "down",
+    "LEFT": "left", "RIGHT": "right", "SELECT": "select", "START": "start",
+}
+ALLOWED_WRAM_ADDRESSES = {
+    "$7E0380", "$7E8000", "$7E800C", "$7E008A", "$7E03E8",
+    "$7E1CB1", "$7E1CB2", "$7E1CB3", "$7E1CB4",
+}
+FLAG_START = 0x1CB1
+FLAG_END = 0x1CB4
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        while chunk := stream.read(1024 * 1024):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def parse_number(value: Any) -> int:
+    if isinstance(value, int):
+        return value
+    text = str(value).strip()
+    if text.startswith("$"):
+        text = text[1:]
+    if text.lower().startswith("0x"):
+        text = text[2:]
+    return int(text, 16)
+
+
+class IpcTransport:
+    def __init__(self, pipe_name: str, timeout_seconds: int = 45) -> None:
+        self.pipe_name = pipe_name
+        self.timeout_seconds = timeout_seconds
+        self.socket: socket.socket | None = None
+        self.stream = None
+        self.pipe_path = "/tmp/CoreFxPipe_" + pipe_name
+
+    def connect(self) -> None:
+        deadline = time.monotonic() + self.timeout_seconds
+        last_error = "not attempted"
+        while time.monotonic() < deadline:
+            client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            try:
+                client.connect(self.pipe_path)
+                self.socket = client
+                self.stream = client.makefile("rwb", buffering=0)
+                return
+            except OSError as exc:
+                last_error = f"{type(exc).__name__}: {exc}"
+                client.close()
+                time.sleep(0.25)
+        raise TimeoutError(f"Timed out waiting for IPC pipe {self.pipe_path}: {last_error}")
+
+    def command(self, name: str, **arguments: Any) -> dict[str, Any]:
+        if name not in ALLOWED_COMMANDS:
+            raise ValueError(f"Command is outside the trace allowlist: {name}")
+        if self.stream is None:
+            raise RuntimeError("IPC pipe is not connected.")
+        payload = json.dumps({"command": name, **arguments}, separators=(",", ":")).encode("utf-8") + b"\n"
+        self.stream.write(payload)
+        line = self.stream.readline()
+        if not line:
+            raise ConnectionError(f"IPC server closed while handling {name}.")
+        response = json.loads(line.decode("utf-8-sig"))
+        if not isinstance(response, dict):
+            raise ValueError(f"Unexpected IPC response for {name}: {response!r}")
+        return response
+
+    def close(self) -> None:
+        if self.stream is not None:
+            self.stream.close()
+            self.stream = None
+        if self.socket is not None:
+            self.socket.close()
+            self.socket = None
+
+
+class TraceRunner:
+    def __init__(self, client: IpcTransport, frame_chunk: int) -> None:
+        self.client = client
+        self.frame_chunk = max(1, min(frame_chunk, 500))
+        self.frame_count = 0
+        self.step_index = -1
+        self.active_scene: str | None = None
+        self.events: list[dict[str, Any]] = []
+        self.event_dropped = 0
+        self.commands: list[dict[str, Any]] = []
+        self.captures: list[dict[str, Any]] = []
+        self.checkpoints: list[dict[str, Any]] = []
+        self.input_actions: list[dict[str, Any]] = []
+        self.expectation_failures: list[dict[str, Any]] = []
+        self.input_override_active = False
+        self.commands_sent: list[str] = []
+
+    def call(self, name: str, **kwargs: Any) -> dict[str, Any]:
+        started = time.time()
+        response = self.client.command(name, **kwargs)
+        result = {
+            "command": name,
+            "ok": bool(response.get("success")),
+            "elapsed_ms": round((time.time() - started) * 1000, 2),
+            "response": response,
+        }
+        self.commands.append(result)
+        self.commands_sent.append(name)
+        if not result["ok"]:
+            raise RuntimeError(f"{name} failed: {response}")
+        return response
+
+    def set_button(self, button: str) -> None:
+        key = BUTTON_KEYS.get(button.upper())
+        if not key:
+            raise ValueError(f"Unsupported button in scenario: {button}")
+        buttons = {key: True}
+        self.call("setControllerInput", port=0, buttons=buttons)
+        self.input_override_active = True
+        self.input_actions.append({"action": "press", "button": button.upper(), "frame": self.frame_count})
+
+    def clear_buttons(self) -> None:
+        self.call("clearControllerInput", port=0)
+        self.input_override_active = False
+        self.input_actions.append({"action": "release_all", "frame": self.frame_count})
+
+    def poll_events(self) -> None:
+        response = self.call("pollMemoryEvents", maxEvents=2048)
+        data = response.get("data", {})
+        self.event_dropped += int(data.get("dropped", 0) or 0)
+        for event in data.get("events", []) or []:
+            self.events.append({
+                "scene": self.active_scene,
+                "scenario_step_index": self.step_index,
+                "frame_after_step_chunk": self.frame_count,
+                **event,
+            })
+
+    def step_frames(self, frames: int) -> None:
+        remaining = int(frames)
+        while remaining > 0:
+            chunk = min(remaining, self.frame_chunk)
+            self.call("step", cpuType="Snes", count=chunk, stepType="PpuFrame")
+            self.frame_count += chunk
+            remaining -= chunk
+            self.poll_events()
+
+    def read_wram(self, address: str, width: int) -> dict[str, Any]:
+        normalized = address.upper()
+        if normalized not in ALLOWED_WRAM_ADDRESSES:
+            raise ValueError(f"WRAM capture address is not on the allowlist: {address}")
+        offset = int(normalized[4:], 16)
+        response = self.call(
+            "readMemory",
+            memoryType="SnesWorkRam",
+            address=f"0x{offset:04X}",
+            length=int(width),
+        )
+        data = response.get("data", {})
+        raw = data.get("bytes", [])
+        if len(raw) != width:
+            raise RuntimeError(f"Unexpected read length at {address}: {data}")
+        value = int.from_bytes(bytes(int(x) & 0xFF for x in raw), "little")
+        return {
+            "address": normalized,
+            "width": width,
+            "bytes": [int(x) & 0xFF for x in raw],
+            "hex": " ".join(f"{int(x) & 0xFF:02X}" for x in raw),
+            "value": value,
+        }
+
+    def read_flag_bytes(self) -> dict[str, int]:
+        item = self.read_wram("$7E1CB1", 4)
+        return {
+            f"$7E{FLAG_START + index:04X}": byte
+            for index, byte in enumerate(item["bytes"])
+        }
+
+    def checkpoint(self, scene: str) -> None:
+        self.active_scene = scene
+        flags = self.read_flag_bytes()
+        self.checkpoints.append({
+            "scene": scene,
+            "frame": self.frame_count,
+            "flag_bytes": flags,
+        })
+
+    def run_scenario(self, scenario: dict[str, Any]) -> None:
+        steps = scenario.get("steps")
+        if not isinstance(steps, list) or not steps:
+            raise ValueError("Scenario has no steps.")
+        if any(step.get("action") == "wram_write" for step in steps):
+            raise ValueError("Refusing scenario containing WRAM writes.")
+        for index, step in enumerate(steps):
+            self.step_index = index
+            action = step.get("action")
+            if action == "wait":
+                self.step_frames(int(step.get("frames", 0)))
+            elif action == "tap":
+                button = str(step.get("button", "")).upper()
+                self.set_button(button)
+                try:
+                    self.step_frames(int(step.get("press_frames", 2)))
+                finally:
+                    if self.input_override_active:
+                        self.clear_buttons()
+                self.step_frames(int(step.get("release_frames", 0)))
+            elif action == "hold":
+                button = str(step.get("button", "")).upper()
+                self.set_button(button)
+                try:
+                    self.step_frames(int(step.get("frames", 0)))
+                finally:
+                    if self.input_override_active:
+                        self.clear_buttons()
+            elif action == "wram_capture":
+                address = str(step.get("address", "")).upper()
+                width = int(step.get("width", 1))
+                capture = self.read_wram(address, width)
+                capture.update({
+                    "label": step.get("label"),
+                    "scene": self.active_scene,
+                    "frame": self.frame_count,
+                    "scenario_step_index": index,
+                })
+                self.captures.append(capture)
+            elif action == "wram_expect":
+                address = str(step.get("address", "")).upper()
+                width = int(step.get("width", 1))
+                capture = self.read_wram(address, width)
+                expected = int(step.get("expected_value", 0))
+                if capture["value"] != expected:
+                    self.expectation_failures.append({
+                        "scenario_step_index": index,
+                        "address": address,
+                        "expected": expected,
+                        "actual": capture["value"],
+                        "frame": self.frame_count,
+                    })
+            else:
+                raise ValueError(f"Unsupported scenario action at step {index}: {action}")
+
+            scene = step.get("scene")
+            if scene:
+                self.checkpoint(str(scene))
+
+
+def reconstruct_flag_transitions(initial: dict[str, int], events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    current = dict(initial)
+    transitions: list[dict[str, Any]] = []
+    for event in events:
+        try:
+            address = parse_number(event.get("address", 0))
+            offset = address & 0xFFFF
+            width = int(event.get("accessWidth", 1) or 1)
+            value = parse_number(event.get("value", 0))
+        except (TypeError, ValueError):
+            continue
+        if not (FLAG_START <= offset <= FLAG_END):
+            continue
+        for byte_index in range(max(1, min(width, 2))):
+            byte_offset = offset + byte_index
+            if byte_offset > FLAG_END:
+                continue
+            key = f"$7E{byte_offset:04X}"
+            new_value = (value >> (8 * byte_index)) & 0xFF
+            old_value = current.get(key, 0)
+            transitions.append({
+                "frame": event.get("frame_after_step_chunk"),
+                "scene": event.get("scene"),
+                "scenario_step_index": event.get("scenario_step_index"),
+                "address": key,
+                "old_value": old_value,
+                "new_value": new_value,
+                "masterClock": event.get("masterClock"),
+                "opType": event.get("opType"),
+                "accessWidth": width,
+                "old_value_source": "initial_snapshot_or_previous_watch_event",
+            })
+            current[key] = new_value
+    return transitions
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--rom", required=True, type=Path)
+    parser.add_argument("--expected-sha256", required=True)
+    parser.add_argument("--scenario", required=True, type=Path)
+    parser.add_argument("--pipe-name", default="RuinArmMesen2DizProbe")
+    parser.add_argument("--timeout-seconds", type=int, default=45)
+    parser.add_argument("--frame-chunk", type=int, default=300)
+    parser.add_argument("--out", required=True, type=Path)
+    args = parser.parse_args()
+
+    actual_sha = sha256_file(args.rom)
+    if actual_sha.lower() != args.expected_sha256.lower():
+        raise SystemExit(f"ROM SHA-256 mismatch: {actual_sha}")
+    if actual_sha != APPROVED_CANDIDATE:
+        raise SystemExit("Natural world-map trace is restricted to the approved combined candidate ROM.")
+    scenario = json.loads(args.scenario.read_text(encoding="utf-8"))
+    if scenario.get("candidate_sha256", "").lower() != actual_sha:
+        raise SystemExit("Scenario candidate hash does not match the ROM.")
+    if scenario.get("base_rom_sha256", "").lower() != APPROVED_BASE:
+        raise SystemExit("Scenario base ROM hash does not match the approved Japanese ROM.")
+    if any(step.get("action") == "wram_write" for step in scenario.get("steps", [])):
+        raise SystemExit("Refusing scenario containing WRAM writes.")
+
+    report: dict[str, Any] = {
+        "schema_version": 1,
+        "tool": "Mesen2-Diz",
+        "probe_status": "starting",
+        "platform": platform.platform(),
+        "rom": {
+            "filename": args.rom.name,
+            "size_bytes": args.rom.stat().st_size,
+            "sha256": actual_sha,
+        },
+        "scenario": {
+            "label": scenario.get("label"),
+            "filename": args.scenario.name,
+            "steps": len(scenario.get("steps", [])),
+            "frame_chunk": args.frame_chunk,
+            "rom_write_steps": 0,
+            "wram_write_steps": 0,
+        },
+        "safety": {
+            "rom_modified": False,
+            "wram_write_commands_sent": False,
+            "cpu_register_mutations_sent": False,
+            "sram_commands_sent": False,
+            "save_state_commands_sent": False,
+            "cheat_commands_sent": False,
+            "controller_input_overrides_sent": False,
+            "all_controller_inputs_released": False,
+            "scenario_save_state_markers_ignored": True,
+            "commands_sent": [],
+        },
+        "checkpoints": [],
+        "wram_captures": [],
+        "memory_write_events": [],
+        "flag_transitions": [],
+        "expectation_failures": [],
+        "input_actions": [],
+        "commands": [],
+    }
+
+    client = IpcTransport(args.pipe_name, args.timeout_seconds)
+    runner: TraceRunner | None = None
+    try:
+        client.connect()
+        runner = TraceRunner(client, args.frame_chunk)
+        report["ipc"] = {"connected": True, "pipe_path": client.pipe_path, "pipe_name": args.pipe_name}
+        rom_info = runner.call("getRomInfo")
+        status = runner.call("getStatus")
+        report["emulator_before"] = {
+            "rom": rom_info.get("data", {}),
+            "status": status.get("data", {}),
+        }
+
+        watch = runner.call(
+            "watchCpuMemory",
+            cpuType="Snes",
+            ranges=[{
+                "start": "$7E1CB1",
+                "end": "$7E1CB4",
+                "ops": ["write"],
+                "sampleRate": 1,
+            }],
+        )
+        report["memory_watch"] = watch.get("data", {})
+        runner.call("powerCycle")
+        time.sleep(0.25)
+        runner.call("pause")
+        time.sleep(0.1)
+        report["initial_flag_bytes"] = runner.read_flag_bytes()
+        runner.poll_events()
+        runner.run_scenario(scenario)
+        report["final_flag_bytes"] = runner.read_flag_bytes()
+        runner.poll_events()
+        report["checkpoints"] = runner.checkpoints
+        report["wram_captures"] = runner.captures
+        report["memory_write_events"] = runner.events
+        report["event_dropped"] = runner.event_dropped
+        report["flag_transitions"] = reconstruct_flag_transitions(
+            report["initial_flag_bytes"], runner.events
+        )
+        report["expectation_failures"] = runner.expectation_failures
+        report["input_actions"] = runner.input_actions
+        report["safety"]["controller_input_overrides_sent"] = any(
+            item.get("action") == "press" for item in runner.input_actions
+        )
+        report["safety"]["all_controller_inputs_released"] = not runner.input_override_active
+        report["safety"]["commands_sent"] = sorted(set(runner.commands_sent))
+        report["commands"] = runner.commands
+        report["summary"] = {
+            "frames_stepped": runner.frame_count,
+            "checkpoints": len(runner.checkpoints),
+            "wram_captures": len(runner.captures),
+            "memory_write_events": len(runner.events),
+            "flag_transition_count": len(report["flag_transitions"]),
+            "event_dropped": runner.event_dropped,
+            "initial_flags": report["initial_flag_bytes"],
+            "final_flags": report["final_flag_bytes"],
+        }
+        if runner.event_dropped:
+            report["probe_status"] = "completed_with_memory_watch_drops"
+        elif runner.expectation_failures:
+            report["probe_status"] = "completed_with_scenario_expectation_failures"
+        else:
+            report["probe_status"] = "completed_natural_worldmap_flag_trace"
+    except Exception as exc:
+        report["probe_status"] = "failed"
+        report["failure"] = f"{type(exc).__name__}: {exc}"
+        if runner is not None:
+            report["checkpoints"] = runner.checkpoints
+            report["wram_captures"] = runner.captures
+            report["memory_write_events"] = runner.events
+            report["flag_transitions"] = reconstruct_flag_transitions(
+                report.get("initial_flag_bytes", {}), runner.events
+            )
+            report["input_actions"] = runner.input_actions
+            report["safety"]["controller_input_overrides_sent"] = any(
+                item.get("action") == "press" for item in runner.input_actions
+            )
+            report["safety"]["all_controller_inputs_released"] = not runner.input_override_active
+            report["safety"]["commands_sent"] = sorted(set(runner.commands_sent))
+            report["commands"] = runner.commands
+    finally:
+        if runner is not None:
+            try:
+                if runner.input_override_active:
+                    runner.clear_buttons()
+                    report["safety"]["all_controller_inputs_released"] = True
+                runner.call("clearCpuMemoryWatches")
+                runner.call("pause")
+            except Exception as cleanup_error:
+                report["cleanup_error"] = f"{type(cleanup_error).__name__}: {cleanup_error}"
+        client.close()
+
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps({
+        "probe_status": report["probe_status"],
+        "rom_sha256": actual_sha,
+        "frames_stepped": report.get("summary", {}).get("frames_stepped"),
+        "memory_write_events": len(report.get("memory_write_events", [])),
+        "flag_transition_count": len(report.get("flag_transitions", [])),
+        "event_dropped": report.get("event_dropped", 0),
+        "failure": report.get("failure"),
+        "report": str(args.out),
+    }, ensure_ascii=False))
+    return 0 if report["probe_status"] == "completed_natural_worldmap_flag_trace" else 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
