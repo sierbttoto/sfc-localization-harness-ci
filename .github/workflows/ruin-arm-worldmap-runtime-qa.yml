@@ -1333,7 +1333,9 @@ jobs:
         run: |
           python -m py_compile \
             .github/scripts/mesen2_diz_ipc_probe.py \
-            .github/scripts/mesen2_diz_worldmap_flag_trace.py
+            .github/scripts/mesen2_diz_worldmap_flag_trace.py \
+            .github/scripts/test_mesen2_diz_worldmap_flag_trace.py
+          python .github/scripts/test_mesen2_diz_worldmap_flag_trace.py
           bash -n .github/scripts/run_mesen2diz_ipc_probe.sh
 
       - name: Run Mesen2-Diz IPC and natural world-map flag trace
