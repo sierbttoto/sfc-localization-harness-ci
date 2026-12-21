@@ -90,6 +90,7 @@ jobs:
           game = Path("private-project/nextgen/games/ruin-arm-zhTW")
           combined = json.loads((game / "analysis/name-entry-worldmap-combined-candidate-2026-12-20.json").read_text(encoding="utf-8"))
           scenario = json.loads((game / "qa/ruin-arm-worldmap-overlay-open-v1.json").read_text(encoding="utf-8"))
+          name_entry_scenario = json.loads((game / "qa/ruin-arm-name-entry-custom-grid-combined-v1.json").read_text(encoding="utf-8"))
           map_report = json.loads((game / "analysis/worldmap-overlay-candidate-build-2026-12-20.json").read_text(encoding="utf-8"))
           expected_candidate = os.environ["EXPECTED_CANDIDATE_SHA256"].lower()
           expected_base = os.environ["EXPECTED_BASE_SHA256"].lower()
@@ -101,6 +102,10 @@ jobs:
               errors.append("World-map scene script is not bound to the requested candidate SHA-256.")
           if scenario.get("base_rom_sha256", "").lower() != expected_base:
               errors.append("World-map scene script is not bound to the requested base ROM SHA-256.")
+          if name_entry_scenario.get("candidate_sha256", "").lower() != expected_candidate:
+              errors.append("Custom-name grid scene script is not bound to the requested candidate SHA-256.")
+          if name_entry_scenario.get("base_rom_sha256", "").lower() != expected_base:
+              errors.append("Custom-name grid scene script is not bound to the requested base ROM SHA-256.")
           if map_report.get("status") != "worldmap_overlay_assembled_static_audit_passed_emulator_qa_pending":
               errors.append("World-map static assembly report is not in the expected passed/pending state.")
           if map_report.get("audit", {}).get("staff_roll_unchanged") is not True:
@@ -128,12 +133,23 @@ jobs:
           if missing:
               errors.append("World-map scenario is missing expected checkpoints: " + ", ".join(missing))
 
+          name_entry_checkpoints = {step.get("scene") for step in name_entry_scenario.get("steps", []) if step.get("scene")}
+          name_entry_required = {
+              "hero_name_prompt", "hero_custom_name_option_selected", "hero_name_symbol_grid",
+              "hero_name_grid_after_r1", "hero_name_grid_after_r2", "hero_name_grid_after_l1",
+              "hero_name_grid_down_scroll", "hero_name_grid_after_select", "hero_name_grid_after_back"
+          }
+          missing_name_entry = sorted(name_entry_required - name_entry_checkpoints)
+          if missing_name_entry:
+              errors.append("Custom-name grid scenario is missing expected checkpoints: " + ", ".join(missing_name_entry))
+
           if errors:
               print("::error::World-map QA preflight blocked:")
               for error in errors:
                   print(" - " + error)
               raise SystemExit(1)
           print(f"Candidate binding passed. World-map scenario contains {len(checkpoints)} named checkpoints.")
+          print(f"Custom-name grid scenario contains {len(name_entry_checkpoints)} named checkpoints.")
           print("Staff Roll and dictionary preservation attestations are present; no ROM has been modified.")
           PY
 
@@ -230,6 +246,17 @@ jobs:
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256" \
             > "$RUNNER_TEMP/worldmap-scene-run-summary.json"
 
+      - name: Run custom-name grid scenario on the exact combined candidate
+        env:
+          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 }}
+        run: |
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py \
+            --rom "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
+            --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-name-entry-custom-grid-combined-v1.json \
+            --out "$RUNNER_TEMP/ruin-arm-name-entry-scenes" \
+            --expected-sha256 "$EXPECTED_CANDIDATE_SHA256" \
+            > "$RUNNER_TEMP/name-entry-scene-run-summary.json"
+
       - name: Audit checkpoint captures and live VRAM snapshots
         run: |
           export QA_OUTPUT="$RUNNER_TEMP/ruin-arm-worldmap-scenes"
@@ -281,6 +308,54 @@ jobs:
           print(json.dumps(summary, ensure_ascii=False, indent=2))
           PY
 
+      - name: Audit custom-name grid captures and live VRAM snapshots
+        run: |
+          export QA_OUTPUT="$RUNNER_TEMP/ruin-arm-name-entry-scenes"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+
+          output = Path(os.environ["QA_OUTPUT"])
+          game = Path("private-project/nextgen/games/ruin-arm-zhTW")
+          scenario = json.loads((game / "qa/ruin-arm-name-entry-custom-grid-combined-v1.json").read_text(encoding="utf-8"))
+          manifest = json.loads((output / "scene-runtime-manifest.json").read_text(encoding="utf-8"))
+          scenes = {entry["id"]: entry for entry in manifest.get("scenes", [])}
+          expected = [step["scene"] for step in scenario["steps"] if step.get("scene")]
+          missing = [name for name in expected if name not in scenes]
+          if missing:
+              raise SystemExit("Missing custom-name grid captures: " + ", ".join(missing))
+          missing_png = [name for name in expected if not (output / scenes[name]["screenshot"]).is_file()]
+          missing_vra = [name for name in expected if not (output / scenes[name].get("vram_file", "")).is_file()]
+          if missing_png or missing_vra:
+              raise SystemExit(f"Missing custom-name PNG captures: {missing_png}; missing VRA dumps: {missing_vra}")
+          if manifest.get("all_saved_vra_equal_live_video_ram") is not True:
+              raise SystemExit("At least one custom-name savestate VRA block did not match live VIDEO_RAM.")
+          summary = {
+              "status": "runtime_scene_capture_and_vra_integrity_passed_visual_grid_review_pending",
+              "candidate_sha256": manifest["rom"]["sha256"],
+              "scenario_sha256": manifest["scenario"]["sha256"],
+              "runtime": manifest["runtime"],
+              "frames_executed": manifest["frames_executed"],
+              "named_checkpoints_expected": len(expected),
+              "named_checkpoints_captured": len(scenes),
+              "missing_checkpoints": missing,
+              "page_navigation_checkpoints": [
+                  "hero_name_grid_after_r1", "hero_name_grid_after_r2", "hero_name_grid_after_l1",
+                  "hero_name_grid_down_scroll", "hero_name_grid_after_select", "hero_name_grid_after_back"
+              ],
+              "saved_vra_equal_live_video_ram": manifest["all_saved_vra_equal_live_video_ram"],
+              "custom_name_grid_visual_review": "pending; inspect glyphs, selected cursor, page transitions and clipping in PNG captures",
+              "all_770_cells_verified": False,
+              "final_name_confirmation_verified": False,
+              "save_load_name_persistence_verified": False,
+              "rom_modified": False,
+              "release_bps_created": False,
+              "release_ready": False
+          }
+          (output / "name-entry-runtime-qa-summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          print(json.dumps(summary, ensure_ascii=False, indent=2))
+          PY
+
       - name: Push sanitized screenshots, VRA dumps and reports to private Harness
         if: always()
         shell: bash
@@ -288,20 +363,30 @@ jobs:
           PRIVATE_REPO_WRITE_TOKEN: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
         run: |
           set +x
-          SRC="$RUNNER_TEMP/ruin-arm-worldmap-scenes"
-          if [ ! -d "$SRC" ] || [ ! -f "$SRC/scene-runtime-manifest.json" ]; then
-            echo "No world-map runtime evidence was produced; skipping private evidence commit."
+          WORLD_SRC="$RUNNER_TEMP/ruin-arm-worldmap-scenes"
+          NAME_SRC="$RUNNER_TEMP/ruin-arm-name-entry-scenes"
+          if { [ ! -d "$WORLD_SRC" ] || [ ! -f "$WORLD_SRC/scene-runtime-manifest.json" ]; } && { [ ! -d "$NAME_SRC" ] || [ ! -f "$NAME_SRC/scene-runtime-manifest.json" ]; }; then
+            echo "No world-map or custom-name runtime evidence was produced; skipping private evidence commit."
             exit 0
           fi
           QA_BRANCH="qa/ruin-arm-worldmap-${GITHUB_RUN_ID}"
           QA_DIR="private-project/nextgen/games/ruin-arm-zhTW/qa_runs/${GITHUB_RUN_ID}-worldmap"
-          mkdir -p "$QA_DIR"
-          cp "$SRC"/scene-*.png "$QA_DIR/" 2>/dev/null || true
-          cp "$SRC"/scene-*.vram.bin "$QA_DIR/" 2>/dev/null || true
-          cp "$SRC/scene-runtime-manifest.json" "$QA_DIR/" 2>/dev/null || true
-          cp "$SRC/worldmap-runtime-qa-summary.json" "$QA_DIR/" 2>/dev/null || true
+          mkdir -p "$QA_DIR/world-map" "$QA_DIR/name-entry"
+          if [ -d "$WORLD_SRC" ]; then
+            cp "$WORLD_SRC"/scene-*.png "$QA_DIR/world-map/" 2>/dev/null || true
+            cp "$WORLD_SRC"/scene-*.vram.bin "$QA_DIR/world-map/" 2>/dev/null || true
+            cp "$WORLD_SRC/scene-runtime-manifest.json" "$QA_DIR/world-map/" 2>/dev/null || true
+            cp "$WORLD_SRC/worldmap-runtime-qa-summary.json" "$QA_DIR/world-map/" 2>/dev/null || true
+          fi
+          if [ -d "$NAME_SRC" ]; then
+            cp "$NAME_SRC"/scene-*.png "$QA_DIR/name-entry/" 2>/dev/null || true
+            cp "$NAME_SRC"/scene-*.vram.bin "$QA_DIR/name-entry/" 2>/dev/null || true
+            cp "$NAME_SRC/scene-runtime-manifest.json" "$QA_DIR/name-entry/" 2>/dev/null || true
+            cp "$NAME_SRC/name-entry-runtime-qa-summary.json" "$QA_DIR/name-entry/" 2>/dev/null || true
+          fi
           cp "$RUNNER_TEMP/worldmap-bps-roundtrip-summary.json" "$QA_DIR/" 2>/dev/null || true
           cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-overlay-open-v1.json "$QA_DIR/" 2>/dev/null || true
+          cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-name-entry-custom-grid-combined-v1.json "$QA_DIR/" 2>/dev/null || true
           find "$QA_DIR" -type f -name '*.state' -delete
           if find "$QA_DIR" -type f \( -iname '*.sfc' -o -iname '*.smc' -o -iname '*.bps' -o -iname '*.state' \) | grep -q .; then
             echo "::error::ROM, BPS and savestate binaries must not be committed as QA evidence."
@@ -330,4 +415,5 @@ jobs:
             "$RUNNER_TEMP/ruin-arm-worldmap-bps-check/candidate-from-bps.sfc" \
             "$RUNNER_TEMP/ruin-arm-worldmap-bps-check/candidate-roundtrip-test.bps"
           find "$RUNNER_TEMP/ruin-arm-worldmap-scenes" -type f -name '*.state' -delete 2>/dev/null || true
+          find "$RUNNER_TEMP/ruin-arm-name-entry-scenes" -type f -name '*.state' -delete 2>/dev/null || true
           echo "Temporary ROM, BPS and savestate files removed."
