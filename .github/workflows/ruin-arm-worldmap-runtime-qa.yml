@@ -740,9 +740,10 @@ jobs:
       - name: Validate world-map flag reference probe report
         run: |
           python - <<'PY'
-          import json
+          import json, os
           from pathlib import Path
-          report = json.loads(Path("$RUNNER_TEMP/worldmap-unlock-flag-reference-audit.json").read_text(encoding="utf-8"))
+          report_path = Path(os.environ["RUNNER_TEMP"]) / "worldmap-unlock-flag-reference-audit.json"
+          report = json.loads(report_path.read_text(encoding="utf-8"))
           assert report["status"] == "read_only_worldmap_unlock_flag_reference_probe_passed_semantics_pending"
           assert set(report["event_flag_handler_probe"]["handlers"]) == {"1D", "23", "24", "25"}
           assert set(report["event_flag_handler_probe"]["shared_helpers_raw"]) == {
@@ -1341,6 +1342,9 @@ jobs:
               break
             fi
           done
+          if [ -s "$RUNNER_TEMP/worldmap-unlock-flag-reference-audit.json" ]; then
+            HAS_EVIDENCE=true
+          fi
           if [ "$HAS_EVIDENCE" = false ]; then
             echo "No world-map or custom-name runtime evidence was produced; skipping private evidence commit."
             exit 0
