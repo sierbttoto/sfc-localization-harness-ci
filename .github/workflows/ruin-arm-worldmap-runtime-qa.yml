@@ -331,6 +331,88 @@ jobs:
           python "$TOOL" --original-dir "$RUNNER_TEMP/ruin-arm-village-npc-base-scenes" --patched-dir "$RUNNER_TEMP/ruin-arm-village-npc-scenes" --out-dir "$RUNNER_TEMP/ruin-arm-village-npc-comparisons"
           python "$TOOL" --original-dir "$RUNNER_TEMP/ruin-arm-dialogue-followthrough-base-scenes" --patched-dir "$RUNNER_TEMP/ruin-arm-dialogue-followthrough-scenes" --out-dir "$RUNNER_TEMP/ruin-arm-dialogue-followthrough-comparisons"
 
+      - name: Audit baseline replays and paired visual comparisons
+        env:
+          EXPECTED_BASE_SHA256: ${{ inputs.base_rom_sha256 }}
+          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 }}
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+
+          root = Path(os.environ["RUNNER_TEMP"])
+          specs = [
+              ("world-map", "ruin-arm-worldmap-base-scenes", "ruin-arm-worldmap-scenes", "ruin-arm-worldmap-comparisons"),
+              ("name-entry", "ruin-arm-name-entry-base-scenes", "ruin-arm-name-entry-scenes", "ruin-arm-name-entry-comparisons"),
+              ("opening-dialogue", "ruin-arm-opening-dialogue-base-scenes", "ruin-arm-opening-dialogue-scenes", "ruin-arm-opening-dialogue-comparisons"),
+              ("village-npc", "ruin-arm-village-npc-base-scenes", "ruin-arm-village-npc-scenes", "ruin-arm-village-npc-comparisons"),
+              ("dialogue-followthrough", "ruin-arm-dialogue-followthrough-base-scenes", "ruin-arm-dialogue-followthrough-scenes", "ruin-arm-dialogue-followthrough-comparisons"),
+          ]
+          result = []
+          for label, base_name, candidate_name, compare_name in specs:
+              base_dir = root / base_name
+              candidate_dir = root / candidate_name
+              compare_dir = root / compare_name
+              base = json.loads((base_dir / "scene-runtime-manifest.json").read_text(encoding="utf-8"))
+              candidate = json.loads((candidate_dir / "scene-runtime-manifest.json").read_text(encoding="utf-8"))
+              comparison = json.loads((compare_dir / "scene-comparison.json").read_text(encoding="utf-8"))
+              if base["rom"]["sha256"].lower() != os.environ["EXPECTED_BASE_SHA256"].lower():
+                  raise SystemExit(f"{label}: baseline ROM SHA-256 mismatch.")
+              if candidate["rom"]["sha256"].lower() != os.environ["EXPECTED_CANDIDATE_SHA256"].lower():
+                  raise SystemExit(f"{label}: candidate ROM SHA-256 mismatch.")
+              if base["scenario"]["sha256"] != candidate["scenario"]["sha256"]:
+                  raise SystemExit(f"{label}: baseline/candidate scenario hashes differ.")
+              base_scenes = {scene["id"]: scene for scene in base.get("scenes", [])}
+              candidate_scenes = {scene["id"]: scene for scene in candidate.get("scenes", [])}
+              if set(base_scenes) != set(candidate_scenes):
+                  raise SystemExit(f"{label}: baseline/candidate scene checkpoint sets differ.")
+              if base.get("all_saved_vra_equal_live_video_ram") is not True:
+                  raise SystemExit(f"{label}: baseline VRA does not match live VIDEO_RAM.")
+              if candidate.get("all_saved_vra_equal_live_video_ram") is not True:
+                  raise SystemExit(f"{label}: candidate VRA does not match live VIDEO_RAM.")
+              for scene_id in base_scenes:
+                  for directory, entry, side in (
+                      (base_dir, base_scenes[scene_id], "baseline"),
+                      (candidate_dir, candidate_scenes[scene_id], "candidate"),
+                  ):
+                      if not (directory / entry["screenshot"]).is_file():
+                          raise SystemExit(f"{label}/{scene_id}: missing {side} screenshot.")
+                      vram_file = entry.get("vram_file")
+                      if not vram_file or not (directory / vram_file).is_file():
+                          raise SystemExit(f"{label}/{scene_id}: missing {side} VRA dump.")
+              if comparison.get("status") != "passed":
+                  raise SystemExit(f"{label}: screenshot comparison failed: {comparison.get('status')}.")
+              rows = comparison.get("scene_comparisons", [])
+              changed = [row["scene"] for row in rows if not row.get("identical")]
+              identical = [row["scene"] for row in rows if row.get("identical")]
+              result.append({
+                  "scenario": label,
+                  "candidate_sha256": candidate["rom"]["sha256"],
+                  "base_sha256": base["rom"]["sha256"],
+                  "scenario_sha256": candidate["scenario"]["sha256"],
+                  "core_sha256": candidate["runtime"]["core_sha256"],
+                  "checkpoints": len(candidate_scenes),
+                  "changed_scenes": changed,
+                  "pixel_identical_scenes": identical,
+                  "baseline_vra_equal_live_video_ram": base["all_saved_vra_equal_live_video_ram"],
+                  "candidate_vra_equal_live_video_ram": candidate["all_saved_vra_equal_live_video_ram"],
+                  "comparison_status": comparison["status"],
+                  "interpretation": "Pixel deltas are diagnostic; a changed scene is not by itself proof that the intended translated string is correct."
+              })
+          report = {
+              "status": "paired_baseline_and_candidate_capture_integrity_passed_visual_semantic_review_pending",
+              "candidate_sha256": os.environ["EXPECTED_CANDIDATE_SHA256"],
+              "base_sha256": os.environ["EXPECTED_BASE_SHA256"],
+              "scenarios": result,
+              "rom_modified": False,
+              "release_bps_created": False,
+              "release_ready": False
+          }
+          path = root / "paired-runtime-visual-comparison-summary.json"
+          path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          print(json.dumps(report, ensure_ascii=False, indent=2))
+          PY
+
       - name: Audit checkpoint captures and live VRAM snapshots
         run: |
           export QA_OUTPUT="$RUNNER_TEMP/ruin-arm-worldmap-scenes"
