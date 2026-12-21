@@ -943,6 +943,7 @@ jobs:
           mkdir -p "$QA_DIR/input-calibration/world-map-after-full-village-dialogue-north"
           mkdir -p "$QA_DIR/input-calibration/world-map-extended-dialogue-drain-north"
           mkdir -p "$QA_DIR/input-calibration/world-map-prologue-dialogue-drain-north-v2"
+          mkdir -p "$QA_DIR/input-calibration/world-map-direct-card-tour"
           if [ -d "$WORLD_SRC" ]; then
             cp "$WORLD_SRC"/scene-*.png "$QA_DIR/world-map/" 2>/dev/null || true
             cp "$WORLD_SRC"/scene-*.vram.bin "$QA_DIR/world-map/" 2>/dev/null || true
@@ -1031,6 +1032,12 @@ jobs:
             cp "$MAP_PROLOGUE_DIALOGUE_NORTH_SRC/scene-runtime-manifest.json" "$QA_DIR/input-calibration/world-map-prologue-dialogue-drain-north-v2/" 2>/dev/null || true
           fi
           cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-prologue-dialogue-drain-north-calibration-v2.json "$QA_DIR/input-calibration/" 2>/dev/null || true
+          if [ -d "$MAP_DIRECT_CARD_TOUR_SRC" ]; then
+            cp "$MAP_DIRECT_CARD_TOUR_SRC"/scene-*.png "$QA_DIR/input-calibration/world-map-direct-card-tour/" 2>/dev/null || true
+            cp "$MAP_DIRECT_CARD_TOUR_SRC"/scene-*.vram.bin "$QA_DIR/input-calibration/world-map-direct-card-tour/" 2>/dev/null || true
+            cp "$MAP_DIRECT_CARD_TOUR_SRC/scene-runtime-manifest.json" "$QA_DIR/input-calibration/world-map-direct-card-tour/" 2>/dev/null || true
+          fi
+          cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-direct-card-tour-v1.json "$QA_DIR/input-calibration/" 2>/dev/null || true
           cp "$RUNNER_TEMP/worldmap-bps-roundtrip-summary.json" "$QA_DIR/" 2>/dev/null || true
           cp "$RUNNER_TEMP/paired-runtime-visual-comparison-summary.json" "$QA_DIR/" 2>/dev/null || true
           cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-overlay-open-v1.json "$QA_DIR/" 2>/dev/null || true
@@ -1101,6 +1108,7 @@ jobs:
           find "$RUNNER_TEMP/ruin-arm-worldmap-after-full-village-dialogue-north" -type f -name '*.state' -delete 2>/dev/null || true
           find "$RUNNER_TEMP/ruin-arm-worldmap-extended-dialogue-drain-north" -type f -name '*.state' -delete 2>/dev/null || true
           find "$RUNNER_TEMP/ruin-arm-worldmap-prologue-dialogue-drain-north-v2" -type f -name '*.state' -delete 2>/dev/null || true
+          find "$RUNNER_TEMP/ruin-arm-worldmap-direct-card-tour" -type f -name '*.state' -delete 2>/dev/null || true
           find "$RUNNER_TEMP/ruin-arm-worldmap-base-scenes" -type f -name '*.state' -delete 2>/dev/null || true
           find "$RUNNER_TEMP/ruin-arm-name-entry-base-scenes" -type f -name '*.state' -delete 2>/dev/null || true
           find "$RUNNER_TEMP/ruin-arm-opening-dialogue-base-scenes" -type f -name '*.state' -delete 2>/dev/null || true
