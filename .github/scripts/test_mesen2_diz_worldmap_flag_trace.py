@@ -116,6 +116,23 @@ class MesenFrameSynchronizationTests(unittest.TestCase):
         oam = runner.call("getOam")
         self.assertEqual(len(oam["data"]["raw"]), 544)
 
+    def test_candidate_glyph_sprite_filter_matches_atlas_range(self) -> None:
+        sprites = [
+            {"index": 0, "tile": "0EA"},       # below range
+            {"index": 1, "tile": "0EB"},       # first candidate tile
+            {"index": 2, "tile": "0F7"},       # visible world-map label tile
+            {"index": 3, "tile": "0FA"},       # visible world-map label tile
+            {"index": 4, "tile": "11F"},       # last candidate tile
+            {"index": 5, "tile": "120"},       # exclusive upper bound
+            {"index": 6, "tile": "$0F8"},      # prefixed hexadecimal form
+            {"index": 7, "tile": "not-hex"},   # malformed tile ID
+        ]
+        selected = MODULE.select_candidate_glyph_sprites(sprites)
+        self.assertEqual(
+            [(item["index"], item["tile_index"]) for item in selected],
+            [(1, 0x0EB), (2, 0x0F7), (3, 0x0FA), (4, 0x11F), (6, 0x0F8)],
+        )
+
     def test_live_ppu_layout_capture_includes_dma_and_full_vram(self) -> None:
         client = FakeIpcClient()
         runner = TraceRunner(client, frame_chunk=3)
