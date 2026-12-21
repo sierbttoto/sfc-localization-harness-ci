@@ -24,7 +24,7 @@ ALLOWED_COMMANDS = {
     "waitForEvent", "powerCycle", "step", "setControllerInput", "clearControllerInput",
     "watchCpuMemory", "pollMemoryEvents", "clearCpuMemoryWatches",
     "readMemory", "getCpuState", "getPpuState", "getTimingInfo",
-    "getBgState", "getTilemap", "getVram",
+    "getBgState", "getTilemap", "getVram", "getBreakpoints",
 }
 
 BUTTON_KEYS = {
@@ -660,6 +660,8 @@ def main() -> int:
         }
 
         boot = runner.boot_after_power_cycle()
+        breakpoint_inventory = runner.call("getBreakpoints", cpuType="Snes")
+        report["breakpoint_inventory"] = breakpoint_inventory.get("data", {})
         report["emulator_after_power_cycle"] = boot["status"]
         report["emulator_boot_snapshot"] = {
             "cpu_state": boot["cpu_state"],
