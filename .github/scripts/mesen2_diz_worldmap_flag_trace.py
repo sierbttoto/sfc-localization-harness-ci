@@ -165,11 +165,40 @@ class TraceRunner:
         raise TimeoutError(f"Mesen2-Diz did not pause before timeout: {last}")
 
     def boot_after_power_cycle(self) -> dict[str, Any]:
-        # powerCycle is asynchronous. Resume the reset CPU, wait for a real PPU
-        # frame boundary, then pause and verify CPU/PPU progress before replay.
+        # powerCycle is asynchronous. Do not rely on the optional frameComplete
+        # event: poll actual CPU/PPU counters until the reset machine executes.
         self.call("powerCycle")
         self.call("resume")
-        self.wait_for_event("frameComplete", timeout_ms=30000)
+        deadline = time.monotonic() + 30.0
+        last: dict[str, Any] = {}
+        while time.monotonic() < deadline:
+            status = self.call("getStatus").get("data", {})
+            cpu = self.call("getCpuState", cpuType="Snes").get("data", {})
+            ppu = self.call("getPpuState", cpuType="Snes").get("data", {})
+            timing = self.call("getTimingInfo", cpuType="Snes").get("data", {})
+            pc = str(cpu.get("pc", "0000")).upper()
+            cycle_count = int(cpu.get("cycleCount", 0) or 0)
+            ppu_frame = int(ppu.get("frameCount", 0) or 0)
+            timing_frame = int(timing.get("frameCount", 0) or 0)
+            last = {
+                "status": status, "cpu_state": cpu,
+                "ppu_state": ppu, "timing_info": timing,
+            }
+            if (
+                status.get("romLoaded")
+                and pc not in {"0000", "0"}
+                and cycle_count > 0
+                and ppu_frame > 0
+                and timing_frame > 0
+            ):
+                break
+            time.sleep(0.10)
+        else:
+            raise TimeoutError(
+                "Mesen2-Diz powerCycle did not reach live CPU/PPU execution; "
+                f"last_snapshot={last}"
+            )
+
         self.call("pause")
         self.wait_until_paused(timeout_seconds=15.0)
         status = self.call("getStatus").get("data", {})
@@ -184,7 +213,7 @@ class TraceRunner:
             raise RuntimeError(f"ROM is not loaded after powerCycle: {status}")
         if pc in {"0000", "0"} or cycle_count <= 0 or ppu_frame <= 0 or timing_frame <= 0:
             raise RuntimeError(
-                "Mesen2-Diz reset did not reach a live CPU/PPU frame; "
+                "Mesen2-Diz reset reached a non-live final state; "
                 f"pc={pc}, cycleCount={cycle_count}, ppuFrame={ppu_frame}, "
                 f"timingFrame={timing_frame}, status={status}"
             )
