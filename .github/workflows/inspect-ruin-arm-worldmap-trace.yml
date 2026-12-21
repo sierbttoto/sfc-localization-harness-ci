@@ -67,9 +67,46 @@ jobs:
                       "subScreen": layer.get("subScreen"),
                   })
               dma = capture.get("dma_state", {}).get("channels", [])
+              map_rois = []
+              for tilemap_capture in capture.get("tilemaps", []) or []:
+                  tilemap_data = tilemap_capture.get("data", {}) or {}
+                  layer_id = int(tilemap_capture.get("layer", tilemap_data.get("layer", 0)) or 0)
+                  if layer_id not in (1, 2):
+                      continue
+                  rows = []
+                  for row_y in range(38, 56):
+                      row_entries = []
+                      for entry in tilemap_data.get("entries", []) or []:
+                          if int(entry.get("y", -1)) != row_y:
+                              continue
+                          row_entries.append({
+                              "x": entry.get("x"),
+                              "tile": f"{int(entry.get('tileIndex', 0)):03X}",
+                              "palette": entry.get("palette"),
+                              "priority": entry.get("priority"),
+                              "hFlip": entry.get("hFlip"),
+                              "vFlip": entry.get("vFlip"),
+                              "vramWord": entry.get("vramWord"),
+                          })
+                      if row_entries:
+                          rows.append({"map_y": row_y, "entries": sorted(row_entries, key=lambda e: e["x"] or 0)})
+                  map_rois.append({
+                      "layer": layer_id,
+                      "mapBaseAddress": tilemap_data.get("mapBaseAddress"),
+                      "charBaseAddress": tilemap_data.get("charBaseAddress"),
+                      "mapWidth": tilemap_data.get("mapWidth"),
+                      "mapHeight": tilemap_data.get("mapHeight"),
+                      "startX": tilemap_data.get("startX"),
+                      "startY": tilemap_data.get("startY"),
+                      "width": tilemap_data.get("width"),
+                      "height": tilemap_data.get("height"),
+                      "label_region_rows_38_55": rows,
+                  })
+
               print(json.dumps({
                   "scene": capture.get("scene"),
                   "ppu_state": capture.get("ppu_state"),
+                  "tilemap_label_region_rois": map_rois,
                   "bg_mode": bg.get("bgMode"),
                   "mainScreenLayers": bg.get("mainScreenLayers"),
                   "subScreenLayers": bg.get("subScreenLayers"),
