@@ -256,13 +256,18 @@ def main() -> int:
                     "ok": False, "error": "CPU address did not map to ROM."
                 }
             else:
+                # getDisassembly consumes a SNES CPU bus address, not the
+                # absolute SnesPrgRom address returned by getAbsoluteAddress.
+                # Keep the mapped ROM address as evidence, but disassemble at
+                # the original CPU address (for example $AC:8AD6).
                 item = record(
                     client, "getDisassembly",
-                    cpuType="Snes", address=f"0x{mapped_address}", rows=rows,
+                    cpuType="Snes", address=cpu_address, rows=rows,
                 )
                 item["label"] = label
                 item["cpu_address"] = cpu_address
                 item["absolute_rom_address"] = mapped_address
+                item["disassembly_address_space"] = "Snes CPU bus address"
                 report["safety"]["commands_sent"].append("getDisassembly")
             report["event_flag_handler_disassembly"].append(item)
             report["commands"].append(item)
