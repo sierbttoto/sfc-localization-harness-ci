@@ -312,6 +312,7 @@ jobs:
             private-project/nextgen/tests/test_kana_vram_match.py \
             private-project/nextgen/tests/test_snes9x_state.py \
             private-project/nextgen/tests/test_scene_replay_qa.py \
+            private-project/nextgen/tests/test_ruin_arm_worldmap_no_phase_audit.py \
             private-project/nextgen/tests/test_expected_glyph_tiles.py \
             private-project/nextgen/tests/test_bps_roundtrip_qa.py \
             private-project/nextgen/tests/test_scene_frame_comparison.py \
