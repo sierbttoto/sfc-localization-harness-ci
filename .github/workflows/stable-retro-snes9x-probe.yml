@@ -86,8 +86,7 @@ jobs:
             private-project/nextgen/tests/test_scene_replay_qa.py \
             private-project/nextgen/tests/test_expected_glyph_tiles.py \
             private-project/nextgen/tests/test_bps_roundtrip_qa.py \
-            private-project/nextgen/tests/test_scene_frame_comparison.py
-            private-project/nextgen/tests/test_ruin_arm_worldmap_glyph_word_mapping.py
+            private-project/nextgen/tests/test_scene_frame_comparison.py \\\n            private-project/nextgen/tests/test_ruin_arm_worldmap_glyph_word_mapping.py
 
       - name: Boot synthetic SNES ROM, capture framebuffer, live VRAM and savestate VRA
         env:
