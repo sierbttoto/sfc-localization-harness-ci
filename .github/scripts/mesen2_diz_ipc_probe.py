@@ -106,7 +106,7 @@ class IpcTransport:
         line = self.stream.readline()
         if not line:
             raise ConnectionError(f"IPC server closed while handling {name}.")
-        response = json.loads(line.decode("utf-8"))
+        response = json.loads(line.decode("utf-8-sig"))
         if not isinstance(response, dict):
             raise ValueError(f"Unexpected IPC response for {name}: {response!r}")
         return response
