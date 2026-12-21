@@ -213,7 +213,11 @@ jobs:
                   expected_capture_labels.append("flag_008a_before_right")
               expected_capture_labels.append(f"choice_{index:02d}_after_right")
               if index == 1:
-                  expected_capture_labels.append("flag_008a_after_right")
+                  expected_capture_labels.extend([
+                      "flag_008a_after_right",
+                      "choice_01_after_settle",
+                      "flag_008a_after_settle",
+                  ])
           if direct_capture_labels != expected_capture_labels:
               errors.append("Direct map-card tour must capture $7E:800C immediately before and after RIGHT for all 13 locations.")
           if any(
@@ -225,8 +229,12 @@ jobs:
           if [(step.get("address"), step.get("width"), step.get("label")) for step in flag_captures] != [
               ("$7E008A", 1, "flag_008a_before_right"),
               ("$7E008A", 1, "flag_008a_after_right"),
+              ("$7E008A", 1, "flag_008a_after_settle"),
           ]:
-              errors.append("Direct map-card tour must read-only capture $7E:008A around the first RIGHT input.")
+              errors.append("Direct map-card tour must read-only capture $7E:008A before RIGHT, immediately after RIGHT, and after the settle interval.")
+          settle_capture = [step for step in direct_captures if step.get("label") == "choice_01_after_settle"]
+          if len(settle_capture) != 1 or settle_capture[0].get("address") != "$7E800C" or settle_capture[0].get("width") != 2:
+              errors.append("Direct map-card tour must read-only capture $7E:800C after the 44-frame settle interval.")
 
           name_entry_checkpoints = {step.get("scene") for step in name_entry_scenario.get("steps", []) if step.get("scene")}
           name_entry_required = {
