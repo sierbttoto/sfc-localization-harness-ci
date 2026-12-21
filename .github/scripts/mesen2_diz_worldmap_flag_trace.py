@@ -24,6 +24,7 @@ ALLOWED_COMMANDS = {
     "waitForEvent", "powerCycle", "step", "setControllerInput", "clearControllerInput",
     "watchCpuMemory", "pollMemoryEvents", "clearCpuMemoryWatches",
     "readMemory", "getCpuState", "getPpuState", "getTimingInfo",
+    "getBgState", "getTilemap", "getVram",
 }
 
 BUTTON_KEYS = {
@@ -124,6 +125,7 @@ class TraceRunner:
         self.commands: list[dict[str, Any]] = []
         self.captures: list[dict[str, Any]] = []
         self.checkpoints: list[dict[str, Any]] = []
+        self.ppu_layout_captures: list[dict[str, Any]] = []
         self.input_actions: list[dict[str, Any]] = []
         self.expectation_failures: list[dict[str, Any]] = []
         self.input_override_active = False
@@ -293,6 +295,31 @@ class TraceRunner:
             for index, byte in enumerate(item["bytes"])
         }
 
+    def capture_ppu_layout(self, scene: str, ppu_state: dict[str, Any]) -> None:
+        # Read-only map-layout probe at the overview and the first Arff card.
+        capture: dict[str, Any] = {
+            "scene": scene, "ppu_state": ppu_state,
+            "bg_state": {}, "tilemaps": [],
+        }
+        try:
+            bg_state = self.call("getBgState").get("data", {})
+            capture["bg_state"] = bg_state
+            for layer in bg_state.get("layers", []) or []:
+                layer_id = int(layer.get("layer", 0) or 0)
+                if layer_id and (layer.get("enabled") or layer.get("mainScreen") or layer.get("subScreen")):
+                    tilemap = self.call("getTilemap", layer=layer_id).get("data", {})
+                    capture["tilemaps"].append({"layer": layer_id, "data": tilemap})
+            vram = self.call("getVram", address=0, length=32768).get("data", {})
+            raw = [int(value) & 0xFF for value in (vram.get("bytes") or [])]
+            if len(raw) != 65536:
+                raise RuntimeError(f"Expected a 64 KiB VRAM dump, received {len(raw)} bytes.")
+            capture["vram_bytes"] = raw
+            capture["vram_word_address"] = vram.get("wordAddress")
+            capture["vram_word_count"] = vram.get("wordCount")
+        except Exception as exc:
+            capture["capture_error"] = f"{type(exc).__name__}: {exc}"
+        self.ppu_layout_captures.append(capture)
+
     def checkpoint(self, scene: str) -> None:
         self.active_scene = scene
         flags = self.read_flag_bytes()
@@ -330,6 +357,8 @@ class TraceRunner:
             },
             "flag_bytes": flags,
         })
+        if scene in {"natural_world_map_open", "natural_arff_info_card_open"}:
+            self.capture_ppu_layout(scene, ppu)
 
     def run_scenario(self, scenario: dict[str, Any]) -> None:
         steps = scenario.get("steps")
@@ -541,6 +570,7 @@ def main() -> int:
         report["final_timing_info"] = runner.call("getTimingInfo", cpuType="Snes").get("data", {})
         runner.poll_events()
         report["checkpoints"] = runner.checkpoints
+        report["ppu_layout_captures"] = runner.ppu_layout_captures
         report["wram_captures"] = runner.captures
         report["memory_write_events"] = runner.events
         report["event_dropped"] = runner.event_dropped
@@ -572,6 +602,7 @@ def main() -> int:
             "final_cpu_pc": report.get("final_cpu_state", {}).get("pc"),
             "checkpoints": len(runner.checkpoints),
             "wram_captures": len(runner.captures),
+            "ppu_layout_captures": len(runner.ppu_layout_captures),
             "memory_write_events": len(runner.events),
             "flag_transition_count": len(report["flag_transitions"]),
             "event_dropped": runner.event_dropped,
@@ -589,6 +620,7 @@ def main() -> int:
         report["failure"] = f"{type(exc).__name__}: {exc}"
         if runner is not None:
             report["checkpoints"] = runner.checkpoints
+            report["ppu_layout_captures"] = runner.ppu_layout_captures
             report["wram_captures"] = runner.captures
             report["memory_write_events"] = runner.events
             report["flag_transitions"] = reconstruct_flag_transitions(
@@ -616,6 +648,18 @@ def main() -> int:
             report["commands"] = runner.commands
             report["safety"]["all_controller_inputs_released"] = not runner.input_override_active
         client.close()
+
+    # Store raw PPU VRAM separately from the JSON manifest. These are runtime
+    # evidence only; ROM and persistent save data are never modified.
+    for capture in report.get("ppu_layout_captures", []):
+        raw = capture.pop("vram_bytes", None)
+        if raw is not None:
+            slug = "".join(ch if ch.isalnum() else "-" for ch in str(capture.get("scene", "scene"))).strip("-")
+            vram_path = args.out.parent / f"{args.out.stem}-{slug}.vram.bin"
+            vram_path.write_bytes(bytes(raw))
+            capture["vram_file"] = vram_path.name
+            capture["vram_size_bytes"] = len(raw)
+            capture["vram_sha256"] = sha256_file(vram_path)
 
     sandbox_files = []
     for item in sorted(sandbox.iterdir()):
