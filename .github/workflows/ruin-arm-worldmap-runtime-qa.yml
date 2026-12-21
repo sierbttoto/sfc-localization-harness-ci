@@ -1567,6 +1567,10 @@ jobs:
             printf '%s\n' '{"schema_version":1,"tool":"Mesen2-Diz","probe_status":"not_run","failure":"Natural world-map flag trace did not produce a report.","safety":{"rom_modified":false,"wram_write_commands_sent":false,"cpu_register_mutations_sent":false,"all_controller_inputs_released":true}}' > "$RUNNER_TEMP/mesen2-diz-worldmap-flag-trace.json"
           fi
           cp "$RUNNER_TEMP/mesen2-diz-worldmap-flag-trace.json" "$QA_DIR/mesen2-diz/" 2>/dev/null || true
+          for vram in "$RUNNER_TEMP"/mesen2-diz-worldmap-flag-trace-*.vram.bin; do
+            [ -f "$vram" ] || continue
+            cp "$vram" "$QA_DIR/mesen2-diz/" 2>/dev/null || true
+          done
           cp "$RUNNER_TEMP/mesen2-diz-source-audit.json" "$QA_DIR/mesen2-diz/" 2>/dev/null || true
           cat > "$QA_DIR/mesen2-diz/pilot-metadata.json" <<JSON
           {
