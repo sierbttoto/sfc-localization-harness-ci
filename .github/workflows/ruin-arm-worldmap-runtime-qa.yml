@@ -1452,6 +1452,9 @@ jobs:
           if [ -s "$RUNNER_TEMP/worldmap-unlock-flag-reference-audit.json" ]; then
             HAS_EVIDENCE=true
           fi
+          if [ -s "$RUNNER_TEMP/worldmap-font-slice-mismatch-audit.json" ] || [ -s "$RUNNER_TEMP/worldmap-glyph-readback-verification.json" ]; then
+            HAS_EVIDENCE=true
+          fi
           if [ "$HAS_EVIDENCE" = false ]; then
             echo "No world-map or custom-name runtime evidence was produced; skipping private evidence commit."
             exit 0
