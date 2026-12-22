@@ -1,4 +1,4 @@
-Rerun approved Ruin Arm world-map QA in strict read-only mode using the pinned BG tilemap scanner.
-Capture the true all-unlocked 13-label overview's Snes9x 1.54.1 snapshot 0009 BG layer registers, all BG tilemap references to the static 4bpp atlas and paired OAM/OBSEL evidence.
+Rerun approved Ruin Arm world-map QA in strict read-only mode using the pinned BG tilemap and CGRAM extractors.
+Capture the true all-unlocked 13-label overview's Snes9x 1.54.1 snapshot 0009 BG layer registers, all BG tilemap references to the static 4bpp atlas, all 256 PPU.CGDATA colors and palette 3, plus paired OAM/OBSEL evidence.
 Upload the sanitized scene-all_unlocked_map_mode_ready.ppu-oam.json into the correct private input-calibration/world-map-all-unlocked-controller-tour directory alongside its screenshot and VRA dump.
 Require the full JSON report to be preserved in the private Harness branch; do not upload ROM, BPS, SRAM or savestate binaries.
