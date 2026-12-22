@@ -1495,6 +1495,7 @@ jobs:
               cp "$source_dir"/scene-*.png "$QA_DIR/input-calibration/$label/" 2>/dev/null || true
               cp "$source_dir"/scene-*.vram.bin "$QA_DIR/input-calibration/$label/" 2>/dev/null || true
               cp "$source_dir/scene-runtime-manifest.json" "$QA_DIR/input-calibration/$label/" 2>/dev/null || true
+              cp "$source_dir"/scene-*.ppu-oam.json "$QA_DIR/input-calibration/$label/" 2>/dev/null || true
             fi
           done
           for pair in "world-map-natural-up-cursor-travel:$NATURAL_MAP_UP_SRC" "world-map-natural-right-cursor-travel:$NATURAL_MAP_RIGHT_SRC" "world-map-natural-down-cursor-travel:$NATURAL_MAP_DOWN_SRC" "world-map-natural-left-cursor-travel:$NATURAL_MAP_LEFT_SRC"; do
