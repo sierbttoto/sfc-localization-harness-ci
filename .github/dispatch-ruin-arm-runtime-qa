@@ -1,4 +1,5 @@
 Rerun the approved Ruin Arm combined candidate in strict read-only mode.
-Generate a sanitized Snes9x 1.54.1 snapshot 0009 PPU/OAM/OBSEL report from the verified all_unlocked_map_mode_ready 13-label overview checkpoint before temporary savestate cleanup.
-Require state/VRA/paired VRAM byte identity, OBSEL mirror consistency, and decoded OBJ records matching raw OAM.
-Upload only the summary JSON, screenshot and VRAM evidence to the private Harness branch; never upload ROM, BPS, SRAM or savestate binaries.
+Capture the true all-unlocked 13-label overview's Snes9x 1.54.1 snapshot 0009 BG layer registers and scan all BG tilemap cells for references to the verified copied static 4bpp label atlas at VRAM $7D60-$83FF.
+Require PPU/FIL BG register mirror checks, paired VRA-to-VRAM byte identity, and tilemap SC0-SC3 quadrant validation.
+Retain the earlier sanitized OBSEL/OAM proof: OBSEL $2101=$03; 128 decoded OBJ records match raw OAM; the OBJ tile address ranges exclude $7D60-$83FF.
+Upload only sanitized report JSON, screenshot and VRAM evidence to the private Harness branch; never upload ROM, BPS, SRAM or savestate binaries.
