@@ -85,7 +85,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: sierbttoto/sfc-localization-harness
-          ref: 4a66e5832728e3fef11968f34cf63f9e07e2eaee
+          ref: 3424f72f317d836c62968599a512fa128b79ab68
           token: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
           path: private-project
           persist-credentials: true
@@ -95,7 +95,7 @@ jobs:
         run: |
           set -euo pipefail
           actual="$(git -C private-project rev-parse HEAD)"
-          expected="4a66e5832728e3fef11968f34cf63f9e07e2eaee"
+          expected="3424f72f317d836c62968599a512fa128b79ab68"
           if [ "$actual" != "$expected" ]; then
             echo "::error::Private Harness checkout mismatch: $actual != $expected"
             exit 1
@@ -553,7 +553,6 @@ jobs:
             private-project/nextgen/tests/test_scene_frame_comparison.py \
             private-project/nextgen/tests/test_ruin_arm_combined_candidate_runtime_matrix.py \
             private-project/nextgen/tests/test_ruin_arm_worldmap_bg1_candidate_mask_preview.py \
-            private-project/nextgen/tests/test_ruin_arm_scene_tile_reuse.py \
             private-project/nextgen/tests/test_ruin_arm_scene_tile_reuse.py
 
       - name: Download and verify the two private ROMs from Google Drive
