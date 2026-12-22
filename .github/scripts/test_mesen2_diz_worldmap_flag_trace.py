@@ -19,7 +19,8 @@ reconstruct_vram_data_write_analysis = MODULE.reconstruct_vram_data_write_analys
 
 
 class FakeIpcClient:
-    def __init__(self, *, advance_steps: bool = True) -> None:
+    def __init__(self, *, advance_steps: bool = True, poll_batches: list[dict[str, Any]] | None = None) -> None:
+        self.poll_batches = list(poll_batches or [])
         self.frame = 90
         self.paused = True
         self.advance_steps = advance_steps
@@ -90,7 +91,7 @@ class FakeIpcClient:
                 "stepType": arguments["stepType"],
             }
         elif name == "pollMemoryEvents":
-            data = {"events": [], "dropped": 0, "count": 0}
+            data = self.poll_batches.pop(0) if self.poll_batches else {"events": [], "dropped": 0, "count": 0, "highWater": 0}
         elif name == "getBreakpoints":
             data = {"breakpoints": []}
         elif name == "getBgState":
@@ -182,6 +183,21 @@ class MesenFrameSynchronizationTests(unittest.TestCase):
         for expected in MODULE.PPU_LAYOUT_REGISTER_WATCH_RANGES:
             self.assertIn(expected, ranges)
         self.assertIn("$7F1E00", MODULE.ALLOWED_WRAM_ADDRESSES)
+
+    def test_poll_events_drains_all_full_batches_and_records_ring_pressure(self) -> None:
+        batches = [
+            {"events": [{"address": "$002118", "opType": "DmaWrite"}] * 4096,
+             "dropped": 0, "count": 4096, "highWater": 4096},
+            {"events": [{"address": "$002119", "opType": "DmaWrite"}] * 2,
+             "dropped": 0, "count": 2, "highWater": 4096},
+        ]
+        client = FakeIpcClient(poll_batches=batches)
+        runner = TraceRunner(client, frame_chunk=3)
+        runner.poll_events()
+        self.assertEqual(len(runner.events), 4098)
+        self.assertEqual(runner.event_poll_count, 2)
+        self.assertEqual(runner.event_ring_high_water, 4096)
+        self.assertEqual(runner.event_dropped, 0)
 
     def test_dma_vram_port_watch_captures_only_dmawrite_to_2118_2119(self) -> None:
         events = [
