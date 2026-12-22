@@ -22,7 +22,7 @@ APPROVED_BASE = "5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf36
 ALLOWED_COMMANDS = {
     "getIpcInfo", "getStatus", "getRomInfo", "pause", "resume", "isPaused",
     "waitForEvent", "powerCycle", "step", "setControllerInput", "clearControllerInput",
-    "watchCpuMemory", "pollMemoryEvents", "clearCpuMemoryWatches",
+    "watchCpuMemory", "pollMemoryEvents", "clearCpuMemoryWatches", "setMemoryWatchRingSize",
     "readMemory", "getCpuState", "getPpuState", "getTimingInfo",
     "getBgState", "getDmaState", "getTilemap", "getVram", "getOam", "getBreakpoints",
 }
@@ -70,7 +70,17 @@ DMA_REGISTER_WATCH_RANGES = [
     {"start": "$004300", "end": "$00437A", "ops": ["write"], "sampleRate": 1},
     {"start": "$002115", "end": "$002119", "ops": ["write"], "sampleRate": 1},
 ]
-ALL_WATCH_RANGES = FLAG_WATCH_RANGES + DMA_REGISTER_WATCH_RANGES + PPU_LAYOUT_REGISTER_WATCH_RANGES
+# CPU writes to VRAM data ports are covered by DMA_REGISTER_WATCH_RANGES.
+# This additional watch captures the actual bus writes produced by DMA engines.
+DMA_VRAM_DATA_WATCH_RANGES = [
+    {"start": "$002118", "end": "$002119", "ops": ["dmawrite"], "sampleRate": 1},
+]
+ALL_WATCH_RANGES = (
+    FLAG_WATCH_RANGES + DMA_REGISTER_WATCH_RANGES
+    + DMA_VRAM_DATA_WATCH_RANGES + PPU_LAYOUT_REGISTER_WATCH_RANGES
+)
+MEMORY_WATCH_RING_SIZE = 1 << 20
+MEMORY_WATCH_POLL_BATCH_SIZE = 4096
 
 # Heuristic BG/static-map tile-index probe window from the overview atlas analyzer.
 # This is not the translated 2bpp CJK font allocation.
@@ -153,6 +163,187 @@ def select_dma_register_write_events(events: list[dict[str, Any]]) -> list[dict[
         if any(first <= address <= last for first, last in DMA_REGISTER_WINDOWS):
             selected.append(event)
     return selected
+
+
+def _normalize_op_type(value: Any) -> str:
+    return str(value or "").strip().lower().replace("_", "")
+
+
+def select_vram_data_port_write_events(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Keep CPU and DMA writes to $2118/$2119, excluding reads and other DMA destinations."""
+    selected: list[dict[str, Any]] = []
+    for event in events or []:
+        try:
+            address = parse_number(event.get("address", 0)) & 0xFFFF
+        except (TypeError, ValueError):
+            continue
+        op_type = _normalize_op_type(event.get("opType"))
+        if address in {0x2118, 0x2119} and op_type in {"write", "dmawrite"}:
+            selected.append(event)
+    return selected
+
+
+def reconstruct_vram_data_write_analysis(
+    events: list[dict[str, Any]],
+    initial_registers: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Reconstruct actual VRAM byte destinations from VMAIN/VMADD and $2118/$2119 writes.
+
+    This follows SNES VMAIN auto-increment semantics. Writes with unknown initial
+    register state or unsupported VMAIN address-remapping bits are retained as
+    unlocated events instead of being guessed.
+    """
+    initial = initial_registers or {}
+    try:
+        vmain: int | None = int(initial["vmain"]) & 0xFF
+        vmadd_low: int | None = int(initial["vmadd_low"]) & 0xFF
+        vmadd_high: int | None = int(initial["vmadd_high"]) & 0x7F
+        vmadd = (vmadd_high << 8) | vmadd_low
+    except (KeyError, TypeError, ValueError):
+        vmain = None
+        vmadd = None
+
+    indexed: list[tuple[int, int, dict[str, Any]]] = []
+    for index, event in enumerate(events or []):
+        try:
+            clock = parse_number(event.get("masterClock", index))
+        except (TypeError, ValueError):
+            clock = index
+        indexed.append((clock, index, event))
+    indexed.sort(key=lambda item: (item[0], item[1]))
+
+    located: list[dict[str, Any]] = []
+    unlocated: list[dict[str, Any]] = []
+    remapped: list[dict[str, Any]] = []
+    for clock, _index, event in indexed:
+        try:
+            address = parse_number(event.get("address", 0)) & 0xFFFF
+            value = parse_number(event.get("value", 0)) & 0xFFFF
+        except (TypeError, ValueError):
+            continue
+        op_type = _normalize_op_type(event.get("opType"))
+
+        # Only CPU writes update these registers; DMA writes to the control block
+        # are ignored by the SNES hardware.
+        if op_type == "write":
+            if address == 0x2115:
+                vmain = value & 0xFF
+            elif address == 0x2116:
+                if vmadd is None:
+                    vmadd = 0
+                vmadd = (vmadd & 0x7F00) | (value & 0xFF)
+            elif address == 0x2117:
+                if vmadd is None:
+                    vmadd = 0
+                vmadd = (vmadd & 0x00FF) | ((value & 0x7F) << 8)
+            if address not in {0x2118, 0x2119}:
+                continue
+
+        if address not in {0x2118, 0x2119} or op_type not in {"write", "dmawrite"}:
+            continue
+        base_record = {
+            "masterClock": clock,
+            "scene": event.get("scene"),
+            "scenario_step_index": event.get("scenario_step_index"),
+            "frame_after_step_chunk": event.get("frame_after_step_chunk"),
+            "port": f"$21{address & 0xFF:02X}",
+            "value": value & 0xFF,
+            "opType": "DmaWrite" if op_type == "dmawrite" else "Write",
+            "accessWidth": event.get("accessWidth"),
+            "vmain": vmain,
+            "vmadd_before": vmadd,
+        }
+        if vmain is None or vmadd is None:
+            base_record["location_status"] = "unknown_vmain_or_vmadd"
+            unlocated.append(base_record)
+            continue
+        if vmain & 0x0C:
+            base_record["location_status"] = "unsupported_vram_address_remapping"
+            remapped.append(base_record)
+            continue
+
+        destination = (((vmadd & 0x7FFF) << 1) + (address - 0x2118)) & 0xFFFF
+        access_width = max(1, min(2, int(event.get("accessWidth", 1) or 1)))
+        base_record["vram_byte_address"] = destination
+        base_record["vram_byte_address_hex"] = f"0x{destination:04X}"
+        base_record["location_status"] = "located_from_live_vmain_vmadd_and_data_port"
+        base_record["access_width_bytes"] = access_width
+        located.append(base_record)
+
+        increment_port = 0x2119 if (vmain & 0x80) else 0x2118
+        if address == increment_port:
+            increment_words = (1, 32, 128)[vmain & 0x03]
+            vmadd = (vmadd + increment_words) & 0x7FFF
+
+    by_scene: dict[str, list[int]] = {}
+    by_scene_kind: dict[str, dict[str, list[int]]] = {}
+    for item in located:
+        scene = str(item.get("scene") or "unknown")
+        kind = item["opType"]
+        byte_addresses = [
+            (int(item["vram_byte_address"]) + offset) & 0xFFFF
+            for offset in range(int(item["access_width_bytes"]))
+        ]
+        by_scene.setdefault(scene, []).extend(byte_addresses)
+        by_scene_kind.setdefault(scene, {}).setdefault(kind, []).extend(byte_addresses)
+
+    def merge_addresses(values: list[int]) -> list[dict[str, Any]]:
+        ordered = sorted(set(values))
+        ranges: list[dict[str, Any]] = []
+        for address in ordered:
+            if not ranges or address != ranges[-1]["end_exclusive"]:
+                ranges.append({
+                    "start": address,
+                    "end_exclusive": address + 1,
+                    "length_bytes": 1,
+                })
+            else:
+                ranges[-1]["end_exclusive"] += 1
+                ranges[-1]["length_bytes"] += 1
+        return [
+            {
+                "start": f"0x{item['start']:04X}",
+                "end_exclusive": f"0x{item['end_exclusive']:04X}",
+                "length_bytes": item["length_bytes"],
+            }
+            for item in ranges
+        ]
+
+    scene_summaries = {}
+    for scene, addresses in sorted(by_scene.items()):
+        kinds = by_scene_kind.get(scene, {})
+        scene_summaries[scene] = {
+            "unique_vram_bytes_written": len(set(addresses)),
+            "all_write_ranges": merge_addresses(addresses),
+            "dma_write_ranges": merge_addresses(kinds.get("DmaWrite", [])),
+            "cpu_write_ranges": merge_addresses(kinds.get("Write", [])),
+        }
+
+    all_addresses = [address for values in by_scene.values() for address in values]
+    dma_events = [item for item in located if item["opType"] == "DmaWrite"]
+    cpu_events = [item for item in located if item["opType"] == "Write"]
+    status = (
+        "complete"
+        if not unlocated and not remapped
+        else "partial_unlocated_vram_data_writes"
+        if unlocated
+        else "partial_unsupported_vram_address_remapping"
+    )
+    return {
+        "status": status,
+        "initial_registers": initial_registers,
+        "vram_data_port_event_count": len(located) + len(unlocated) + len(remapped),
+        "dma_vram_data_write_event_count": len(dma_events),
+        "cpu_vram_data_write_event_count": len(cpu_events),
+        "located_event_count": len(located),
+        "unlocated_event_count": len(unlocated),
+        "unsupported_remap_event_count": len(remapped),
+        "unique_vram_byte_addresses_written": len(set(all_addresses)),
+        "scene_summaries": scene_summaries,
+        "unlocated_event_examples": unlocated[:100],
+        "unsupported_remap_event_examples": remapped[:100],
+        "note": "Addresses are reconstructed directly from Mesen2-Diz DmaWrite/Write events to $2118/$2119 and the live CPU writes to VMAIN/VMADD; this is not inferred only from DMA descriptors.",
+    }
 
 
 def select_ppu_layout_register_write_events(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -405,16 +596,21 @@ class TraceRunner:
         self.input_actions.append({"action": "release_all", "frame": self.frame_count})
 
     def poll_events(self) -> None:
-        response = self.call("pollMemoryEvents", maxEvents=2048)
-        data = response.get("data", {})
-        self.event_dropped += int(data.get("dropped", 0) or 0)
-        for event in data.get("events", []) or []:
-            self.events.append({
-                "scene": self.active_scene,
-                "scenario_step_index": self.step_index,
-                "frame_after_step_chunk": self.frame_count,
-                **event,
-            })
+        for _ in range(1024):
+            response = self.call("pollMemoryEvents", maxEvents=MEMORY_WATCH_POLL_BATCH_SIZE)
+            data = response.get("data", {})
+            self.event_dropped += int(data.get("dropped", 0) or 0)
+            batch = data.get("events", []) or []
+            for event in batch:
+                self.events.append({
+                    "scene": self.active_scene,
+                    "scenario_step_index": self.step_index,
+                    "frame_after_step_chunk": self.frame_count,
+                    **event,
+                })
+            if len(batch) < MEMORY_WATCH_POLL_BATCH_SIZE:
+                return
+        raise RuntimeError("Mesen2-Diz memory-watch event queue did not drain within 1024 batches")
 
     @staticmethod
     def _frame_delta(before: int, after: int) -> int:
@@ -831,6 +1027,29 @@ def main() -> int:
             "ppu_state": boot["ppu_state"],
             "timing_info": boot["timing_info"],
         }
+        ring = runner.call("setMemoryWatchRingSize", size=MEMORY_WATCH_RING_SIZE)
+        report["memory_watch_ring"] = ring.get("data", {})
+        report["memory_watch_ring_size_events"] = MEMORY_WATCH_RING_SIZE
+        # Read current VMAIN/VMADD before the watch starts; all subsequent
+        # register writes are also captured for exact timeline reconstruction.
+        initial_vram_registers: dict[str, Any] | None = None
+        try:
+            initial = runner.call(
+                "readMemory",
+                memoryType="SnesRegister",
+                address="0x002115",
+                length=3,
+            ).get("data", {})
+            raw = [int(value) & 0xFF for value in initial.get("bytes", [])]
+            if len(raw) == 3:
+                initial_vram_registers = {
+                    "vmain": raw[0], "vmadd_low": raw[1], "vmadd_high": raw[2],
+                    "address": "$002115-$002117",
+                    "readback_source": "Mesen2-Diz SnesRegister readMemory before memory watch",
+                }
+        except Exception as exc:
+            report["initial_vram_register_read_error"] = f"{type(exc).__name__}: {exc}"
+        report["initial_vram_registers"] = initial_vram_registers
         watch = runner.call(
             "watchCpuMemory",
             cpuType="Snes",
@@ -850,16 +1069,34 @@ def main() -> int:
         report["wram_captures"] = runner.captures
         dma_events = select_dma_register_write_events(runner.events)
         ppu_config_events = select_ppu_layout_register_write_events(runner.events)
+        vram_data_events = select_vram_data_port_write_events(runner.events)
+        vram_data_analysis = reconstruct_vram_data_write_analysis(
+            runner.events, initial_vram_registers
+        )
         register_event_count = len(dma_events) + len(ppu_config_events)
         report["memory_write_events"] = {
             "captured_event_count": len(runner.events),
             "dma_register_event_count": len(dma_events),
             "ppu_layout_register_event_count": len(ppu_config_events),
+            "vram_data_port_event_count": len(vram_data_events),
+            "dma_vram_data_write_event_count": sum(
+                _normalize_op_type(event.get("opType")) == "dmawrite"
+                for event in vram_data_events
+            ),
+            "cpu_vram_data_write_event_count": sum(
+                _normalize_op_type(event.get("opType")) == "write"
+                for event in vram_data_events
+            ),
             "non_register_event_count": len(runner.events) - register_event_count,
             "raw_event_details_retained_once": True,
-            "raw_event_details_fields": ["dma_register_write_events", "ppu_layout_register_write_events"],
+            "raw_event_details_fields": [
+                "dma_register_write_events", "ppu_layout_register_write_events",
+                "vram_data_port_write_events",
+            ],
         }
         report["dma_register_write_events"] = dma_events
+        report["vram_data_port_write_events"] = vram_data_events
+        report["vram_data_write_analysis"] = vram_data_analysis
         report["ppu_layout_register_write_events"] = ppu_config_events
         report["event_dropped"] = runner.event_dropped
         report["flag_transitions"] = reconstruct_flag_transitions(
@@ -903,6 +1140,11 @@ def main() -> int:
             "memory_write_events": len(runner.events),
             "dma_register_write_event_count": len(report["dma_register_write_events"]),
             "ppu_layout_register_write_event_count": len(report["ppu_layout_register_write_events"]),
+            "vram_data_port_write_event_count": report["vram_data_write_analysis"]["vram_data_port_event_count"],
+            "dma_vram_data_write_event_count": report["vram_data_write_analysis"]["dma_vram_data_write_event_count"],
+            "vram_byte_addresses_reconstructed": report["vram_data_write_analysis"]["unique_vram_byte_addresses_written"],
+            "vram_unlocated_write_event_count": report["vram_data_write_analysis"]["unlocated_event_count"],
+            "vram_remapped_write_event_count": report["vram_data_write_analysis"]["unsupported_remap_event_count"],
             "flag_transition_count": len(report["flag_transitions"]),
             "event_dropped": runner.event_dropped,
             "initial_flags": report["initial_flag_bytes"],
