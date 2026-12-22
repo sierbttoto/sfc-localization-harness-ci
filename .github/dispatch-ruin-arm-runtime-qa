@@ -1,5 +1,6 @@
 Rerun the approved Ruin Arm combined candidate in strict read-only mode.
-Validate the pinned Stable-Retro Snes9x 1.54.1 snapshot-0009 PPU/OAM/OBSEL parser and BG-layer tilemap scanner with the synthetic-only regression suite.
-Then capture the true all-unlocked 13-label world-map overview and report BGMODE, BG1SC-BG4SC, BG12NBA/BG34NBA, TM/TS, BG char bases, tilemap bases and each map cell referencing static 4bpp atlas graphics at VRAM $7D60-$83E0.
-Require BG register mirror agreement, correct SC0-SC3 quadrant mapping, state/VRA/paired VRAM identity, and keep OBJ evidence proving OBSEL $2101=$03 and all decoded OAM records matching raw OAM.
+Use the exact private Harness commit 889a223854fdd15a60aa124d36a9ea4f7e2a5173, which includes the corrected 64x64 BG quadrant synthetic fixture.
+Capture the true all-unlocked 13-label overview's Snes9x 1.54.1 snapshot 0009 BG layer registers and scan all BG tilemap cells for references to the verified copied static 4bpp label atlas at VRAM $7D60-$83FF.
+Require PPU/FIL BG register mirror checks, paired VRA-to-VRAM byte identity, and tilemap SC0-SC1-SC2-SC3 quadrant validation.
+Retain the true-map OBSEL/OAM proof: OBSEL $2101=$03; 128 decoded OBJ records match raw OAM; the OBJ tile address ranges exclude $7D60-$83FF.
 Upload only sanitized report JSON, screenshot and VRAM evidence to the private Harness branch; never upload ROM, BPS, SRAM or savestate binaries.
