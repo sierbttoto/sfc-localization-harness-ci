@@ -1,6 +1,4 @@
-Rerun the approved Ruin Arm combined candidate in strict read-only mode.
-Use the exact private Harness commit 889a223854fdd15a60aa124d36a9ea4f7e2a5173, which includes the corrected 64x64 BG quadrant synthetic fixture.
-Capture the true all-unlocked 13-label overview's Snes9x 1.54.1 snapshot 0009 BG layer registers and scan all BG tilemap cells for references to the verified copied static 4bpp label atlas at VRAM $7D60-$83FF.
-Require PPU/FIL BG register mirror checks, paired VRA-to-VRAM byte identity, and tilemap SC0-SC1-SC2-SC3 quadrant validation.
-Retain the true-map OBSEL/OAM proof: OBSEL $2101=$03; 128 decoded OBJ records match raw OAM; the OBJ tile address ranges exclude $7D60-$83FF.
-Upload only sanitized report JSON, screenshot and VRAM evidence to the private Harness branch; never upload ROM, BPS, SRAM or savestate binaries.
+Rerun approved Ruin Arm world-map QA in strict read-only mode using the pinned BG tilemap scanner.
+Capture the true all-unlocked 13-label overview's Snes9x 1.54.1 snapshot 0009 BG layer registers, all BG tilemap references to the static 4bpp atlas and paired OAM/OBSEL evidence.
+Upload the sanitized scene-all_unlocked_map_mode_ready.ppu-oam.json into the correct private input-calibration/world-map-all-unlocked-controller-tour directory alongside its screenshot and VRA dump.
+Require the full JSON report to be preserved in the private Harness branch; do not upload ROM, BPS, SRAM or savestate binaries.
