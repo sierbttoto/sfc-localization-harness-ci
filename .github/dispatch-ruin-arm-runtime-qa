@@ -15,3 +15,5 @@ Run candidate-ROM font audit that records expected/actual bitmap hashes for all 
 Run the font-slice mismatch audit and save its complete 44-glyph JSON even when no emulator scene directory has been produced yet. Keep the strict verifier as a separate failure gate; read-only only.
 
 Rerun after correcting the one stale 努 (U+52AA) bitmap hash using the exact GNU Unifont T-Source 18.0.02 BDF build transform. Strict verifier must prove 44/44 glyph bitmap hashes and ink counts, then run the same-state 13-label BG1 composite preview and preserve all evidence. No ROM/BPS/SRAM writes.
+
+Rerun corrected 44/44 candidate-font strict verifier with normalized travel_choices manifest schema; retain full glyph diagnostics; then execute corrected candidate-ROM BG1 composite preview and full scene/tile allocation QA. No ROM/BPS/SRAM writes.
