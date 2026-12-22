@@ -5,3 +5,5 @@ Require the full JSON report to be preserved in the private Harness branch; do n
 
 
 Rerun approved read-only QA with candidate-bound 44-glyph mask verification from ROM PC 0x28F503, and same-state 13-label BG1 tile-preserving composite preview. Record all artifacts under map-font-composite; no ROM, SRAM, savestate or BPS writes.
+
+Rerun after glyph mismatch diagnostics and early candidate-font verification; preserve verifier output and new BG1 composite evidence; read-only only.
