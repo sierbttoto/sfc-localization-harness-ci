@@ -85,7 +85,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: sierbttoto/sfc-localization-harness
-          ref: 621b7e9add8bd1010b6cc49ac09cafeffb470658
+          ref: f95061474922ff17924507c2112924f27156e540
           token: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
           path: private-project
           persist-credentials: true
@@ -95,7 +95,7 @@ jobs:
         run: |
           set -euo pipefail
           actual="$(git -C private-project rev-parse HEAD)"
-          expected="621b7e9add8bd1010b6cc49ac09cafeffb470658"
+          expected="f95061474922ff17924507c2112924f27156e540"
           if [ "$actual" != "$expected" ]; then
             echo "::error::Private Harness checkout mismatch: $actual != $expected"
             exit 1
@@ -958,7 +958,7 @@ jobs:
             --out "$RUNNER_TEMP/ruin-arm-worldmap-all-unlocked-controller-tour" \
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
-      - name: Extract read-only PPU, OAM and OBSEL from the true 13-label overview checkpoint
+      - name: Extract read-only BG glyph map, PPU OAM and OBSEL from the true 13-label overview checkpoint
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         shell: bash
