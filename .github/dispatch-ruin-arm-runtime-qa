@@ -17,3 +17,5 @@ Run the font-slice mismatch audit and save its complete 44-glyph JSON even when 
 Rerun after correcting the one stale 努 (U+52AA) bitmap hash using the exact GNU Unifont T-Source 18.0.02 BDF build transform. Strict verifier must prove 44/44 glyph bitmap hashes and ink counts, then run the same-state 13-label BG1 composite preview and preserve all evidence. No ROM/BPS/SRAM writes.
 
 Rerun corrected 44/44 candidate-font strict verifier with normalized travel_choices manifest schema; retain full glyph diagnostics; then execute corrected candidate-ROM BG1 composite preview and full scene/tile allocation QA. No ROM/BPS/SRAM writes.
+
+Run scene-wide cross-BG/OBJ tile-use scan over every paired savestate/VRA in the workflow capture root. Report repeated source-tile overlay conflicts, external uses and all-scene free BG1 4bpp slots for 133 unique cell outputs. Require the audit evidence to be saved even if the scan finds insufficient slots; no ROM/BPS writes.
