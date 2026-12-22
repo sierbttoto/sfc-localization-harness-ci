@@ -85,7 +85,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: sierbttoto/sfc-localization-harness
-          ref: bd4f7b73032ca511ee0e6cbe99642ffa35fd8ecf
+          ref: a053344644a986a47d43a5b0dd15c581a196ab5d
           token: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
           path: private-project
           persist-credentials: true
@@ -551,7 +551,8 @@ jobs:
             private-project/nextgen/tests/test_expected_glyph_tiles.py \
             private-project/nextgen/tests/test_bps_roundtrip_qa.py \
             private-project/nextgen/tests/test_scene_frame_comparison.py \
-            private-project/nextgen/tests/test_ruin_arm_combined_candidate_runtime_matrix.py
+            private-project/nextgen/tests/test_ruin_arm_combined_candidate_runtime_matrix.py \
+            private-project/nextgen/tests/test_ruin_arm_worldmap_bg1_candidate_mask_preview.py
 
       - name: Download and verify the two private ROMs from Google Drive
         shell: bash
@@ -970,6 +971,19 @@ jobs:
             --screenshot "$OUT_DIR/scene-all_unlocked_map_mode_ready.png" \
             --candidate-sha256 "$EXPECTED_CANDIDATE_SHA256" \
             --out "$OUT_DIR/scene-all_unlocked_map_mode_ready.ppu-oam.json"
+
+      - name: Export candidate-ROM glyph masks and build read-only BG1 composite preview
+        shell: bash
+        run: |
+          OUT_DIR="$RUNNER_TEMP/ruin-arm-worldmap-all-unlocked-controller-tour"
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/build_worldmap_bg1_candidate_mask_preview.py \
+            --candidate-rom "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
+            --glyph-manifest private-project/projects/ruin-arm/research/world-map-glyph-rom-readback-2026-12-21.json \
+            --composite-inputs private-project/projects/ruin-arm/research/world-map-label-composite-inputs-2026-12-22.json \
+            --screenshot "$OUT_DIR/scene-all_unlocked_map_mode_ready.png" \
+            --vram "$OUT_DIR/scene-all_unlocked_map_mode_ready.vram.bin" \
+            --ppu-report "$OUT_DIR/scene-all_unlocked_map_mode_ready.ppu-oam.json" \
+            --out-dir "$RUNNER_TEMP/worldmap-candidate-rom-derived-composite"
 
       - name: Run direct WRAM-seeded 13-location world-map card and Yes/No QA tour
         env:
@@ -1649,6 +1663,10 @@ jobs:
               cp "$COMPARE_DIR/scene-comparison.json" "$QA_DIR/visual-comparisons/$label/" 2>/dev/null || true
             fi
           done
+          if [ -d "$RUNNER_TEMP/worldmap-candidate-rom-derived-composite" ]; then
+            mkdir -p "$QA_DIR/map-font-composite"
+            cp "$RUNNER_TEMP/worldmap-candidate-rom-derived-composite/"* "$QA_DIR/map-font-composite/"
+          fi
           find "$QA_DIR" -type f -name '*.state' -delete
           if find "$QA_DIR" -type f \( -iname '*.sfc' -o -iname '*.smc' -o -iname '*.bps' -o -iname '*.state' \) | grep -q .; then
             echo "::error::ROM, BPS and savestate binaries must not be committed as QA evidence."
@@ -1674,6 +1692,7 @@ jobs:
           set +x
           if [ -f "$RUNNER_TEMP/mesen2-diz.pid" ]; then kill "$(cat "$RUNNER_TEMP/mesen2-diz.pid")" 2>/dev/null || true; fi
           rm -rf "$RUNNER_TEMP/Mesen2-Diz" "$RUNNER_TEMP/mesen2-diz-xdg" "$RUNNER_TEMP/mesen2-diz-save-data" "$RUNNER_TEMP/mesen2-diz-save-states" "$RUNNER_TEMP/Mesen2-Diz-Linux-x64.zip" "$RUNNER_TEMP/mesen2-diz.pid" "$RUNNER_TEMP/mesen2-diz-runtime.log"
+          rm -rf "$RUNNER_TEMP/worldmap-candidate-rom-derived-composite"
           rm -f "$RUNNER_TEMP/ruin-arm-base-drive-download" \
             "$RUNNER_TEMP/ruin-arm-candidate-drive-download" \
             "$RUNNER_TEMP/ruin-arm-pristine-japanese.sfc" \
