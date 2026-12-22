@@ -95,7 +95,7 @@ jobs:
         run: |
           set -euo pipefail
           actual="$(git -C private-project rev-parse HEAD)"
-          expected="bd4f7b73032ca511ee0e6cbe99642ffa35fd8ecf"
+          expected="a053344644a986a47d43a5b0dd15c581a196ab5d"
           if [ "$actual" != "$expected" ]; then
             echo "::error::Private Harness checkout mismatch: $actual != $expected"
             exit 1
