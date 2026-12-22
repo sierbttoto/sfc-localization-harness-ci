@@ -60,6 +60,53 @@ jobs:
                   "full_hex": raw_bytes.hex().upper(),
               })
 
+          pristine_slice = bytes.fromhex(
+              "FFC1FF00FF00FF00FF00FF00FF00FF00003E00D100540016009600D400D100"
+              "FFFB08FF00FF00FF00FF00FF00FF00FF0004F300AD00AD00AD00AD00AD00A100"
+              "FFFE00FC00FE01FF00FE00FC02FD00FE0001FE01760126000700570374017600"
+              "FFFF00FF00FF00FF00FF00FF00FF00FF0000FF00BA00BA00AA0082009200BA00"
+              "FFB600FF00FF00FF00FF00FF00FF00FF0008F700D900D600D6001000D600D600"
+              "FFED00FF00FF00FF00FF00FF00FF00FF0010EF00B300AD00AD00A100AD00AD00"
+              "FFFF00FF00FF00FF00FF00FF00FF00FF0000FF007F007F007F007F006F000F00"
+              "FFEF29FF10FF00FF00FF00FF00FF00EF0010E700BB0092008200AA00BA10BA10FF"
+          )
+          def decode_4bpp_ascii(raw):
+              rows = []
+              ramp = " .:-=+*#%@"
+              for y in range(8):
+                  chars = []
+                  for x in range(8):
+                      value = 0
+                      for plane in range(4):
+                          index = (plane // 2) * 16 + y * 2 + (plane & 1)
+                          value |= ((raw[index] >> (7 - x)) & 1) << plane
+                      chars.append(ramp[min(9, round(value * 9 / 15))])
+                  rows.append("".join(chars))
+              return rows
+
+          live_vram_checks = []
+          for capture in report.get("ppu_layout_captures", []):
+              readback = capture.get("resource_source_buffer_readback", {})
+              raw_hex = readback.get("hex", "")
+              live_wram = bytes.fromhex(raw_hex) if raw_hex else b""
+              vram_file = capture.get("vram_file")
+              vram_path = report_path.parent / vram_file if vram_file else None
+              vram = vram_path.read_bytes() if vram_path and vram_path.is_file() else b""
+              vram_slice = vram[0xDE00:0xDF00] if len(vram) >= 0xDF00 else b""
+              live_vram_checks.append({
+                  "scene": capture.get("scene"),
+                  "vram_file": vram_file,
+                  "vram_size": len(vram),
+                  "vram_byte_offset": "0xDE00 (VRAM word $6F00)",
+                  "vram_slice_sha256": hashlib.sha256(vram_slice).hexdigest() if len(vram_slice) == 0x100 else None,
+                  "vram_matches_pristine_1E00_slice": vram_slice == pristine_slice,
+                  "vram_matches_live_wram_7F1E00": vram_slice == live_wram,
+                  "live_wram_sha256": hashlib.sha256(live_wram).hexdigest() if live_wram else None,
+                  "pristine_slice_sha256": hashlib.sha256(pristine_slice).hexdigest(),
+                  "vram_tiles_4bpp_ascii": [decode_4bpp_ascii(vram_slice[i:i+32]) for i in range(0, 0x100, 32)] if len(vram_slice) == 0x100 else [],
+                  "wram_tiles_4bpp_ascii": [decode_4bpp_ascii(live_wram[i:i+32]) for i in range(0, 0x100, 32)] if len(live_wram) == 0x100 else [],
+              })
+
           print("TRACE SUMMARY")
           print(json.dumps({
               "probe_status": report.get("probe_status"),
@@ -71,6 +118,7 @@ jobs:
               "flag_transition_count": len(report.get("flag_transitions", [])),
               "safety": report.get("safety"),
               "source_buffer_readback_checks": source_buffer_checks,
+              "vram_tile_cache_checks": live_vram_checks,
           }, ensure_ascii=False, indent=2))
 
           def parse_ppu_event_address(value):
