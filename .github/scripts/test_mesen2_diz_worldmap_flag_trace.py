@@ -14,6 +14,8 @@ if SPEC is None or SPEC.loader is None:
 MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
 TraceRunner = MODULE.TraceRunner
+select_vram_data_port_write_events = MODULE.select_vram_data_port_write_events
+reconstruct_vram_data_write_analysis = MODULE.reconstruct_vram_data_write_analysis
 
 
 class FakeIpcClient:
@@ -167,12 +169,84 @@ class MesenFrameSynchronizationTests(unittest.TestCase):
             ranges,
         )
         self.assertIn(
+            {"start": "$002118", "end": "$002119", "ops": ["dmawrite"], "sampleRate": 1},
+            ranges,
+        )
+        self.assertIn("setMemoryWatchRingSize", MODULE.ALLOWED_COMMANDS)
+        self.assertEqual(MODULE.MEMORY_WATCH_RING_SIZE, 1 << 20)
+        self.assertEqual(MODULE.MEMORY_WATCH_POLL_BATCH_SIZE, 4096)
+        self.assertIn(
             {"start": "$7E1CB0", "end": "$7E1CB5", "ops": ["write"], "sampleRate": 1},
             ranges,
         )
         for expected in MODULE.PPU_LAYOUT_REGISTER_WATCH_RANGES:
             self.assertIn(expected, ranges)
         self.assertIn("$7F1E00", MODULE.ALLOWED_WRAM_ADDRESSES)
+
+    def test_dma_vram_port_watch_captures_only_dmawrite_to_2118_2119(self) -> None:
+        events = [
+            {"address": "$002118", "value": "34", "opType": "DmaWrite"},
+            {"address": "$002119", "value": "12", "opType": "DmaWrite"},
+            {"address": "$002118", "value": "56", "opType": "Write"},
+            {"address": "$002118", "value": "78", "opType": "DmaRead"},
+            {"address": "$002117", "value": "10", "opType": "DmaWrite"},
+            {"address": "$004300", "value": "01", "opType": "DmaWrite"},
+        ]
+        selected = select_vram_data_port_write_events(events)
+        self.assertEqual(
+            [(item["address"], item["opType"]) for item in selected],
+            [("$002118", "DmaWrite"), ("$002119", "DmaWrite"), ("$002118", "Write")],
+        )
+
+    def test_vram_dma_write_destinations_follow_vmain_vmadd_and_ports(self) -> None:
+        events = [
+            {"masterClock": 1, "address": "$002115", "value": "80", "opType": "Write"},
+            {"masterClock": 2, "address": "$002116", "value": "00", "opType": "Write"},
+            {"masterClock": 3, "address": "$002117", "value": "10", "opType": "Write"},
+            {"masterClock": 4, "address": "$002118", "value": "AA", "opType": "DmaWrite", "scene": "map"},
+            {"masterClock": 5, "address": "$002119", "value": "BB", "opType": "DmaWrite", "scene": "map"},
+            {"masterClock": 6, "address": "$002118", "value": "CC", "opType": "DmaWrite", "scene": "map"},
+        ]
+        result = reconstruct_vram_data_write_analysis(events)
+        self.assertEqual(result["status"], "complete")
+        self.assertEqual(result["dma_vram_data_write_event_count"], 3)
+        self.assertEqual(result["unique_vram_byte_addresses_written"], 3)
+        ranges = result["scene_summaries"]["map"]["dma_write_ranges"]
+        self.assertEqual(ranges, [{"start": "0x2000", "end_exclusive": "0x2003", "length_bytes": 3}])
+
+    def test_vram_dma_write_address_updates_when_low_port_is_increment_port(self) -> None:
+        events = [
+            {"masterClock": 1, "address": "$002115", "value": "00", "opType": "Write"},
+            {"masterClock": 2, "address": "$002116", "value": "00", "opType": "Write"},
+            {"masterClock": 3, "address": "$002117", "value": "20", "opType": "Write"},
+            {"masterClock": 4, "address": "$002118", "value": "A1", "opType": "DmaWrite"},
+            {"masterClock": 5, "address": "$002119", "value": "B2", "opType": "DmaWrite"},
+            {"masterClock": 6, "address": "$002118", "value": "C3", "opType": "DmaWrite"},
+        ]
+        result = reconstruct_vram_data_write_analysis(events)
+        ranges = result["scene_summaries"]["unknown"]["dma_write_ranges"]
+        self.assertEqual(ranges, [{"start": "0x4000", "end_exclusive": "0x4004", "length_bytes": 4}])
+
+    def test_vram_dma_write_missing_initial_register_state_is_not_guessed(self) -> None:
+        events = [
+            {"masterClock": 1, "address": "$002118", "value": "AA", "opType": "DmaWrite"},
+        ]
+        result = reconstruct_vram_data_write_analysis(events)
+        self.assertEqual(result["status"], "partial_unlocated_vram_data_writes")
+        self.assertEqual(result["unlocated_event_count"], 1)
+        self.assertEqual(result["located_event_count"], 0)
+
+    def test_vram_dma_write_unsupported_vmain_remap_is_not_guessed(self) -> None:
+        events = [
+            {"masterClock": 1, "address": "$002115", "value": "84", "opType": "Write"},
+            {"masterClock": 2, "address": "$002116", "value": "00", "opType": "Write"},
+            {"masterClock": 3, "address": "$002117", "value": "10", "opType": "Write"},
+            {"masterClock": 4, "address": "$002118", "value": "AA", "opType": "DmaWrite"},
+        ]
+        result = reconstruct_vram_data_write_analysis(events)
+        self.assertEqual(result["status"], "partial_unsupported_vram_address_remapping")
+        self.assertEqual(result["unsupported_remap_event_count"], 1)
+        self.assertEqual(result["located_event_count"], 0)
 
     def test_dma_register_event_filter_keeps_only_relevant_register_writes(self) -> None:
         events = [
