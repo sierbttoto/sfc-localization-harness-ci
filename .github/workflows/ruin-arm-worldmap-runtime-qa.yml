@@ -85,7 +85,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: sierbttoto/sfc-localization-harness
-          ref: 3424f72f317d836c62968599a512fa128b79ab68
+          ref: d85024ef715798fb9d24ba730617186488b47052
           token: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
           path: private-project
           persist-credentials: true
@@ -95,7 +95,7 @@ jobs:
         run: |
           set -euo pipefail
           actual="$(git -C private-project rev-parse HEAD)"
-          expected="3424f72f317d836c62968599a512fa128b79ab68"
+          expected="d85024ef715798fb9d24ba730617186488b47052"
           if [ "$actual" != "$expected" ]; then
             echo "::error::Private Harness checkout mismatch: $actual != $expected"
             exit 1
