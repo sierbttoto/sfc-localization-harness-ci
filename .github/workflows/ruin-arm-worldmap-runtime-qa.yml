@@ -85,7 +85,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: sierbttoto/sfc-localization-harness
-          ref: bf6d7f4f81b1a39512e0b7f71007d6f88d422064
+          ref: 621b7e9add8bd1010b6cc49ac09cafeffb470658
           token: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
           path: private-project
           persist-credentials: true
@@ -95,7 +95,7 @@ jobs:
         run: |
           set -euo pipefail
           actual="$(git -C private-project rev-parse HEAD)"
-          expected="bf6d7f4f81b1a39512e0b7f71007d6f88d422064"
+          expected="621b7e9add8bd1010b6cc49ac09cafeffb470658"
           if [ "$actual" != "$expected" ]; then
             echo "::error::Private Harness checkout mismatch: $actual != $expected"
             exit 1
@@ -958,6 +958,19 @@ jobs:
             --out "$RUNNER_TEMP/ruin-arm-worldmap-all-unlocked-controller-tour" \
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
+      - name: Extract read-only PPU, OAM and OBSEL from the true 13-label overview checkpoint
+        env:
+          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
+        shell: bash
+        run: |
+          OUT_DIR="$RUNNER_TEMP/ruin-arm-worldmap-all-unlocked-controller-tour"
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/extract_snes9x_ppu_oam_report.py \
+            --state "$OUT_DIR/scene-all_unlocked_map_mode_ready.state" \
+            --vram "$OUT_DIR/scene-all_unlocked_map_mode_ready.vram.bin" \
+            --screenshot "$OUT_DIR/scene-all_unlocked_map_mode_ready.png" \
+            --candidate-sha256 "$EXPECTED_CANDIDATE_SHA256" \
+            --out "$OUT_DIR/scene-all_unlocked_map_mode_ready.ppu-oam.json"
+
       - name: Run direct WRAM-seeded 13-location world-map card and Yes/No QA tour
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
@@ -1469,6 +1482,7 @@ jobs:
               cp "$source_dir"/scene-*.png "$QA_DIR/input-calibration/$label/" 2>/dev/null || true
               cp "$source_dir"/scene-*.vram.bin "$QA_DIR/input-calibration/$label/" 2>/dev/null || true
               cp "$source_dir/scene-runtime-manifest.json" "$QA_DIR/input-calibration/$label/" 2>/dev/null || true
+              cp "$source_dir"/scene-*.ppu-oam.json "$QA_DIR/input-calibration/$label/" 2>/dev/null || true
             fi
           done
           cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-shortcut-long-chord-calibration-v1.json "$QA_DIR/input-calibration/" 2>/dev/null || true
