@@ -1004,16 +1004,6 @@ jobs:
             --ppu-report "$OUT_DIR/scene-all_unlocked_map_mode_ready.ppu-oam.json" \
             --out-dir "$RUNNER_TEMP/worldmap-candidate-rom-derived-composite"
 
-      - name: Audit repeated BG tile IDs and find scene-wide safe clone slots
-        shell: bash
-        run: |
-          python private-project/nextgen/games/ruin-arm-zhTW/tools/audit_worldmap_scene_tile_reuse.py \
-            --capture-root "$RUNNER_TEMP" \
-            --composite-audit "$RUNNER_TEMP/worldmap-candidate-rom-derived-composite/worldmap-bg1-composite-audit.json" \
-            --overview-ppu-report "$RUNNER_TEMP/ruin-arm-worldmap-all-unlocked-controller-tour/scene-all_unlocked_map_mode_ready.ppu-oam.json" \
-            --required-clone-slots 133 \
-            --out "$RUNNER_TEMP/worldmap-candidate-rom-derived-composite/worldmap-scene-tile-reuse-audit.json"
-
       - name: Run direct WRAM-seeded 13-location world-map card and Yes/No QA tour
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
@@ -1383,6 +1373,16 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb libSDL2-2.0-0 libfontconfig1 libfreetype6 libopenal1 unzip
+
+      - name: Audit repeated BG tile IDs and find scene-wide safe clone slots
+        shell: bash
+        run: |
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/audit_worldmap_scene_tile_reuse.py \
+            --capture-root "$RUNNER_TEMP" \
+            --composite-audit "$RUNNER_TEMP/worldmap-candidate-rom-derived-composite/worldmap-bg1-composite-audit.json" \
+            --overview-ppu-report "$RUNNER_TEMP/ruin-arm-worldmap-all-unlocked-controller-tour/scene-all_unlocked_map_mode_ready.ppu-oam.json" \
+            --required-clone-slots 133 \
+            --out "$RUNNER_TEMP/worldmap-candidate-rom-derived-composite/worldmap-scene-tile-reuse-audit.json"
 
       - name: Validate Mesen2-Diz trace scripts
         shell: bash
