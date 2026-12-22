@@ -427,6 +427,8 @@ class TraceRunner:
         self.active_scene: str | None = None
         self.events: list[dict[str, Any]] = []
         self.event_dropped = 0
+        self.event_poll_count = 0
+        self.event_ring_high_water = 0
         self.commands: list[dict[str, Any]] = []
         self.captures: list[dict[str, Any]] = []
         self.checkpoints: list[dict[str, Any]] = []
@@ -599,7 +601,12 @@ class TraceRunner:
         for _ in range(1024):
             response = self.call("pollMemoryEvents", maxEvents=MEMORY_WATCH_POLL_BATCH_SIZE)
             data = response.get("data", {})
+            self.event_poll_count += 1
             self.event_dropped += int(data.get("dropped", 0) or 0)
+            self.event_ring_high_water = max(
+                self.event_ring_high_water,
+                int(data.get("highWater", 0) or 0),
+            )
             batch = data.get("events", []) or []
             for event in batch:
                 self.events.append({
@@ -1028,8 +1035,10 @@ def main() -> int:
             "timing_info": boot["timing_info"],
         }
         ring = runner.call("setMemoryWatchRingSize", size=MEMORY_WATCH_RING_SIZE)
-        report["memory_watch_ring"] = ring.get("data", {})
+        report["memory_watch_ring"] = ring.get("response", {})
         report["memory_watch_ring_size_events"] = MEMORY_WATCH_RING_SIZE
+        if not ring.get("ok"):
+            raise RuntimeError("Mesen2-Diz could not set the enlarged memory-watch event ring")
         # Read current VMAIN/VMADD before the watch starts; all subsequent
         # register writes are also captured for exact timeline reconstruction.
         initial_vram_registers: dict[str, Any] | None = None
@@ -1099,6 +1108,9 @@ def main() -> int:
         report["vram_data_write_analysis"] = vram_data_analysis
         report["ppu_layout_register_write_events"] = ppu_config_events
         report["event_dropped"] = runner.event_dropped
+        report["event_poll_count"] = runner.event_poll_count
+        report["event_ring_high_water"] = runner.event_ring_high_water
+        report["vram_write_trace_status"] = vram_data_analysis["status"]
         report["flag_transitions"] = reconstruct_flag_transitions(
             report["initial_flag_bytes"], runner.events
         )
@@ -1145,8 +1157,11 @@ def main() -> int:
             "vram_byte_addresses_reconstructed": report["vram_data_write_analysis"]["unique_vram_byte_addresses_written"],
             "vram_unlocated_write_event_count": report["vram_data_write_analysis"]["unlocated_event_count"],
             "vram_remapped_write_event_count": report["vram_data_write_analysis"]["unsupported_remap_event_count"],
+            "vram_write_trace_status": report["vram_write_trace_status"],
             "flag_transition_count": len(report["flag_transitions"]),
             "event_dropped": runner.event_dropped,
+            "event_poll_count": runner.event_poll_count,
+            "event_ring_high_water": runner.event_ring_high_water,
             "initial_flags": report["initial_flag_bytes"],
             "final_flags": report["final_flag_bytes"],
         }
@@ -1237,8 +1252,15 @@ def main() -> int:
         "memory_write_events": report.get("memory_write_events", {}).get("captured_event_count", 0),
         "dma_register_write_events": len(report.get("dma_register_write_events", [])),
         "ppu_layout_register_write_events": len(report.get("ppu_layout_register_write_events", [])),
+        "vram_data_port_write_event_count": report.get("summary", {}).get("vram_data_port_write_event_count", 0),
+        "dma_vram_data_write_event_count": report.get("summary", {}).get("dma_vram_data_write_event_count", 0),
+        "vram_byte_addresses_reconstructed": report.get("summary", {}).get("vram_byte_addresses_reconstructed", 0),
+        "vram_unlocated_write_event_count": report.get("summary", {}).get("vram_unlocated_write_event_count", 0),
+        "vram_write_trace_status": report.get("vram_write_trace_status"),
         "flag_transition_count": len(report.get("flag_transitions", [])),
         "event_dropped": report.get("event_dropped", 0),
+        "event_poll_count": report.get("event_poll_count", 0),
+        "event_ring_high_water": report.get("event_ring_high_water", 0),
         "failure": report.get("failure"),
         "report": str(args.out),
     }, ensure_ascii=False))
