@@ -9,3 +9,5 @@ Rerun approved read-only QA with candidate-bound 44-glyph mask verification from
 Rerun after glyph mismatch diagnostics and early candidate-font verification; preserve verifier output and new BG1 composite evidence; read-only only.
 
 Run corrected candidate font preflight first, then same-scene read-only BG1 tile-preserving 13-label preview; capture detailed expected-vs-actual glyph diagnostics if any mismatch remains. Continue scene-wide all-BG/OBJ tile allocation audit from same run evidence. No ROM or BPS modifications.
+
+Run candidate-ROM font audit that records expected/actual bitmap hashes for all 44 glyphs, then retain the strict verifier result as a separate gate. Do not patch ROM or BPS.
