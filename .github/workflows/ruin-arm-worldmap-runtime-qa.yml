@@ -85,7 +85,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: sierbttoto/sfc-localization-harness
-          ref: 1295a980c2868aa1daa00943989795d48ddc064b
+          ref: 2e8b84a51b9ec3751b0d4270287ebc4e5d78268c
           token: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
           path: private-project
           persist-credentials: true
@@ -95,7 +95,7 @@ jobs:
         run: |
           set -euo pipefail
           actual="$(git -C private-project rev-parse HEAD)"
-          expected="1295a980c2868aa1daa00943989795d48ddc064b"
+          expected="2e8b84a51b9ec3751b0d4270287ebc4e5d78268c"
           if [ "$actual" != "$expected" ]; then
             echo "::error::Private Harness checkout mismatch: $actual != $expected"
             exit 1
@@ -725,6 +725,14 @@ jobs:
 
           print("Both private Google Drive ROM inputs are downloaded and verified.")
           PY
+
+      - name: Audit every candidate-ROM glyph bitmap and report discrepancies
+        shell: bash
+        run: |
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/audit_worldmap_font_slice_mismatches.py \
+            --candidate-rom "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
+            --readback-manifest private-project/projects/ruin-arm/research/world-map-glyph-rom-readback-2026-12-21.json \
+            --out "$RUNNER_TEMP/worldmap-font-slice-mismatch-audit.json"
 
       - name: Verify candidate ROM font slice and all 44 glyph readbacks before emulator scenarios
         shell: bash
@@ -1680,6 +1688,10 @@ jobs:
             mkdir -p "$QA_DIR/map-font-composite"
             cp "$RUNNER_TEMP/worldmap-glyph-readback-verification.json" "$QA_DIR/map-font-composite/"
           fi
+          if [ -s "$RUNNER_TEMP/worldmap-font-slice-mismatch-audit.json" ]; then
+            mkdir -p "$QA_DIR/map-font-composite"
+            cp "$RUNNER_TEMP/worldmap-font-slice-mismatch-audit.json" "$QA_DIR/map-font-composite/"
+          fi
           find "$QA_DIR" -type f -name '*.state' -delete
           if find "$QA_DIR" -type f \( -iname '*.sfc' -o -iname '*.smc' -o -iname '*.bps' -o -iname '*.state' \) | grep -q .; then
             echo "::error::ROM, BPS and savestate binaries must not be committed as QA evidence."
@@ -1707,6 +1719,7 @@ jobs:
           rm -rf "$RUNNER_TEMP/Mesen2-Diz" "$RUNNER_TEMP/mesen2-diz-xdg" "$RUNNER_TEMP/mesen2-diz-save-data" "$RUNNER_TEMP/mesen2-diz-save-states" "$RUNNER_TEMP/Mesen2-Diz-Linux-x64.zip" "$RUNNER_TEMP/mesen2-diz.pid" "$RUNNER_TEMP/mesen2-diz-runtime.log"
           rm -rf "$RUNNER_TEMP/worldmap-candidate-rom-derived-composite"
           rm -f "$RUNNER_TEMP/worldmap-glyph-readback-verification.json"
+          rm -f "$RUNNER_TEMP/worldmap-font-slice-mismatch-audit.json"
           rm -f "$RUNNER_TEMP/ruin-arm-base-drive-download" \
             "$RUNNER_TEMP/ruin-arm-candidate-drive-download" \
             "$RUNNER_TEMP/ruin-arm-pristine-japanese.sfc" \
