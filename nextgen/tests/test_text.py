@@ -6,6 +6,94 @@ from sfcloc.text.extract import roundtrip_failures
 from helpers import FREE, JA, PTR_BASE, TBL_JA, make_rom
 
 
+def test_parameterized_command_is_one_lossless_token_and_does_not_end_string():
+    table = Table.parse(
+        "00=<END>\n05=<NAME>\n41=あ\n42=い\n",
+        command_args={0x05: 1},
+    )
+    rom = bytes([0x05, 0x00, 0x41, 0x00, 0x42, 0x00])
+    entries = extract_region(rom, table, "param", 0, len(rom), b"\x00")
+
+    assert [entry.raw for entry in entries] == [
+        bytes([0x05, 0x00, 0x41, 0x00]),
+        bytes([0x42, 0x00]),
+    ]
+    assert entries[0].text == "<NAME:00>あ<END>"
+    assert table.encode(entries[0].text) == entries[0].raw
+    assert roundtrip_failures(entries, table) == []
+    with pytest.raises(ConfigError):
+        table.encode("<NAME>")
+
+
+def test_unknown_parameterized_command_roundtrips_without_a_named_table_entry():
+    table = Table.parse("00=<END>\n41=あ\n", command_args={"0x05": 1})
+    raw = bytes([0x05, 0x00, 0x41, 0x00])
+    entries = extract_region(raw, table, "raw-param", 0, len(raw), b"\x00")
+
+    assert entries[0].text == "<$05:00>あ<END>"
+    assert table.encode(entries[0].text) == raw
+    assert roundtrip_failures(entries, table) == []
+
+
+def test_dbcs_prefix_trail_equal_to_terminator_is_not_a_boundary():
+    table = Table.parse("00=<END>\n41=あ\n", prefix_args={0x01: 1})
+    rom = bytes([0x01, 0x00, 0x41, 0x00, 0x41, 0x00])
+    entries = extract_region(rom, table, "dbcs", 0, len(rom), b"\x00")
+
+    assert [entry.raw for entry in entries] == [
+        bytes([0x01, 0x00, 0x41, 0x00]),
+        bytes([0x41, 0x00]),
+    ]
+    assert entries[0].text == "<$0100>あ<END>"
+    assert roundtrip_failures(entries, table) == []
+
+
+def test_configured_prefix_uses_matching_two_byte_glyph_entry():
+    table = Table.parse("00=<END>\n4100=字\n", prefix_args={"0x41": 1})
+    raw = bytes([0x41, 0x00, 0x00])
+    entries = extract_region(raw, table, "known-dbcs", 0, len(raw), b"\x00")
+
+    assert entries[0].text == "字<END>"
+    assert table.encode(entries[0].text) == raw
+
+
+def test_terminator_lead_cannot_overlap_configured_command_or_prefix():
+    command_table = Table.parse("00=<END>\n", command_args={0x00: 1})
+    with pytest.raises(ConfigError, match="terminator first byte conflicts"):
+        extract_region(bytes([0x00, 0x00]), command_table, "overlap", 0, 2, b"\x00")
+
+    prefix_table = Table.parse("00=<END>\n", prefix_args={0x00: 1})
+    with pytest.raises(ConfigError, match="terminator first byte conflicts"):
+        extract_region(bytes([0x00, 0x00]), prefix_table, "overlap", 0, 2, b"\x00")
+
+
+def test_raw_configured_tokens_must_have_exact_width():
+    command_table = Table.parse("05=<NAME>\n", command_args={0x05: 1})
+    with pytest.raises(ConfigError, match="raw command token"):
+        command_table.encode("<$05>")
+    with pytest.raises(ConfigError, match="raw command token"):
+        command_table.encode("<$050001>")
+
+    prefix_table = Table.parse("41=あ\n", prefix_args={0x01: 1})
+    with pytest.raises(ConfigError, match="raw prefix token"):
+        prefix_table.encode("<$01>")
+    with pytest.raises(ConfigError, match="raw prefix token"):
+        prefix_table.encode("<$010001>")
+
+
+def test_dbcs_prefix_must_have_at_least_one_trailing_byte():
+    with pytest.raises(ConfigError, match="valid parameter lengths"):
+        Table.parse("41=あ\n", prefix_args={0x01: 0})
+
+
+def test_truncated_command_and_prefix_are_rejected():
+    command_table = Table.parse("00=<END>\n", command_args={0x05: 2})
+    with pytest.raises(ConfigError, match="truncated token"):
+        extract_region(bytes([0x05, 0x00]), command_table, "short-command", 0, 2, b"\x00")
+    with pytest.raises(ConfigError, match="truncated prefix"):
+        Table.parse("00=<END>\n", prefix_args={0x01: 1}).decode(bytes([0x01]))
+
+
 def test_table_roundtrip_including_unknown_bytes():
     t = Table.parse(TBL_JA)
     raw = bytes([0x41, 0x0A, 0x49, 0xFE, 0x00])
