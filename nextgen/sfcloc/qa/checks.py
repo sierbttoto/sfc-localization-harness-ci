@@ -158,10 +158,13 @@ def check_protected_ranges(orig: bytes, new: bytes, ranges: list[dict]) -> list[
     return findings
 
 
-def check_staff_roll_requirement(ranges: list[dict], required: bool) -> list[Finding]:
+def check_staff_roll_requirement(ranges: list[dict], required: object) -> list[Finding]:
     """Require an explicitly verified Staff Roll range when release policy enables it."""
-    if not required:
+    if required is None or required is False:
         return []
+    if required is not True:
+        return [Finding("error", "staff-roll-policy-invalid", "release",
+                        "require_staff_roll_protection 必須是 TOML 布林值")]
     if not isinstance(ranges, list):
         return [Finding("error", "staff-roll-protection-missing", "release",
                         "正式建置要求 Staff Roll 保護區，但 protected_ranges 設定無效")]
