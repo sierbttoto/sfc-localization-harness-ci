@@ -35,7 +35,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: sierbttoto/sfc-localization-harness
-          ref: qa/ruin-arm-worldmap-51319462165
+          ref: qa/ruin-arm-worldmap-51377912478
           token: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
           path: private-project
           persist-credentials: true
@@ -52,14 +52,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          REPORT="private-project/nextgen/games/ruin-arm-zhTW/qa_runs/51319462165-worldmap/mesen2-diz/mesen2-diz-worldmap-flag-trace.json.gz"
-          ATLAS="private-project/nextgen/games/ruin-arm-zhTW/qa_runs/51319462165-worldmap/mesen2-diz/worldmap-overview-tile-atlas-report.json"
-          OUTPUT="private-project/nextgen/games/ruin-arm-zhTW/qa_runs/51319462165-worldmap/mesen2-diz/mesen2-diz-worldmap-flag-trace-summary.json"
+          REPORT="private-project/nextgen/games/ruin-arm-zhTW/qa_runs/51377912478-worldmap/mesen2-diz/mesen2-diz-worldmap-flag-trace.json.gz"
+          ATLAS="private-project/nextgen/games/ruin-arm-zhTW/qa_runs/51377912478-worldmap/mesen2-diz/worldmap-overview-tile-atlas-report.json"
+          OUTPUT="private-project/nextgen/games/ruin-arm-zhTW/qa_runs/51377912478-worldmap/mesen2-diz/mesen2-diz-worldmap-flag-trace-summary.json"
           test -s "$REPORT"
           python .github/scripts/summarize_mesen2diz_trace.py --report "$REPORT" --atlas-report "$ATLAS" --out "$OUTPUT"
           python - <<'PY'
           import json, os
-          path = "private-project/nextgen/games/ruin-arm-zhTW/qa_runs/51319462165-worldmap/mesen2-diz/mesen2-diz-worldmap-flag-trace-summary.json"
+          path = "private-project/nextgen/games/ruin-arm-zhTW/qa_runs/51377912478-worldmap/mesen2-diz/mesen2-diz-worldmap-flag-trace-summary.json"
           data = json.load(open(path, encoding="utf-8"))
           trace = data["trace"]
           vram = trace["vram_analysis"]
@@ -67,7 +67,7 @@ jobs:
           layers = [layer for capture in visible["captures"] for layer in capture["layers_with_probe_tiles"]]
           overlap_count = sum(len(layer["write_overlaps_by_scene"]) for layer in layers)
           lines = [
-              "# Run #132 — Mesen2-Diz trace summary",
+              "# Run #147 — Mesen2-Diz trace summary",
               "",
               f"- Probe status: `{trace.get('probe_status')}`",
               f"- VRAM trace status: `{trace.get('vram_write_trace_status')}`",
@@ -92,10 +92,10 @@ jobs:
           set -euo pipefail
           git -C private-project config user.name "github-actions[bot]"
           git -C private-project config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git -C private-project add nextgen/games/ruin-arm-zhTW/qa_runs/51319462165-worldmap/mesen2-diz/mesen2-diz-worldmap-flag-trace-summary.json
+          git -C private-project add nextgen/games/ruin-arm-zhTW/qa_runs/51377912478-worldmap/mesen2-diz/mesen2-diz-worldmap-flag-trace-summary.json
           if git -C private-project diff --cached --quiet; then
             echo "Summary is unchanged; no private commit needed."
           else
             git -C private-project commit -m "QA: summarize Run 132 Mesen2-Diz trace"
-            git -C private-project push origin HEAD:qa/ruin-arm-worldmap-51319462165
+            git -C private-project push origin HEAD:qa/ruin-arm-worldmap-51377912478
           fi
