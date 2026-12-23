@@ -120,3 +120,29 @@ def test_scanner_limits_unterminated_messages_and_does_not_mutate_rom():
 def test_invalid_scanner_options_fail_closed(kwargs):
     with pytest.raises(ConfigError):
         scan_message_candidates(b"\x10\x11\x12\x00", TABLE, **kwargs)
+
+
+def test_overlapping_scan_ranges_are_merged_without_duplicate_candidates():
+    rom = b"\x10\x11\x12\x00\x13\x14\x10\x00"
+    report = scan_message_candidates(
+        rom, TABLE, min_glyphs=3, min_run=2,
+        start_ranges=[(0, 5), (4, len(rom))],
+    )
+    assert [item["start_pc"] for item in report["candidates"]] == [0, 4]
+    assert report["scan"]["start_ranges"] == [[0, len(rom)]]
+
+
+def test_explicit_start_outside_configured_range_is_rejected():
+    with pytest.raises(ConfigError, match="outside the configured scan ranges"):
+        scan_message_candidates(
+            b"\xff\x10\x11\x12\x00", TABLE, min_glyphs=3,
+            candidate_starts=[1], start_ranges=[(2, 5)],
+        )
+
+
+def test_kana_ratio_is_bounded_for_multi_character_table_entries():
+    table = Table.parse("00=<END>\n3010=あい\n")
+    report = scan_message_candidates(
+        b"\x30\x10\x00", table, min_glyphs=1, min_kana_ratio=1.0
+    )
+    assert report["candidates"][0]["kana_ratio"] == 1.0
