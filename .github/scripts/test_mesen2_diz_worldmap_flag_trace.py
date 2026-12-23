@@ -326,6 +326,47 @@ class MesenFrameSynchronizationTests(unittest.TestCase):
         self.assertEqual(result["address"], "$7F1E00")
         self.assertEqual(result["width"], 0x100)
 
+    def test_mode1_bg_depths_use_snes_hardware_table_and_tm_ts_masks(self) -> None:
+        raw = {
+            "bgMode": 1,
+            "mainScreenLayers": 0x13,
+            "subScreenLayers": 0x04,
+            "layers": [
+                {"layer": 1, "bpp": 4, "enabled": True, "mainScreen": True, "subScreen": False,
+                 "charBaseAddress": "0000", "mapBaseAddress": "4000"},
+                {"layer": 2, "bpp": 2, "enabled": True, "mainScreen": True, "subScreen": False,
+                 "charBaseAddress": "0000", "mapBaseAddress": "4400"},
+                {"layer": 3, "bpp": 0, "enabled": False, "mainScreen": False, "subScreen": False,
+                 "charBaseAddress": "6000", "mapBaseAddress": "5000"},
+                {"layer": 4, "bpp": 0, "enabled": False, "mainScreen": False, "subScreen": False,
+                 "charBaseAddress": "0000", "mapBaseAddress": "0000"},
+            ],
+        }
+        normalized = MODULE.normalize_snes_bg_state(raw)
+        self.assertEqual(normalized["hardware_bpp_by_layer"], [4, 4, 2, 0])
+        self.assertTrue(normalized["layers"][0]["main_screen_enabled_from_tm_mask"])
+        self.assertTrue(normalized["layers"][1]["main_screen_enabled_from_tm_mask"])
+        self.assertTrue(normalized["layers"][2]["sub_screen_enabled_from_ts_mask"])
+        self.assertEqual(
+            [item["layer"] for item in normalized["raw_ipc_metadata_mismatches"]],
+            [2, 3],
+        )
+
+    def test_ppu_register_capture_reads_bgmodes_tm_ts_and_color_math(self) -> None:
+        client = FakeIpcClient()
+        runner = TraceRunner(client, frame_chunk=3)
+        registers = runner.capture_ppu_registers()
+        self.assertEqual(registers["bg_mode_and_tilemap_bases"]["registers"]["BGMODE"], 0x05)
+        self.assertEqual(
+            registers["main_sub_screen_enable"]["registers"],
+            {"TM": 0x2C, "TS": 0x2D},
+        )
+        self.assertEqual(
+            registers["color_math"]["registers"],
+            {"CGWSEL": 0x30, "CGADSUB": 0x31},
+        )
+        self.assertEqual(client.commands.count("readMemory"), 5)
+
     def test_live_ppu_layout_capture_includes_dma_and_full_vram(self) -> None:
         client = FakeIpcClient()
         runner = TraceRunner(client, frame_chunk=3)
