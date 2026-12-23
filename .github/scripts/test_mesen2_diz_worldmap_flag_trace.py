@@ -274,12 +274,28 @@ class MesenFrameSynchronizationTests(unittest.TestCase):
         self.assertEqual(result["unlocated_event_count"], 1)
         self.assertEqual(result["located_event_count"], 0)
 
-    def test_vmain_mode1_remaps_snes_vram_word_address(self) -> None:
+    def test_vmain_remap_modes_match_snes_bit_permutations(self) -> None:
         remap = MODULE.remap_snes_vram_word_address
-        self.assertEqual(remap(0x0620, 0x06), 0x0601)
-        self.assertEqual(remap(0x063F, 0x06), 0x06F9)
-        self.assertEqual(remap(0x07E0, 0x06), 0x0707)
+        # VMAIN bits 2-3 select no remap, 8-bit, 9-bit and 10-bit rotations.
         self.assertEqual(remap(0x0620, 0x00), 0x0620)
+        self.assertEqual(remap(0x0620, 0x04), 0x0601)
+        self.assertEqual(remap(0x063F, 0x04), 0x06F9)
+        self.assertEqual(remap(0x07E0, 0x04), 0x0707)
+        self.assertEqual(remap(0x0620, 0x08), 0x0700)
+        self.assertEqual(remap(0x01C0, 0x08), 0x0007)
+        self.assertEqual(remap(0x0620, 0x0C), 0x0504)
+        self.assertEqual(remap(0x0380, 0x0C), 0x0007)
+
+    def test_vmain_remap_preserves_high_bits_for_all_translation_sizes(self) -> None:
+        remap = MODULE.remap_snes_vram_word_address
+        for mode_bits, address_window in ((0x04, 8), (0x08, 9), (0x0C, 10)):
+            high_mask = 0x7FFF & ~((1 << address_window) - 1)
+            for high in (0, 1, 0x12, 0x3F, 0x7F):
+                vmadd = ((high << address_window) | 0x2D) & 0x7FFF
+                self.assertEqual(
+                    remap(vmadd, mode_bits) & high_mask,
+                    vmadd & high_mask,
+                )
 
     def test_vram_dma_writes_with_vmain_mode1_map_to_remapped_byte_address(self) -> None:
         events = [
