@@ -70,7 +70,7 @@ def _parse_one(
                 "glyph_count": glyphs,
                 "control_count": controls,
                 "kana_count": kana_count,
-                "kana_ratio": round(kana_count / max(glyphs, 1), 4),
+                "kana_ratio": round(kana_count / max(len(plain), 1), 4),
             }, None
 
         first = rom[pos]
@@ -119,7 +119,13 @@ def _ranges(ranges: Iterable[tuple[int, int]] | None, size: int) -> list[tuple[i
         if start < 0 or end <= start or end > size:
             raise ConfigError(f"invalid scan range [{start:#x}, {end:#x}) for ROM size {size:#x}")
         result.append((start, end))
-    return sorted(result)
+    merged: list[list[int]] = []
+    for start, end in sorted(result):
+        if merged and start <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], end)
+        else:
+            merged.append([start, end])
+    return [(start, end) for start, end in merged]
 
 
 def _runs(messages: list[dict], minimum: int) -> list[dict]:
@@ -186,6 +192,8 @@ def scan_message_candidates(
     explicit = {int(offset) for offset in (candidate_starts or [])}
     if any(offset < 0 or offset >= len(rom) for offset in explicit):
         raise ConfigError("candidate_starts contains an offset outside the ROM")
+    if any(not any(start <= offset < end for start, end in scan_ranges) for offset in explicit):
+        raise ConfigError("candidate_starts contains an offset outside the configured scan ranges")
     valid_codes = set(valid_glyph_codes) if valid_glyph_codes is not None else None
     source_sha256 = hashlib.sha256(rom).hexdigest()
 
