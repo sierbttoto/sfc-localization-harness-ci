@@ -82,6 +82,21 @@ ALL_WATCH_RANGES = (
 MEMORY_WATCH_RING_SIZE = 1 << 20
 MEMORY_WATCH_POLL_BATCH_SIZE = 4096
 
+
+def validate_memory_watch_ring_size(response: dict[str, Any], expected_size: int) -> dict[str, int]:
+    """Validate the actual ring size returned by Mesen2-Diz setMemoryWatchRingSize."""
+    data = response.get("data", {}) or {}
+    try:
+        actual_size = int(data.get("size", 0) or 0)
+    except (TypeError, ValueError) as exc:
+        raise RuntimeError(f"Mesen2-Diz returned an invalid memory-watch ring size: {data}") from exc
+    if actual_size < int(expected_size):
+        raise RuntimeError(
+            "Mesen2-Diz memory-watch ring is smaller than requested: "
+            f"requested={expected_size}, actual={actual_size}, response={data}"
+        )
+    return {"requested_size": int(expected_size), "actual_size": actual_size}
+
 # Heuristic BG/static-map tile-index probe window from the overview atlas analyzer.
 # This is not the translated 2bpp CJK font allocation.
 OVERVIEW_MAP_ATLAS_PROBE_TILE_FIRST = 0x0EB
@@ -1035,10 +1050,10 @@ def main() -> int:
             "timing_info": boot["timing_info"],
         }
         ring = runner.call("setMemoryWatchRingSize", size=MEMORY_WATCH_RING_SIZE)
-        report["memory_watch_ring"] = ring.get("response", {})
+        report["memory_watch_ring"] = validate_memory_watch_ring_size(
+            ring, MEMORY_WATCH_RING_SIZE
+        )
         report["memory_watch_ring_size_events"] = MEMORY_WATCH_RING_SIZE
-        if not ring.get("ok"):
-            raise RuntimeError("Mesen2-Diz could not set the enlarged memory-watch event ring")
         # Read current VMAIN/VMADD before the watch starts; all subsequent
         # register writes are also captured for exact timeline reconstruction.
         initial_vram_registers: dict[str, Any] | None = None
