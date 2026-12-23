@@ -100,6 +100,7 @@ def test_staff_roll_requirement_is_explicit_and_verified():
         True,
     ) == []
     assert check_staff_roll_requirement([], False) == []
+    assert check_staff_roll_requirement([], "true")[0].code == "staff-roll-policy-invalid"
 
 
 def test_pipeline_passes_when_verified_staff_roll_is_unchanged(game):
