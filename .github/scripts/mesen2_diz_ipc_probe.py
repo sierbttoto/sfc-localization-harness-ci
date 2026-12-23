@@ -205,6 +205,64 @@ def verify_disassembly_target(requested_address: str, item: dict[str, Any]) -> d
     }
 
 
+
+def select_aux_wram_writer_candidates(
+    aux_report: dict[str, Any], max_count: int = 32
+) -> tuple[list[dict[str, Any]], int]:
+    """Select bounded exact-PC candidates from raw absolute/long WRAM writer signatures.
+
+    Direct-page low-byte hits are intentionally excluded because they are
+    too ambiguous without a proven D register and memory-bank context.
+    Returned entries are candidates only; they are not execution evidence.
+    """
+    if (
+        aux_report.get("status") != "read_only_worldmap_aux_wram_reference_candidates_collected_semantics_pending"
+        or str(aux_report.get("rom", {}).get("sha256", "")).lower() != BASE_SHA256
+    ):
+        raise ValueError("Auxiliary WRAM locator report is not bound to the approved pristine Japanese ROM.")
+    limit = max(1, min(int(max_count), 64))
+    priority = {"$7E:03E8": 0, "$7E:0380": 1, "$7E:008A": 2}
+    candidates: list[dict[str, Any]] = []
+    for target in ("$7E:03E8", "$7E:0380", "$7E:008A"):
+        target_report = (aux_report.get("target_references") or {}).get(target, {})
+        absolute = target_report.get("absolute_mirror_reference_candidates", {})
+        for entry in absolute.get("candidate_instruction_sites", []) or []:
+            if entry.get("classification") == "write_or_rmw" and entry.get("cpu"):
+                candidates.append({
+                    "target": target,
+                    "source_kind": "absolute_mirror_opcode_candidate",
+                    "classification": entry.get("classification"),
+                    "opcode_candidate": entry.get("opcode"),
+                    "mnemonic_candidate": entry.get("mnemonic_candidate"),
+                    "pc": entry.get("pc"),
+                    "cpu_address": entry.get("cpu"),
+                })
+        long_refs = target_report.get("long_wram_reference_candidates", {})
+        for entry in long_refs.get("candidate_instruction_sites", []) or []:
+            if entry.get("classification") == "write_candidate" and entry.get("cpu"):
+                candidates.append({
+                    "target": target,
+                    "source_kind": "full_24bit_long_address_opcode_candidate",
+                    "classification": entry.get("classification"),
+                    "opcode_candidate": entry.get("opcode"),
+                    "mnemonic_candidate": entry.get("mnemonic_candidate"),
+                    "pc": entry.get("pc"),
+                    "cpu_address": entry.get("cpu"),
+                })
+    unique: list[dict[str, Any]] = []
+    seen: set[int] = set()
+    for candidate in sorted(
+        candidates,
+        key=lambda item: (priority.get(item["target"], 99), item.get("pc") or ""),
+    ):
+        parsed = parse_cpu_address(candidate["cpu_address"])
+        if parsed is None or parsed in seen:
+            continue
+        seen.add(parsed)
+        unique.append(candidate)
+    return unique[:limit], len(unique)
+
+
 def record(client: IpcTransport, name: str, **kwargs: Any) -> dict[str, Any]:
     started = time.time()
     try:
@@ -416,51 +474,15 @@ def main() -> int:
                 or source_sha != BASE_SHA256
             ):
                 raise ValueError("Auxiliary WRAM locator report is not bound to the approved pristine Japanese ROM.")
+            selected, unique_count = select_aux_wram_writer_candidates(
+                aux_report, args.max_aux_wram_writers
+            )
             limit = max(1, min(int(args.max_aux_wram_writers), 64))
-            priority = {"$7E:03E8": 0, "$7E:0380": 1, "$7E:008A": 2}
-            candidates = []
-            for target in ("$7E:03E8", "$7E:0380", "$7E:008A"):
-                target_report = (aux_report.get("target_references") or {}).get(target, {})
-                absolute = target_report.get("absolute_mirror_reference_candidates", {})
-                for entry in absolute.get("candidate_instruction_sites", []) or []:
-                    if entry.get("classification") == "write_or_rmw" and entry.get("cpu"):
-                        candidates.append({
-                            "target": target,
-                            "source_kind": "absolute_mirror_opcode_candidate",
-                            "classification": entry.get("classification"),
-                            "opcode_candidate": entry.get("opcode"),
-                            "mnemonic_candidate": entry.get("mnemonic_candidate"),
-                            "pc": entry.get("pc"),
-                            "cpu_address": entry.get("cpu"),
-                        })
-                long_refs = target_report.get("long_wram_reference_candidates", {})
-                for entry in long_refs.get("candidate_instruction_sites", []) or []:
-                    if entry.get("classification") == "write_candidate" and entry.get("cpu"):
-                        candidates.append({
-                            "target": target,
-                            "source_kind": "full_24bit_long_address_opcode_candidate",
-                            "classification": entry.get("classification"),
-                            "opcode_candidate": entry.get("opcode"),
-                            "mnemonic_candidate": entry.get("mnemonic_candidate"),
-                            "pc": entry.get("pc"),
-                            "cpu_address": entry.get("cpu"),
-                        })
-            # Stable de-duplication by CPU PC; retain the first target/signature explanation.
-            unique = []
-            seen = set()
-            for candidate in sorted(candidates, key=lambda item: (priority.get(item["target"], 99), item.get("pc") or "")):
-                address = str(candidate["cpu_address"])
-                parsed = parse_cpu_address(address)
-                if parsed is None or parsed in seen:
-                    continue
-                seen.add(parsed)
-                unique.append(candidate)
-            selected = unique[:limit]
             report["auxiliary_wram_disassembly_verification"] = {
                 "status": "exact_pc_probe_completed_semantics_pending",
                 "source_base_rom_sha256": source_sha,
                 "loaded_rom_sha256": actual_sha,
-                "candidate_count": len(unique),
+                "candidate_count": unique_count,
                 "probed_count": len(selected),
                 "verified_count": 0,
                 "all_probed_exact_pc_decoded": False,
