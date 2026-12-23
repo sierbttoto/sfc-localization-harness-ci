@@ -114,6 +114,12 @@ def test_table_longest_match_and_errors():
         Table.parse("zz=a\n")
 
 
+def test_terminator_overlapping_unconfigured_multibyte_table_token_is_rejected():
+    table = Table.parse("00=<END>\n0001=字\n")
+    with pytest.raises(ConfigError, match="overlaps a table token"):
+        extract_region(bytes([0x00, 0x01, 0x00]), table, "ambiguous", 0, 3, b"\x00")
+
+
 def test_extract_and_identity_gate():
     rom, pcs = make_rom()
     t = Table.parse(TBL_JA)
