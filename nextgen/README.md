@@ -61,3 +61,10 @@ python -m sfcloc run games/my-game --rom /path/to/original.sfc
 可在遊戲設定中宣告以 headerless ROM 檔案位址表示的保護區，並要求至少有一段
 已核實的 Staff Roll 範圍。QA 會逐位元組比較原版與候選 ROM；未核實、越界或被修改的
 保護區會阻擋 QA 與 BPS 發布。設定方式見 docs/PROTECTED_RANGES.md。
+
+## Pipeline 文字候選掃描
+
+第三階段 locate_text 可透過遊戲設定中的 `[text_scan]` 呼叫證據式文字掃描器，
+並產生 `analysis/text_candidates.json`。掃描結果仍為 `candidate_only`，階段狀態為
+`waiting`，必須經 Mesen/Snes9x 讀取中斷點或追蹤證據確認後，才能建立正式的
+`text_regions`。設定與使用方式見 docs/TEXT_CANDIDATE_PIPELINE.md。
