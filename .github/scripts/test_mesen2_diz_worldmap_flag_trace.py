@@ -274,9 +274,31 @@ class MesenFrameSynchronizationTests(unittest.TestCase):
         self.assertEqual(result["unlocated_event_count"], 1)
         self.assertEqual(result["located_event_count"], 0)
 
-    def test_vram_dma_write_unsupported_vmain_remap_is_not_guessed(self) -> None:
+    def test_vmain_mode1_remaps_snes_vram_word_address(self) -> None:
+        remap = MODULE.remap_snes_vram_word_address
+        self.assertEqual(remap(0x0620, 0x06), 0x0601)
+        self.assertEqual(remap(0x063F, 0x06), 0x06F9)
+        self.assertEqual(remap(0x07E0, 0x06), 0x0707)
+        self.assertEqual(remap(0x0620, 0x00), 0x0620)
+
+    def test_vram_dma_writes_with_vmain_mode1_map_to_remapped_byte_address(self) -> None:
         events = [
-            {"masterClock": 1, "address": "$002115", "value": "84", "opType": "Write"},
+            {"masterClock": 1, "address": "$002115", "value": "86", "opType": "Write"},
+            {"masterClock": 2, "address": "$002116", "value": "20", "opType": "Write"},
+            {"masterClock": 3, "address": "$002117", "value": "06", "opType": "Write"},
+            {"masterClock": 4, "address": "$002118", "value": "AA", "opType": "DmaWrite"},
+            {"masterClock": 5, "address": "$002119", "value": "BB", "opType": "DmaWrite"},
+        ]
+        result = reconstruct_vram_data_write_analysis(events)
+        self.assertEqual(result["status"], "complete")
+        self.assertEqual(result["unsupported_remap_event_count"], 0)
+        self.assertEqual(result["located_event_count"], 2)
+        writes = result["scene_summaries"]["unknown"]["dma_write_ranges"]
+        self.assertEqual(writes, [{"start": "0x0C02", "end_exclusive": "0x0C04", "length_bytes": 2}])
+
+    def test_vram_dma_write_unsupported_vmain_mode2_is_not_guessed(self) -> None:
+        events = [
+            {"masterClock": 1, "address": "$002115", "value": "88", "opType": "Write"},
             {"masterClock": 2, "address": "$002116", "value": "00", "opType": "Write"},
             {"masterClock": 3, "address": "$002117", "value": "10", "opType": "Write"},
             {"masterClock": 4, "address": "$002118", "value": "AA", "opType": "DmaWrite"},

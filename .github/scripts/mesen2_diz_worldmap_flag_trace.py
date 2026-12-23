@@ -272,6 +272,28 @@ def select_vram_data_port_write_events(events: list[dict[str, Any]]) -> list[dic
     return selected
 
 
+def remap_snes_vram_word_address(vmadd: int, vmain: int) -> int:
+    """Apply SNES VMAIN VRAM word-address remapping.
+
+    Mode 0 is linear. Mode 1 swaps the low five column bits with the
+    following three word-row bits (2bpp remapping):
+      rrrrrrrr YYYccccc -> rrrrrrrr cccccYYY
+    Modes 2 and 3 are intentionally unsupported until their hardware
+    permutations have dedicated tests.
+    """
+    word = int(vmadd) & 0x7FFF
+    mode = (int(vmain) >> 2) & 0x03
+    if mode == 0:
+        return word
+    if mode == 1:
+        return (
+            (word & 0x7F00)
+            | ((word & 0x001F) << 3)
+            | ((word & 0x00E0) >> 5)
+        )
+    raise ValueError(f"Unsupported SNES VMAIN remapping mode: {mode}")
+
+
 def reconstruct_vram_data_write_analysis(
     events: list[dict[str, Any]],
     initial_registers: dict[str, Any] | None = None,
@@ -346,12 +368,15 @@ def reconstruct_vram_data_write_analysis(
             base_record["location_status"] = "unknown_vmain_or_vmadd"
             unlocated.append(base_record)
             continue
-        if vmain & 0x0C:
+        try:
+            mapped_vmadd = remap_snes_vram_word_address(vmadd, vmain)
+        except ValueError:
             base_record["location_status"] = "unsupported_vram_address_remapping"
             remapped.append(base_record)
             continue
 
-        destination = (((vmadd & 0x7FFF) << 1) + (address - 0x2118)) & 0xFFFF
+        base_record["vmadd_after_remap"] = mapped_vmadd
+        destination = ((mapped_vmadd << 1) + (address - 0x2118)) & 0xFFFF
         access_width = max(1, min(2, int(event.get("accessWidth", 1) or 1)))
         base_record["vram_byte_address"] = destination
         base_record["vram_byte_address_hex"] = f"0x{destination:04X}"
@@ -361,7 +386,7 @@ def reconstruct_vram_data_write_analysis(
 
         increment_port = 0x2119 if (vmain & 0x80) else 0x2118
         if address == increment_port:
-            increment_words = (1, 32, 128)[vmain & 0x03]
+            increment_words = (1, 32, 128, 128)[vmain & 0x03]
             vmadd = (vmadd + increment_words) & 0x7FFF
 
     by_scene: dict[str, list[int]] = {}
