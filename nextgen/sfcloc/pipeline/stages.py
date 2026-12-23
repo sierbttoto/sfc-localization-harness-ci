@@ -233,7 +233,7 @@ def st_qa(c: Ctx) -> StageResult:
         + check_protected_ranges(data, new, protected_ranges)
         + check_staff_roll_requirement(
             protected_ranges,
-            bool(release_cfg.get("require_staff_roll_protection", False)),
+            release_cfg.get("require_staff_roll_protection"),
         )
     )
     starts = {int(v) for v in build["placements"].values()}
