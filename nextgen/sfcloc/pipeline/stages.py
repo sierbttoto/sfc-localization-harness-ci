@@ -124,6 +124,13 @@ def st_locate_text(c: Ctx) -> StageResult:
                 raise ConfigError("text_scan.candidate_starts must be an array")
             candidate_starts = [_scan_config_int(value) for value in raw_starts]
 
+        for option in ("command_args", "prefix_args"):
+            if cfg.get(option) is not None and not isinstance(cfg.get(option), dict):
+                raise ConfigError(f"text_scan.{option} must be a TOML inline table")
+        include_rom_start = cfg.get("include_rom_start", True)
+        if not isinstance(include_rom_start, bool):
+            raise ConfigError("text_scan.include_rom_start must be a TOML boolean")
+
         raw_glyphs = cfg.get("valid_glyph_codes")
         valid_glyph_codes = None
         if raw_glyphs is not None:
@@ -145,7 +152,7 @@ def st_locate_text(c: Ctx) -> StageResult:
             max_message_bytes=_scan_config_int(cfg.get("max_message_bytes", 600)),
             min_kana_ratio=float(cfg.get("min_kana_ratio", 0.0)),
             anchor_mode=str(cfg.get("anchor_mode", "terminator")),
-            include_rom_start=cfg.get("include_rom_start", True),
+            include_rom_start=include_rom_start,
             start_ranges=scan_ranges,
             candidate_starts=candidate_starts,
             valid_glyph_codes=valid_glyph_codes,
