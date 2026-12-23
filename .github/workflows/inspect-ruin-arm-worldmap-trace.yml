@@ -283,12 +283,28 @@ jobs:
                               (item.get("data", {}) or {})
                           for item in capture.get("tilemaps", []) or []
                       }
-                      bg3_map = tilemaps.get(3, {})
+                      bg1_map = tilemaps.get(1, {})
                       bg2_map = tilemaps.get(2, {})
-                      bg3_char_word = int(str(bg3_map.get("charBaseAddress", "6000")), 16)
+                      bg3_map = tilemaps.get(3, {})
+                      bg1_char_word = int(str(bg1_map.get("charBaseAddress", "0000")), 16)
                       bg2_char_word = int(str(bg2_map.get("charBaseAddress", "0000")), 16)
-                      bg3_byte_base = bg3_char_word * 2
+                      bg3_char_word = int(str(bg3_map.get("charBaseAddress", "6000")), 16)
+                      bg1_byte_base = bg1_char_word * 2
                       bg2_byte_base = bg2_char_word * 2
+                      bg3_byte_base = bg3_char_word * 2
+                      bg1_region_ids = sorted({
+                          int(entry.get("tileIndex", 0))
+                          for entry in bg1_map.get("entries", []) or []
+                      })
+                      bg1_tiles = {}
+                      for tile_id in bg1_region_ids:
+                          offset = bg1_byte_base + tile_id * 32
+                          raw = vram_bytes[offset:offset + 32]
+                          bg1_tiles[f"{tile_id:03X}"] = {
+                              "vram_byte_offset": f"0x{offset:04X}",
+                              "sha256": hashlib.sha256(raw).hexdigest(),
+                              "pixels_4bpp": decode_4bpp_tile(raw),
+                          }
                       bg3_tiles = {}
                       for tile_id in range(5):
                           offset = bg3_byte_base + tile_id * 16
@@ -321,6 +337,13 @@ jobs:
                           "vram_file": vram_name,
                           "vram_size_bytes": len(vram_bytes),
                           "vram_sha256": hashlib.sha256(vram_bytes).hexdigest(),
+                          "bg1": {
+                              "bpp": 4,
+                              "char_base_word": f"0x{bg1_char_word:04X}",
+                              "selected_map_rows": "0-31",
+                              "decoded_tile_count": len(bg1_tiles),
+                              "tiles": bg1_tiles,
+                          },
                           "bg3": {
                               "bpp": 2,
                               "char_base_word": f"0x{bg3_char_word:04X}",
