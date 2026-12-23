@@ -192,11 +192,10 @@ def scan_message_candidates(
 
     commands = _arg_map(table.command_args if command_args is None else command_args, "command_args")
     prefixes = _arg_map(table.prefix_args if prefix_args is None else prefix_args, "prefix_args")
-    if terminator[0] in commands or terminator[0] in prefixes:
-        raise ConfigError("terminator first byte conflicts with a configured command or prefix lead byte")
     # Keep the byte parser and the display decoder on exactly the same token grammar,
     # including callers that pass scan widths separately from the Table instance.
     scan_table = Table(table.by_bytes, command_args=commands, prefix_args=prefixes)
+    scan_table.validate_terminator(terminator)
     scan_ranges = _ranges(start_ranges, len(rom))
     explicit = {int(offset) for offset in (candidate_starts or [])}
     if any(offset < 0 or offset >= len(rom) for offset in explicit):
