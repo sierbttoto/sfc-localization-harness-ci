@@ -1035,6 +1035,8 @@ jobs:
               raise SystemExit("Natural YES scene manifest scenario SHA-256 mismatch.")
           if manifest.get("runtime_wram_writes") or manifest.get("runtime_wram_write_count") != 0:
               raise SystemExit("Natural YES confirmation route must not write WRAM.")
+          if manifest.get("rom_modified") is not False:
+              raise SystemExit("Natural YES confirmation route manifest does not attest an unmodified ROM.")
           if manifest.get("all_saved_vra_equal_live_video_ram") is not True:
               raise SystemExit("Natural YES route has a savestate VRA/live VIDEO_RAM mismatch.")
           scenes = {entry["id"]: entry for entry in manifest.get("scenes", [])}
@@ -1079,7 +1081,7 @@ jobs:
               "named_checkpoints_captured": len(scenes),
               "missing_checkpoints": missing,
               "saved_vra_equal_live_video_ram": manifest["all_saved_vra_equal_live_video_ram"],
-              "rom_modified": manifest.get("rom_modified") is False,
+              "rom_modified": manifest["rom_modified"],
               "wram_write_count": manifest.get("runtime_wram_write_count"),
               "travel_yes_input_checkpoint_present": "natural_travel_yes_confirm_input" in scenes,
               "destination_index": {"before": index_before, "after_180_frames": index_180, "after_780_frames": index_780},
