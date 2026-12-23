@@ -205,6 +205,64 @@ def verify_disassembly_target(requested_address: str, item: dict[str, Any]) -> d
     }
 
 
+
+def select_aux_wram_writer_candidates(
+    aux_report: dict[str, Any], max_count: int = 32
+) -> tuple[list[dict[str, Any]], int]:
+    """Select bounded exact-PC candidates from raw absolute/long WRAM writer signatures.
+
+    Direct-page low-byte hits are intentionally excluded because they are
+    too ambiguous without a proven D register and memory-bank context.
+    Returned entries are candidates only; they are not execution evidence.
+    """
+    if (
+        aux_report.get("status") != "read_only_worldmap_aux_wram_reference_candidates_collected_semantics_pending"
+        or str(aux_report.get("rom", {}).get("sha256", "")).lower() != BASE_SHA256
+    ):
+        raise ValueError("Auxiliary WRAM locator report is not bound to the approved pristine Japanese ROM.")
+    limit = max(1, min(int(max_count), 64))
+    priority = {"$7E:03E8": 0, "$7E:0380": 1, "$7E:008A": 2}
+    candidates: list[dict[str, Any]] = []
+    for target in ("$7E:03E8", "$7E:0380", "$7E:008A"):
+        target_report = (aux_report.get("target_references") or {}).get(target, {})
+        absolute = target_report.get("absolute_mirror_reference_candidates", {})
+        for entry in absolute.get("candidate_instruction_sites", []) or []:
+            if entry.get("classification") == "write_or_rmw" and entry.get("cpu"):
+                candidates.append({
+                    "target": target,
+                    "source_kind": "absolute_mirror_opcode_candidate",
+                    "classification": entry.get("classification"),
+                    "opcode_candidate": entry.get("opcode"),
+                    "mnemonic_candidate": entry.get("mnemonic_candidate"),
+                    "pc": entry.get("pc"),
+                    "cpu_address": entry.get("cpu"),
+                })
+        long_refs = target_report.get("long_wram_reference_candidates", {})
+        for entry in long_refs.get("candidate_instruction_sites", []) or []:
+            if entry.get("classification") == "write_candidate" and entry.get("cpu"):
+                candidates.append({
+                    "target": target,
+                    "source_kind": "full_24bit_long_address_opcode_candidate",
+                    "classification": entry.get("classification"),
+                    "opcode_candidate": entry.get("opcode"),
+                    "mnemonic_candidate": entry.get("mnemonic_candidate"),
+                    "pc": entry.get("pc"),
+                    "cpu_address": entry.get("cpu"),
+                })
+    unique: list[dict[str, Any]] = []
+    seen: set[int] = set()
+    for candidate in sorted(
+        candidates,
+        key=lambda item: (priority.get(item["target"], 99), item.get("pc") or ""),
+    ):
+        parsed = parse_cpu_address(candidate["cpu_address"])
+        if parsed is None or parsed in seen:
+            continue
+        seen.add(parsed)
+        unique.append(candidate)
+    return unique[:limit], len(unique)
+
+
 def record(client: IpcTransport, name: str, **kwargs: Any) -> dict[str, Any]:
     started = time.time()
     try:
@@ -231,6 +289,8 @@ def main() -> int:
     parser.add_argument("--pipe-name", default="RuinArmMesen2DizProbe")
     parser.add_argument("--timeout-seconds", type=int, default=40)
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--aux-wram-report", type=Path, default=None)
+    parser.add_argument("--max-aux-wram-writers", type=int, default=32)
     args = parser.parse_args()
 
     actual_sha = sha256_file(args.rom)
@@ -392,6 +452,103 @@ def main() -> int:
                 for entry in handler_items if entry.get("verified") is not True
             ],
         }
+
+        # Optional read-only exact-PC checks for raw auxiliary-WRAM writer candidates.
+        # Raw-byte hits are never promoted to semantic reads/writes by this step.
+        report["auxiliary_wram_disassembly"] = []
+        report["auxiliary_wram_disassembly_verification"] = {
+            "status": "not_requested",
+            "source_base_rom_sha256": None,
+            "loaded_rom_sha256": actual_sha,
+            "candidate_count": 0,
+            "probed_count": 0,
+            "verified_count": 0,
+            "all_probed_exact_pc_decoded": False,
+            "interpretation": "Exact-PC disassembly only; no runtime write or story-location semantics are inferred.",
+        }
+        if args.aux_wram_report is not None:
+            aux_report = json.loads(args.aux_wram_report.read_text(encoding="utf-8"))
+            source_sha = str(aux_report.get("rom", {}).get("sha256", "")).lower()
+            if (
+                aux_report.get("status") != "read_only_worldmap_aux_wram_reference_candidates_collected_semantics_pending"
+                or source_sha != BASE_SHA256
+            ):
+                raise ValueError("Auxiliary WRAM locator report is not bound to the approved pristine Japanese ROM.")
+            selected, unique_count = select_aux_wram_writer_candidates(
+                aux_report, args.max_aux_wram_writers
+            )
+            limit = max(1, min(int(args.max_aux_wram_writers), 64))
+            report["auxiliary_wram_disassembly_verification"] = {
+                "status": "exact_pc_probe_completed_semantics_pending",
+                "source_base_rom_sha256": source_sha,
+                "loaded_rom_sha256": actual_sha,
+                "candidate_count": unique_count,
+                "probed_count": len(selected),
+                "verified_count": 0,
+                "all_probed_exact_pc_decoded": False,
+                "max_aux_wram_writers": limit,
+                "selection_policy": "Write/RMW opcode-byte candidates only; full long-address writers and absolute-mirror writers are considered. Ambiguous direct-page candidates are excluded.",
+                "interpretation": "Exact-PC decoding proves the bytes at the requested CPU address in the loaded candidate ROM. It does not prove execution, DBR semantics for absolute operands, or story-location meaning.",
+            }
+            for candidate in selected:
+                cpu_address = str(candidate["cpu_address"])
+                mapping = record(
+                    client, "getAbsoluteAddress",
+                    address=cpu_address, memoryType="SnesMemory",
+                )
+                mapped_address = None
+                if mapping.get("ok"):
+                    mapped_address = mapping.get("response", {}).get("data", {}).get("address")
+                if not mapped_address:
+                    item = {
+                        **candidate,
+                        "mapping_ok": bool(mapping.get("ok")),
+                        "verified": False,
+                        "error": "CPU address did not map to a ROM address in the loaded candidate.",
+                        "disassembly_verification": {
+                            "verified": False,
+                            "reason": "cpu_address_did_not_map_to_rom",
+                            "requested_cpu_address": cpu_address,
+                        },
+                    }
+                else:
+                    dis = record(
+                        client, "getDisassembly",
+                        cpuType="Snes", address=cpu_address, rows=10,
+                    )
+                    verification = verify_disassembly_target(cpu_address, dis)
+                    item = {
+                        **candidate,
+                        "mapping_ok": True,
+                        "absolute_rom_address": mapped_address,
+                        "ipc_ok": bool(dis.get("ok")),
+                        "verified": bool(verification["verified"]),
+                        "disassembly_verification": verification,
+                    }
+                report["auxiliary_wram_disassembly"].append(item)
+                report["safety"]["commands_sent"].append("getAbsoluteAddress")
+                if mapped_address:
+                    report["safety"]["commands_sent"].append("getDisassembly")
+                report["commands"].append({
+                    "command": "auxiliary_wram_exact_pc_probe",
+                    "target": candidate["target"],
+                    "cpu_address": cpu_address,
+                    "mapping_ok": bool(mapped_address),
+                    "verified": bool(item.get("verified")),
+                    "disassembly_verification": item.get("disassembly_verification"),
+                })
+            verified = sum(1 for item in report["auxiliary_wram_disassembly"] if item.get("verified") is True)
+            report["auxiliary_wram_disassembly_verification"]["verified_count"] = verified
+            report["auxiliary_wram_disassembly_verification"]["all_probed_exact_pc_decoded"] = bool(selected) and verified == len(selected)
+            report["auxiliary_wram_disassembly_verification"]["unverified"] = [
+                {
+                    "target": item.get("target"),
+                    "cpu_address": item.get("cpu_address"),
+                    "reason": (item.get("disassembly_verification") or {}).get("reason", item.get("error")),
+                    "first_returned_cpu_address": (item.get("disassembly_verification") or {}).get("first_returned_cpu_address"),
+                }
+                for item in report["auxiliary_wram_disassembly"] if item.get("verified") is not True
+            ]
 
         queries = [
             ("getProgramCounter", {"cpuType": "Snes"}),

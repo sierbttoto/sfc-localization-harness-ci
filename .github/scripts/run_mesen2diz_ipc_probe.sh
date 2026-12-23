@@ -130,12 +130,17 @@ if [ -z "$REASON" ] && [ -n "$MESEN_PID" ]; then
   if ! kill -0 "$MESEN_PID" 2>/dev/null; then
     REASON="Mesen2-Diz exited before the IPC probe; inspect the runtime log."
   else
+    AUX_PROBE_ARGS=()
+    if [ -s "$RUNNER_TEMP/worldmap-aux-wram-reference-audit.json" ]; then
+      AUX_PROBE_ARGS+=(--aux-wram-report "$RUNNER_TEMP/worldmap-aux-wram-reference-audit.json" --max-aux-wram-writers 32)
+    fi
     python .github/scripts/mesen2_diz_ipc_probe.py \
       --rom "$ROM" \
       --expected-sha256 "8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92" \
       --pipe-name "RuinArmMesen2DizProbe" \
       --timeout-seconds 45 \
-      --out "$REPORT"
+      --out "$REPORT" \
+      "${AUX_PROBE_ARGS[@]}"
     PROBE_RC=$?
     if [ "$PROBE_RC" -eq 0 ]; then
       STATUS="completed_read_only_smoke"
