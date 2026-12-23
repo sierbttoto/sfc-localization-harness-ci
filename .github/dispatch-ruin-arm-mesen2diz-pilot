@@ -1,1 +1,1 @@
-Run the Mesen2-Diz v2.1.1g read-only IPC pilot on the approved Ruin Arm ROM hashes. Store only sanitized JSON evidence in the private Harness.
+Run the Mesen2-Diz v2.1.1g read-only IPC pilot on the approved Ruin Arm ROM hashes. Enable unidentified-block disassembly and require exact-PC opcode evidence (probe fix 50d32cbf398c25295b8155709160e98dbf60b1d9). Store only sanitized JSON evidence in the private Harness.
