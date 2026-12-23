@@ -87,7 +87,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: sierbttoto/sfc-localization-harness
-          ref: 66ce7fa317becf1ae424eb75db969dcf45d77b7f
+          ref: 037785a799954bdd5a68c5cf43fa4f2fa94163de
           token: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
           path: private-project
           persist-credentials: true
@@ -97,7 +97,7 @@ jobs:
         run: |
           set -euo pipefail
           actual="$(git -C private-project rev-parse HEAD)"
-          expected="66ce7fa317becf1ae424eb75db969dcf45d77b7f"
+          expected="037785a799954bdd5a68c5cf43fa4f2fa94163de"
           if [ "$actual" != "$expected" ]; then
             echo "::error::Private Harness checkout mismatch: $actual != $expected"
             exit 1
@@ -829,6 +829,32 @@ jobs:
           assert bits["$7E1CB2"]["candidate_bit_ids_hex"] == [f"0x{x:04X}" for x in range(0x590, 0x598)]
           assert bits["$7E1CB3"]["candidate_bit_ids_hex"] == [f"0x{x:04X}" for x in range(0x598, 0x5A0)]
           assert bits["$7E1CB4"]["candidate_bit_ids_hex"] == [f"0x{x:04X}" for x in range(0x5A0, 0x5A8)]
+          print(json.dumps(report["summary"], ensure_ascii=False))
+          PY
+
+      - name: Locate auxiliary world-map WRAM state references on the pristine Japanese ROM
+        run: |
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/audit_worldmap_aux_wram_refs.py \
+            --rom "$RUNNER_TEMP/ruin-arm-pristine-japanese.sfc" \
+            --out "$RUNNER_TEMP/worldmap-aux-wram-reference-audit.json"
+
+      - name: Validate auxiliary world-map WRAM reference report
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          report_path = Path(os.environ["RUNNER_TEMP"]) / "worldmap-aux-wram-reference-audit.json"
+          report = json.loads(report_path.read_text(encoding="utf-8"))
+          assert report["status"] == "read_only_worldmap_aux_wram_reference_candidates_collected_semantics_pending"
+          assert report["rom"]["sha256"] == "5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364"
+          assert report["rom"]["modified"] is False
+          assert report["summary"]["rom_modified"] is False
+          assert report["summary"]["bps_created"] is False
+          assert set(report["target_references"]) == {"$7E:03E8", "$7E:0380", "$7E:008A"}
+          for target in report["target_references"].values():
+              assert "warning" in target["absolute_mirror_reference_candidates"]
+              assert "warning" in target["long_wram_reference_candidates"]
+              assert "warning" in target["direct_page_low_byte_candidates"]
           print(json.dumps(report["summary"], ensure_ascii=False))
           PY
 
@@ -1604,7 +1630,7 @@ jobs:
               break
             fi
           done
-          if [ -s "$RUNNER_TEMP/worldmap-unlock-flag-reference-audit.json" ]; then
+          if [ -s "$RUNNER_TEMP/worldmap-unlock-flag-reference-audit.json" ] || [ -s "$RUNNER_TEMP/worldmap-aux-wram-reference-audit.json" ]; then
             HAS_EVIDENCE=true
           fi
           if [ -s "$RUNNER_TEMP/worldmap-font-slice-mismatch-audit.json" ] || [ -s "$RUNNER_TEMP/worldmap-glyph-readback-verification.json" ]; then
@@ -1786,6 +1812,7 @@ jobs:
           cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-direct-card-tour-v2.json "$QA_DIR/input-calibration/" 2>/dev/null || true
           cp "$RUNNER_TEMP/dynamic-wram-reference-audit.json" "$QA_DIR/" 2>/dev/null || true
           cp "$RUNNER_TEMP/worldmap-unlock-flag-reference-audit.json" "$QA_DIR/" 2>/dev/null || true
+          cp "$RUNNER_TEMP/worldmap-aux-wram-reference-audit.json" "$QA_DIR/" 2>/dev/null || true
           cp "$RUNNER_TEMP/dynamic-wram-reference-audit.json" "$QA_DIR/" 2>/dev/null || true
           cp "$RUNNER_TEMP/worldmap-bps-roundtrip-summary.json" "$QA_DIR/" 2>/dev/null || true
           cp "$RUNNER_TEMP/paired-runtime-visual-comparison-summary.json" "$QA_DIR/" 2>/dev/null || true
