@@ -48,3 +48,10 @@ python -m sfcloc run games/my-game --rom /path/to/original.sfc
 可設定 16x16 四象限 tile 順序、TTC/OTF/TTF Unicode cmap 覆蓋檢查，
 以及 bitmap → ROM tile bytes → bitmap 的無損回讀驗證。詳見 docs/FONT_RENDERER.md。
 字型檔渲染需安裝可選依賴：pip install -e ".[font]"。
+
+## 無指標表的跳轉式文字搬移
+
+新增 build_escape_rom，可讓遊戲專用 Adapter 提供已驗證的 inline escape stub，
+把超長訊息移到安全擴充空間，而不修改原本的指標表。通用引擎不預設任何 opcode；
+搬移前會檢查自由空間、bank 邊界、原訊息槽位與 stub 長度，失敗時不寫入任何位元組。
+詳見 docs/ESCAPE_RELOCATION.md。
