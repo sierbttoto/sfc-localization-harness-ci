@@ -337,8 +337,17 @@ def main() -> int:
                 mapped_address = mapping["response"].get("data", {}).get("address")
             if not mapped_address:
                 item = {
-                    "label": label, "cpu_address": cpu_address,
-                    "ok": False, "error": "CPU address did not map to ROM."
+                    "label": label,
+                    "cpu_address": cpu_address,
+                    "ok": False,
+                    "ipc_ok": bool(mapping.get("ok")),
+                    "verified": False,
+                    "error": "CPU address did not map to ROM.",
+                    "disassembly_verification": {
+                        "verified": False,
+                        "reason": "cpu_address_did_not_map_to_rom",
+                        "requested_cpu_address": cpu_address,
+                    },
                 }
             else:
                 # getDisassembly consumes a SNES CPU bus address, not the
