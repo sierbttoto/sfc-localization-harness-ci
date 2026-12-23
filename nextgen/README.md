@@ -55,3 +55,9 @@ python -m sfcloc run games/my-game --rom /path/to/original.sfc
 把超長訊息移到安全擴充空間，而不修改原本的指標表。通用引擎不預設任何 opcode；
 搬移前會檢查自由空間、bank 邊界、原訊息槽位與 stub 長度，失敗時不寫入任何位元組。
 詳見 docs/ESCAPE_RELOCATION.md。
+
+## ROM 保護範圍與 Staff Roll 安全閘門
+
+可在遊戲設定中宣告以 headerless ROM 檔案位址表示的保護區，並要求至少有一段
+已核實的 Staff Roll 範圍。QA 會逐位元組比較原版與候選 ROM；未核實、越界或被修改的
+保護區會阻擋 QA 與 BPS 發布。設定方式見 docs/PROTECTED_RANGES.md。
