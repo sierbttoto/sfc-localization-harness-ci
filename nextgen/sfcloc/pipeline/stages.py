@@ -82,6 +82,49 @@ def _scan_config_int(value) -> int:
         raise ConfigError(f"invalid text_scan integer value: {value!r}") from exc
 
 
+def _token_arg_map(values, name: str):
+    if values is None:
+        return None
+    if not isinstance(values, dict):
+        raise ConfigError(f"{name} must be a TOML table")
+    result = {}
+    for raw_key, raw_count in values.items():
+        key = _scan_config_int(raw_key)
+        count = _scan_config_int(raw_count)
+        minimum = 1 if name == "prefix_args" else 0
+        if not 0 <= key <= 0xFF or not minimum <= count <= 0xFF:
+            raise ConfigError(f"{name} requires byte keys 0..255 and counts {minimum}..255")
+        result[key] = count
+    return result
+
+
+def _token_width_config(c: Ctx) -> dict:
+    encoding = c.cfg.get("encoding", {})
+    scan = c.cfg.get("text_scan") or {}
+    if not isinstance(encoding, dict) or not isinstance(scan, dict):
+        raise ConfigError("encoding and text_scan must be TOML tables")
+    result = {}
+    for option in ("command_args", "prefix_args"):
+        configured = _token_arg_map(encoding.get(option), option)
+        legacy = _token_arg_map(scan.get(option), option)
+        if configured is not None and legacy is not None and configured != legacy:
+            raise ConfigError(
+                f"conflicting {option}; define the mapping once under [encoding] "
+                "or keep the legacy [text_scan] mapping identical"
+            )
+        result[option] = configured if configured is not None else legacy
+    return result
+
+
+def _load_table(c: Ctx, path) -> Table:
+    widths = _token_width_config(c)
+    return Table.load(
+        path,
+        command_args=widths["command_args"],
+        prefix_args=widths["prefix_args"],
+    )
+
+
 def st_locate_text(c: Ctx) -> StageResult:
     cfg = c.cfg.get("text_scan")
     if cfg is None:
@@ -95,7 +138,7 @@ def st_locate_text(c: Ctx) -> StageResult:
         table_path = c.cfg.get("encoding", {}).get("table")
         if not table_path:
             raise ConfigError("text_scan requires encoding.table")
-        table = Table.load(c.g(table_path))
+        table = _load_table(c, c.g(table_path))
         rom = c.p("rom/working.sfc").read_bytes()
 
         terminator_hex = cfg.get("terminator_hex", "00")
@@ -145,8 +188,8 @@ def st_locate_text(c: Ctx) -> StageResult:
             rom,
             table,
             terminator=terminator,
-            command_args=cfg.get("command_args"),
-            prefix_args=cfg.get("prefix_args"),
+            command_args=table.command_args,
+            prefix_args=table.prefix_args,
             min_glyphs=_scan_config_int(cfg.get("min_glyphs", 4)),
             min_run=_scan_config_int(cfg.get("min_run", 2)),
             max_message_bytes=_scan_config_int(cfg.get("max_message_bytes", 600)),
@@ -185,7 +228,7 @@ def st_analyze_codecs(c: Ctx) -> StageResult:
 # 4 --------------------------------------------------------------------------------------
 def st_extract(c: Ctx) -> StageResult:
     data, info, mapper = _working(c)
-    table = Table.load(c.g(c.cfg["encoding"]["table"]))
+    table = _load_table(c, c.g(c.cfg["encoding"]["table"]))
     entries = []
     for r in c.cfg.get("text_regions", []):
         entries += extract_region(data, table, r["name"], int(r["start"]), int(r["end"]),
@@ -275,7 +318,7 @@ def _ranges(c: Ctx) -> list[CodeRange]:
 
 
 def st_charset(c: Ctx) -> StageResult:
-    source = Table.load(c.g(c.cfg["encoding"]["table"]))
+    source = _load_table(c, c.g(c.cfg["encoding"]["table"]))
     tr = _translations(c)
     chars = collect_chars(list(tr.values()))
     try:
@@ -297,7 +340,7 @@ def _slots(c: Ctx) -> list[Slot]:
 
 def st_build(c: Ctx) -> StageResult:
     data, info, mapper = _working(c)
-    target = Table.load(c.p("encoding/target.tbl"))
+    target = _load_table(c, c.p("encoding/target.tbl"))
     tr = _translations(c)
     new = {sid: target.encode(zh) for sid, zh in tr.items()}
     free = [_hexrange(r) for r in c.cfg.get("free_space", {}).get("ranges", [])]
@@ -320,7 +363,7 @@ def st_qa(c: Ctx) -> StageResult:
     new = c.p("build/translated.sfc").read_bytes()
     build = read_json(c.p("build/build.json"))
     slots = _slots(c)
-    target = Table.load(c.p("encoding/target.tbl"))
+    target = _load_table(c, c.p("encoding/target.tbl"))
     tr = _translations(c)
     hdr = info["header_offset"]
     allowed = [(s.pc, s.pc + s.capacity) for s in slots] + [_hexrange(r) for r in c.cfg.get("free_space", {}).get("ranges", [])]
