@@ -1,0 +1,58 @@
+# 範本：所有 0x.. 位址皆為「檔案位移」（headerless ROM），除非另有說明。
+[game]
+id = "template"
+title = "TODO"
+
+[rom]
+sha256 = ""                # 原版 ROM 的 SHA-256（必填）
+# allow_unverified = true  # 僅限研究；會在報告標示警告
+# mapping = "lorom"        # 只有在已證實時才覆寫自動偵測
+
+[encoding]
+table = "encoding/ja.tbl"
+
+# Optional command/prefix byte widths used during decode and terminator scanning.
+# A command byte is followed by this many raw parameter bytes; those bytes are
+# encoded into one token such as <NAME:00> when 05=<NAME> is in ja.tbl.
+# A prefix byte is followed by this many bytes of a multi-byte glyph.
+# Keys may be decimal ("5") or hexadecimal ("0x05").
+# [encoding.command_args]
+# "0x05" = 1
+# [encoding.prefix_args]
+# "0x01" = 1
+
+# 以終止符分隔的字串區（每一區需附證據）
+# [[text_regions]]
+# name = "dialog"
+# start = 0x000000
+# end   = 0x000000
+# terminator = "00"
+
+# 指標表掃描：bank = 2 位元組指標所屬的 CPU bank
+# [[pointer_scan]]
+# bank = 0x00
+# width = 2
+# min_run = 3
+
+[free_space]
+ranges = []                # 已證實為空白（單一填充位元組）的 [start, end) 範圍
+
+[build]
+pad_byte = 0
+
+# 空閒字碼範圍（已證實未被使用者佔用）
+# [[font.code_ranges]]
+# start = 0x80
+# end = 0xFF
+# width = 1
+
+[qa]
+# max_cells_per_line = 16   # 全形字=1、半形=0.5
+
+# [emulator]
+# lua = ["lua/boot_and_screenshot.lua"]
+# frames = 600
+
+[translate]
+batch_size = 40
+skip_ids = []
