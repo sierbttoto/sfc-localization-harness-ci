@@ -1,0 +1,96 @@
+name: Summarize Ruin Arm Mesen2-Diz trace
+
+on:
+  push:
+    paths:
+      - ".github/dispatch-ruin-arm-mesen2diz-summary"
+
+permissions:
+  contents: read
+
+jobs:
+  summarize:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - name: Check out public CI utilities
+        uses: actions/checkout@v4
+
+      - name: Require private Harness write token
+        shell: bash
+        env:
+          PRIVATE_REPO_WRITE_TOKEN: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
+        run: |
+          set +x
+          if [ -z "$PRIVATE_REPO_WRITE_TOKEN" ]; then
+            echo "::error::Missing private repository write token."
+            exit 1
+          fi
+          echo "::add-mask::$PRIVATE_REPO_WRITE_TOKEN"
+
+      - name: Check out completed private QA evidence
+        uses: actions/checkout@v4
+        with:
+          repository: sierbttoto/sfc-localization-harness
+          ref: qa/ruin-arm-worldmap-51319462165
+          token: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
+          path: private-project
+          persist-credentials: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install streaming JSON parser
+        run: python -m pip install --disable-pip-version-check ijson
+
+      - name: Stream and summarize the full Mesen2-Diz trace
+        shell: bash
+        run: |
+          set -euo pipefail
+          REPORT="private-project/nextgen/games/ruin-arm-zhTW/qa_runs/51319462165-worldmap/mesen2-diz/mesen2-diz-worldmap-flag-trace.json.gz"
+          OUTPUT="private-project/nextgen/games/ruin-arm-zhTW/qa_runs/51319462165-worldmap/mesen2-diz/mesen2-diz-worldmap-flag-trace-summary.json"
+          test -s "$REPORT"
+          python .github/scripts/summarize_mesen2diz_trace.py --report "$REPORT" --out "$OUTPUT"
+          python - <<'PY'
+          import json, os
+          path = "private-project/nextgen/games/ruin-arm-zhTW/qa_runs/51319462165-worldmap/mesen2-diz/mesen2-diz-worldmap-flag-trace-summary.json"
+          data = json.load(open(path, encoding="utf-8"))
+          trace = data["trace"]
+          vram = trace["vram_analysis"]
+          target = vram["target_label_graphics_range"]
+          lines = [
+              "# Run #132 — Mesen2-Diz trace summary",
+              "",
+              f"- Probe status: `{trace.get('probe_status')}`",
+              f"- VRAM trace status: `{trace.get('vram_write_trace_status')}`",
+              f"- Located VRAM events: {vram.get('located_event_count')}",
+              f"- Unlocated VRAM events: {vram.get('unlocated_event_count')}",
+              f"- Unsupported VRAM remap events: {vram.get('unsupported_remap_event_count')}",
+              f"- Story-flag transitions ($7E:1CB1–1CB4): {len(trace['flags']['transitions'])}",
+              f"- Writes overlapping $7D60–$83FF: {len(target['overlapping_writes'])}",
+              f"- Expected-value failures: {len(trace.get('expectation_failures') or [])}",
+              "",
+              "The full raw trace remains unchanged in the private QA branch.",
+          ]
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
+              stream.write("\n".join(lines) + "\n")
+          PY
+
+      - name: Commit compact summary to the private QA branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git -C private-project config user.name "github-actions[bot]"
+          git -C private-project config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C private-project add nextgen/games/ruin-arm-zhTW/qa_runs/51319462165-worldmap/mesen2-diz/mesen2-diz-worldmap-flag-trace-summary.json
+          if git -C private-project diff --cached --quiet; then
+            echo "Summary is unchanged; no private commit needed."
+          else
+            git -C private-project commit -m "QA: summarize Run 132 Mesen2-Diz trace"
+            git -C private-project push origin HEAD:qa/ruin-arm-worldmap-51319462165
+          fi
