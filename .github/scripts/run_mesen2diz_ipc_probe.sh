@@ -92,6 +92,10 @@ if [ -z "$REASON" ]; then
     "EnableRewind": false
   },
   "Debug": {
+    "Debugger": {
+      "UnidentifiedBlockDisplay": 2,
+      "VerifiedDataDisplay": 2
+    },
     "Ipc": {
       "Enabled": true,
       "PipeName": "RuinArmMesen2DizProbe",
