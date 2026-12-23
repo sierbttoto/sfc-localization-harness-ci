@@ -31,8 +31,7 @@ def extract_region(rom: bytes, table: Table, name: str, start: int, end: int,
     """
     if not terminator or not (0 <= start < end <= len(rom)):
         raise ConfigError(f"region {name}: bad range/terminator")
-    if terminator[0] in table.command_args or terminator[0] in table.prefix_args:
-        raise ConfigError("terminator first byte conflicts with a configured command or prefix lead byte")
+    table.validate_terminator(terminator)
     out, pos, string_start = [], start, start
     while pos < end:
         first = rom[pos]
