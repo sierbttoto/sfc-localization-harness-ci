@@ -61,7 +61,8 @@ def _parse_one(
         if rom.startswith(terminator, pos):
             content = rom[start:pos]
             decoded = table.decode(content)
-            kana_count = len(_KANA.findall(TAG.sub("", decoded)))
+            plain = TAG.sub("", decoded)
+            kana_count = len(_KANA.findall(plain))
             return {
                 "end_pc": pos + len(terminator),
                 "content_end_pc": pos,
