@@ -2,3 +2,5 @@ Private Harness regression dispatch
 Requested: rerun the synthetic-only NextGen regression after correcting the read-only WRAM expectation test's final scene event index.
 Revision under test: feat/ruin-arm-nextgen-adapter
 Scope: Python tests only; no commercial ROM is loaded by this workflow. No ROM/candidate modifications, checksum update or release BPS.
+ 
+Validate private Harness world-map auxiliary WRAM reference audit (2026-12-23). Immutable private commit: daf05e0bca74c45e660d4a9cfb22579e525e32dd. Run the full private NextGen synthetic regression suite; no ROM inputs or Google Drive downloads are needed.

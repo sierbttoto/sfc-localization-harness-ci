@@ -30,11 +30,23 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: sierbttoto/sfc-localization-harness
-          ref: feat/ruin-arm-nextgen-adapter
+          ref: daf05e0bca74c45e660d4a9cfb22579e525e32dd
           token: ${{ secrets.PRIVATE_REPO_READ_TOKEN }}
           path: private-project
           submodules: recursive
           persist-credentials: false
+
+      - name: Verify immutable private Harness revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git -C private-project rev-parse HEAD)"
+          expected="daf05e0bca74c45e660d4a9cfb22579e525e32dd"
+          if [ "$actual" != "$expected" ]; then
+            echo "::error::Private Harness checkout mismatch: $actual != $expected"
+            exit 1
+          fi
+          echo "Private Harness revision verified: $actual"
 
       - name: Set up Python
         uses: actions/setup-python@v5
