@@ -28,6 +28,8 @@ permissions:
 
 jobs:
   world-map-runtime-qa:
+    # Google Cloud WIF is authorized only for the approved main-branch workflow identity.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:
