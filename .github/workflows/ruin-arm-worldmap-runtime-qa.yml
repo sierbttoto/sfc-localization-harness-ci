@@ -621,7 +621,7 @@ jobs:
             private-project/nextgen/tests/test_scene_frame_comparison.py \
             private-project/nextgen/tests/test_ruin_arm_combined_candidate_runtime_matrix.py \
             private-project/nextgen/tests/test_compose_bg1_map_labels_preview.py \
-            private-project/nextgen/tests/test_ruin_arm_worldmap_glyph_word_mapping.py
+            private-project/nextgen/tests/test_ruin_arm_worldmap_glyph_word_mapping.py \
             private-project/nextgen/tests/test_worldmap_label_assets.py
 
       - name: Download and verify the two private ROMs from Google Drive
