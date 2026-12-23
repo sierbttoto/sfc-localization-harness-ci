@@ -1388,6 +1388,7 @@ jobs:
         run: |
           python -m py_compile \
             .github/scripts/mesen2_diz_ipc_probe.py \
+            .github/scripts/test_mesen2_diz_ipc_probe.py \
             .github/scripts/mesen2_diz_worldmap_flag_trace.py \
             .github/scripts/test_mesen2_diz_worldmap_flag_trace.py \
             .github/scripts/analyze_worldmap_overview_tiles.py \

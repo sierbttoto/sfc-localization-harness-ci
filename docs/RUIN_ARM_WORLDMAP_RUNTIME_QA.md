@@ -35,3 +35,19 @@ Sanitized screenshots, VRA dumps, JSON manifests and the scenario are pushed onl
 \`qa/ruin-arm-worldmap-<run_id>\`.
 
 ROM files, BPS files and savestates are never committed. The workflow does not OCR or semantically assert the 13 Chinese labels or the Yes/No prompt; a human visual review of the private screenshots is still required. A successful run is a world-map runtime capture milestone, not full-game release approval.
+
+## Mesen2-Diz disassembly evidence
+
+The isolated Mesen2-Diz settings explicitly select
+`Debug.Debugger.UnidentifiedBlockDisplay = 2` and
+`Debug.Debugger.VerifiedDataDisplay = 2`. In this release, enum value 2 means
+`Disassemble`; the default hides unidentified code/data blocks and can return
+only adjacent boundary rows even when the IPC request itself succeeds.
+
+The read-only probe therefore distinguishes IPC transport success from actual
+disassembly evidence. A handler is marked verified only when the returned
+`getDisassembly` rows contain the exact requested SNES CPU bus address and a
+non-empty decoded instruction with opcode bytes. A successful IPC response
+without that exact instruction is recorded as unverified, not treated as a
+successful handler disassembly. Synthetic tests cover exact matches, mismatched
+addresses, empty rows, and failed IPC responses.

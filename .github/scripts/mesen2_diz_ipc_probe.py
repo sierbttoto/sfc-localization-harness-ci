@@ -120,6 +120,91 @@ class IpcTransport:
             self.socket = None
 
 
+def parse_cpu_address(value: Any) -> int | None:
+    """Parse a CPU bus address returned by Mesen2-Diz (e.g. AC8AD6 or $AC:8AD6)."""
+    if value is None:
+        return None
+    text = str(value).strip().replace("$", "")
+    if text.lower().startswith("0x"):
+        text = text[2:]
+    if ":" in text:
+        bank, offset = text.rsplit(":", 1)
+        try:
+            return (int(bank, 16) << 16) | int(offset, 16)
+        except ValueError:
+            return None
+    try:
+        return int(text, 16)
+    except ValueError:
+        return None
+
+
+def verify_disassembly_target(requested_address: str, item: dict[str, Any]) -> dict[str, Any]:
+    """Verify that getDisassembly returned a real decoded instruction at the requested PC.
+
+    An IPC success response is not enough: Mesen can return empty or adjacent
+    unmapped/CDL-boundary rows when unidentified blocks are hidden.
+    """
+    requested = parse_cpu_address(requested_address)
+    response = item.get("response", {}) if isinstance(item, dict) else {}
+    rows = response.get("data") if isinstance(response, dict) else None
+    if requested is None:
+        return {
+            "verified": False,
+            "reason": "invalid_requested_cpu_address",
+            "requested_cpu_address": requested_address,
+        }
+    if item.get("ok") is not True or not isinstance(rows, list):
+        return {
+            "verified": False,
+            "reason": "ipc_failed_or_disassembly_rows_missing",
+            "requested_cpu_address": requested_address,
+            "returned_line_count": len(rows) if isinstance(rows, list) else 0,
+        }
+
+    returned_addresses = []
+    matching_rows = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        address = parse_cpu_address(row.get("address"))
+        if address is not None:
+            returned_addresses.append(address)
+            if address == requested:
+                matching_rows.append(row)
+
+    decoded_rows = []
+    for row in matching_rows:
+        text = str(row.get("text") or "").strip()
+        byte_code = str(row.get("byteCode") or "").strip()
+        if text and text.lower() not in {"unidentified", "unmapped"} and byte_code:
+            decoded_rows.append(row)
+
+    first_address = f"0x{returned_addresses[0]:06X}" if returned_addresses else None
+    matched = decoded_rows[0] if decoded_rows else None
+    return {
+        "verified": matched is not None,
+        "reason": (
+            "requested_instruction_decoded"
+            if matched is not None
+            else "requested_address_missing_or_not_decoded"
+        ),
+        "requested_cpu_address": f"0x{requested:06X}",
+        "first_returned_cpu_address": first_address,
+        "returned_line_count": len(rows),
+        "returned_target_row_count": len(matching_rows),
+        "decoded_target_row_count": len(decoded_rows),
+        "decoded_instruction": (
+            {
+                "address": str(matched.get("address")),
+                "text": str(matched.get("text")),
+                "byte_code": str(matched.get("byteCode")),
+            }
+            if matched is not None else None
+        ),
+    }
+
+
 def record(client: IpcTransport, name: str, **kwargs: Any) -> dict[str, Any]:
     started = time.time()
     try:
@@ -252,8 +337,17 @@ def main() -> int:
                 mapped_address = mapping["response"].get("data", {}).get("address")
             if not mapped_address:
                 item = {
-                    "label": label, "cpu_address": cpu_address,
-                    "ok": False, "error": "CPU address did not map to ROM."
+                    "label": label,
+                    "cpu_address": cpu_address,
+                    "ok": False,
+                    "ipc_ok": bool(mapping.get("ok")),
+                    "verified": False,
+                    "error": "CPU address did not map to ROM.",
+                    "disassembly_verification": {
+                        "verified": False,
+                        "reason": "cpu_address_did_not_map_to_rom",
+                        "requested_cpu_address": cpu_address,
+                    },
                 }
             else:
                 # getDisassembly consumes a SNES CPU bus address, not the
@@ -268,9 +362,36 @@ def main() -> int:
                 item["cpu_address"] = cpu_address
                 item["absolute_rom_address"] = mapped_address
                 item["disassembly_address_space"] = "Snes CPU bus address"
+                item["ipc_ok"] = bool(item.get("ok"))
+                verification = verify_disassembly_target(cpu_address, item)
+                item["disassembly_verification"] = verification
+                item["verified"] = bool(verification["verified"])
+                # Preserve the original IPC result separately. The evidence-level
+                # ok flag now requires a decoded instruction at the exact target PC.
+                item["ok"] = bool(item["ipc_ok"] and item["verified"])
                 report["safety"]["commands_sent"].append("getDisassembly")
             report["event_flag_handler_disassembly"].append(item)
             report["commands"].append(item)
+
+        handler_items = report["event_flag_handler_disassembly"]
+        report["event_flag_disassembly_verification"] = {
+            "expected_handler_count": len(handler_items),
+            "verified_handler_count": sum(1 for entry in handler_items if entry.get("verified")),
+            "all_handlers_verified": bool(handler_items) and all(
+                entry.get("verified") is True for entry in handler_items
+            ),
+            "unverified_handlers": [
+                {
+                    "label": entry.get("label"),
+                    "cpu_address": entry.get("cpu_address"),
+                    "reason": (entry.get("disassembly_verification") or {}).get("reason", entry.get("error")),
+                    "first_returned_cpu_address": (
+                        entry.get("disassembly_verification") or {}
+                    ).get("first_returned_cpu_address"),
+                }
+                for entry in handler_items if entry.get("verified") is not True
+            ],
+        }
 
         queries = [
             ("getProgramCounter", {"cpuType": "Snes"}),
@@ -323,6 +444,7 @@ def main() -> int:
         "pipe_name": args.pipe_name,
         "commands_ok": sum(bool(item.get("ok")) for item in report["commands"]),
         "commands_total": len(report["commands"]),
+        "event_flag_disassembly_verification": report.get("event_flag_disassembly_verification"),
         "failure": report.get("failure"),
         "report": str(args.out),
     }, ensure_ascii=False))

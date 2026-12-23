@@ -134,6 +134,10 @@ jobs:
           $settingsPath = Join-Path $configDir "settings.json"
           $settings = @{
             Debug = @{
+              Debugger = @{
+                UnidentifiedBlockDisplay = 2
+                VerifiedDataDisplay = 2
+              }
               Ipc = @{
                 Enabled = $true
                 PipeName = "RuinArmMesen2DizProbe"
