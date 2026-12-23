@@ -201,3 +201,9 @@ def test_scanner_rejects_ambiguous_terminator_lead_and_zero_width_prefix():
             prefix_args={0x80: 0},
         )
 
+
+def test_scanner_rejects_terminator_overlapping_unconfigured_multibyte_table_token():
+    table = Table.parse("00=<END>\n0001=あ\n10=い\n11=う\n")
+    with pytest.raises(ConfigError, match="overlaps a table token"):
+        scan_message_candidates(b"\x00\x01\x10\x11\x00", table, min_glyphs=2)
+
