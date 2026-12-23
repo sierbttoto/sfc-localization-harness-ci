@@ -85,7 +85,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: sierbttoto/sfc-localization-harness
-          ref: fa588929e68955f0402b0d7ce72145688956c595
+          ref: c88187499855b1602df8e1f441b076725de24e50
           token: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
           path: private-project
           persist-credentials: true
@@ -95,7 +95,7 @@ jobs:
         run: |
           set -euo pipefail
           actual="$(git -C private-project rev-parse HEAD)"
-          expected="fa588929e68955f0402b0d7ce72145688956c595"
+          expected="c88187499855b1602df8e1f441b076725de24e50"
           if [ "$actual" != "$expected" ]; then
             echo "::error::Private Harness checkout mismatch: $actual != $expected"
             exit 1
@@ -127,6 +127,7 @@ jobs:
           direct_map_tour = json.loads((game / "qa/ruin-arm-worldmap-direct-card-tour-v2.json").read_text(encoding="utf-8"))
           natural_map_scenario = json.loads((game / "qa/ruin-arm-natural-map-travel-card-v1.json").read_text(encoding="utf-8"))
           natural_map_v2_scenario = json.loads((game / "qa/ruin-arm-natural-map-travel-card-v2.json").read_text(encoding="utf-8"))
+          natural_map_confirm_yes_scenario = json.loads((game / "qa/ruin-arm-natural-map-travel-confirm-yes-v1.json").read_text(encoding="utf-8"))
           natural_map_direction_scenarios = {
               direction: json.loads((game / f"qa/ruin-arm-natural-map-{direction}-cursor-travel-probe-v1.json").read_text(encoding="utf-8"))
               for direction in ("up", "right", "down", "left")
@@ -199,6 +200,54 @@ jobs:
               errors.append("Natural map prompt/direction probe must retain at least 40 read-only WRAM captures.")
           if any(step.get("address") not in {"$7E0380", "$7E8000", "$7E800C", "$7E008A", "$7E1CB1", "$7E1CB2", "$7E1CB3", "$7E1CB4"} for step in natural_v2_captures):
               errors.append("Natural map prompt/direction probe contains an unexpected WRAM capture address.")
+
+          if natural_map_confirm_yes_scenario.get("candidate_sha256", "").lower() != expected_candidate:
+              errors.append("Natural YES travel-confirmation scenario is not bound to the requested candidate SHA-256.")
+          if natural_map_confirm_yes_scenario.get("base_rom_sha256", "").lower() != expected_base:
+              errors.append("Natural YES travel-confirmation scenario is not bound to the requested base ROM SHA-256.")
+          yes_steps = natural_map_confirm_yes_scenario.get("steps", [])
+          if not yes_steps or any(step.get("action") == "wram_write" for step in yes_steps):
+              errors.append("Natural YES travel-confirmation scenario must be non-empty and WRAM-write-free.")
+          yes_scenes = {step.get("scene") for step in yes_steps if step.get("scene")}
+          yes_required_scenes = {
+              "natural_world_map_open", "natural_card_01_frame_1",
+              "natural_second_a_prompt_frame_1", "natural_second_a_prompt_frame_8",
+              "natural_second_a_prompt_frame_44", "natural_travel_yes_confirm_input",
+              "natural_travel_yes_confirmed_180", "natural_travel_yes_confirmed_780",
+          }
+          missing_yes_scenes = sorted(yes_required_scenes - yes_scenes)
+          if missing_yes_scenes:
+              errors.append("Natural YES travel-confirmation scenario is missing checkpoints: " + ", ".join(missing_yes_scenes))
+          second_a_index = next((i for i, step in enumerate(yes_steps) if step.get("scene") == "natural_second_a_prompt_frame_44"), -1)
+          confirm_index = next((i for i, step in enumerate(yes_steps) if step.get("scene") == "natural_travel_yes_confirm_input"), -1)
+          confirm_step = yes_steps[confirm_index] if confirm_index >= 0 else {}
+          if second_a_index < 0 or confirm_index <= second_a_index or confirm_step.get("action") != "tap" or confirm_step.get("button") != "A":
+              errors.append("Natural YES scenario must press A after the calibrated second-A prompt without WRAM seeding.")
+          yes_captures = [step for step in yes_steps if step.get("action") == "wram_capture"]
+          yes_capture_labels = {step.get("label", f"wram_capture_{i}") for i, step in enumerate(yes_steps) if step.get("action") == "wram_capture"}
+          yes_required_labels = {
+              "natural_open_mode", "natural_open_index", "natural_open_choice", "natural_open_draw_flag",
+              "natural_open_story_map_flag_1", "natural_open_story_map_flag_2",
+              "natural_open_story_map_flag_3", "natural_open_story_map_flag_4",
+              "natural_card_01_mode", "natural_card_01_index", "natural_card_01_choice", "natural_card_01_draw_flag",
+              "natural_second_a_frame_1_mode", "natural_second_a_frame_1_index",
+              "natural_second_a_frame_1_choice", "natural_second_a_frame_1_draw_flag",
+              "natural_second_a_frame_8_mode", "natural_second_a_frame_8_index",
+              "natural_second_a_frame_8_choice", "natural_second_a_frame_8_draw_flag",
+              "natural_second_a_frame_44_mode", "natural_second_a_frame_44_index",
+              "natural_second_a_frame_44_choice", "natural_second_a_frame_44_draw_flag",
+              *{f"natural_confirmed_{suffix}_{label}" for suffix in ("180", "780") for label in (
+                  "mode", "destination_index", "choice_state", "draw_flag", "travel_ready_flag",
+                  "story_map_flag_1", "story_map_flag_2", "story_map_flag_3", "story_map_flag_4"
+              )}
+          }
+          if not yes_required_labels.issubset(yes_capture_labels):
+              errors.append("Natural YES scenario is missing labelled read-only WRAM captures: " + ", ".join(sorted(yes_required_labels - yes_capture_labels)))
+          if len(yes_captures) != 42:
+              errors.append(f"Natural YES scenario must capture 42 read-only WRAM values; found {len(yes_captures)}.")
+          if any(step.get("address") not in {"$7E0380", "$7E8000", "$7E800C", "$7E008A", "$7E03E8", "$7E1CB1", "$7E1CB2", "$7E1CB3", "$7E1CB4"} for step in yes_captures):
+              errors.append("Natural YES scenario contains an unexpected WRAM capture address.")
+
           for direction, direction_scenario in natural_map_direction_scenarios.items():
               if direction_scenario.get("candidate_sha256", "").lower() != expected_candidate:
                   errors.append(f"Natural map {direction} cursor probe is not bound to the requested candidate SHA-256.")
@@ -957,6 +1006,95 @@ jobs:
             --out "$RUNNER_TEMP/ruin-arm-natural-map-travel-card-v2" \
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
+      - name: Run natural-progression YES travel confirmation and post-travel flag capture (no WRAM seeding)
+        env:
+          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
+        run: |
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py \
+            --rom "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
+            --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-natural-map-travel-confirm-yes-v1.json \
+            --out "$RUNNER_TEMP/ruin-arm-natural-map-travel-confirm-yes" \
+            --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
+
+      - name: Audit natural YES travel confirmation captures and story-map flags
+        env:
+          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+
+          root = Path(os.environ["RUNNER_TEMP"]) / "ruin-arm-natural-map-travel-confirm-yes"
+          manifest = json.loads((root / "scene-runtime-manifest.json").read_text(encoding="utf-8"))
+          scenario = json.loads(Path("private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-natural-map-travel-confirm-yes-v1.json").read_text(encoding="utf-8"))
+          if manifest.get("rom", {}).get("sha256", "").lower() != os.environ["EXPECTED_CANDIDATE_SHA256"].lower():
+              raise SystemExit("Natural YES scene manifest is bound to the wrong candidate ROM.")
+          if manifest.get("scenario", {}).get("sha256") != __import__("hashlib").sha256(Path("private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-natural-map-travel-confirm-yes-v1.json").read_bytes()).hexdigest():
+              raise SystemExit("Natural YES scene manifest scenario SHA-256 mismatch.")
+          if manifest.get("runtime_wram_writes") or manifest.get("runtime_wram_write_count") != 0:
+              raise SystemExit("Natural YES confirmation route must not write WRAM.")
+          if manifest.get("all_saved_vra_equal_live_video_ram") is not True:
+              raise SystemExit("Natural YES route has a savestate VRA/live VIDEO_RAM mismatch.")
+          scenes = {entry["id"]: entry for entry in manifest.get("scenes", [])}
+          required_scenes = [
+              "natural_world_map_open", "natural_card_01_frame_1",
+              "natural_second_a_prompt_frame_1", "natural_second_a_prompt_frame_8",
+              "natural_second_a_prompt_frame_44", "natural_travel_yes_confirm_input",
+              "natural_travel_yes_confirmed_180", "natural_travel_yes_confirmed_780",
+          ]
+          missing = [name for name in required_scenes if name not in scenes]
+          if missing:
+              raise SystemExit("Natural YES route is missing scene captures: " + ", ".join(missing))
+          for name in required_scenes:
+              shot = root / scenes[name]["screenshot"]
+              vram = root / scenes[name].get("vram_file", "")
+              if not shot.is_file() or not vram.is_file():
+                  raise SystemExit(f"Natural YES route lacks screenshot/VRA for checkpoint {name}.")
+          captures = {item["label"]: item for item in manifest.get("runtime_wram_captures", [])}
+          labels = [
+              f"natural_open_story_map_flag_{i}" for i in range(1,5)
+          ] + [
+              f"natural_confirmed_{suffix}_story_map_flag_{i}"
+              for suffix in ("180", "780") for i in range(1,5)
+          ]
+          missing_labels = [label for label in labels if label not in captures]
+          if missing_labels:
+              raise SystemExit("Natural YES route is missing story-flag readbacks: " + ", ".join(missing_labels))
+          before = {f"$7E1CB{i}": captures[f"natural_open_story_map_flag_{i}"]["value"] for i in range(1,5)}
+          at_180 = {f"$7E1CB{i}": captures[f"natural_confirmed_180_story_map_flag_{i}"]["value"] for i in range(1,5)}
+          at_780 = {f"$7E1CB{i}": captures[f"natural_confirmed_780_story_map_flag_{i}"]["value"] for i in range(1,5)}
+          transitions = [address for address in before if before[address] != at_180[address] or before[address] != at_780[address]]
+          index_before = captures["natural_open_index"]["value"]
+          index_180 = captures["natural_confirmed_180_destination_index"]["value"]
+          index_780 = captures["natural_confirmed_780_destination_index"]["value"]
+          summary = {
+              "status": "natural_yes_travel_capture_and_vra_integrity_passed_semantics_pending",
+              "candidate_sha256": manifest["rom"]["sha256"],
+              "scenario_sha256": manifest["scenario"]["sha256"],
+              "runtime": manifest["runtime"],
+              "frames_executed": manifest["frames_executed"],
+              "named_checkpoints_expected": len(required_scenes),
+              "named_checkpoints_captured": len(scenes),
+              "missing_checkpoints": missing,
+              "saved_vra_equal_live_video_ram": manifest["all_saved_vra_equal_live_video_ram"],
+              "rom_modified": manifest.get("rom_modified") is False,
+              "wram_write_count": manifest.get("runtime_wram_write_count"),
+              "travel_yes_input_checkpoint_present": "natural_travel_yes_confirm_input" in scenes,
+              "destination_index": {"before": index_before, "after_180_frames": index_180, "after_780_frames": index_780},
+              "story_map_flags": {"before": before, "after_180_frames": at_180, "after_780_frames": at_780},
+              "story_map_flag_transition_addresses": transitions,
+              "story_map_flag_transition_observed": bool(transitions),
+              "flag_to_location_mapping_verified": False,
+              "travel_result_semantically_verified": False,
+              "visual_prompt_and_result_review": "pending manual PNG review",
+              "release_bps_created": False,
+              "release_ready": False,
+              "note": "This is a natural-input, no-WRAM-seed confirmation probe. State changes are recorded but are not assigned to named locations without exact event/handler evidence."
+          }
+          (root / "natural-yes-travel-confirm-qa-summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          print(json.dumps(summary, ensure_ascii=False, indent=2))
+          PY
+
       - name: Run natural world-map control semantics with original story unlock flags
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
@@ -1450,12 +1588,13 @@ jobs:
           MAP_DIRECT_CARD_TOUR_SRC="$RUNNER_TEMP/ruin-arm-worldmap-direct-card-tour"
           NATURAL_MAP_SRC="$RUNNER_TEMP/ruin-arm-natural-map-travel-card"
           NATURAL_MAP_V2_SRC="$RUNNER_TEMP/ruin-arm-natural-map-travel-card-v2"
+          NATURAL_MAP_YES_SRC="$RUNNER_TEMP/ruin-arm-natural-map-travel-confirm-yes"
           NATURAL_MAP_UP_SRC="$RUNNER_TEMP/ruin-arm-natural-map-up-cursor-travel-probe"
           NATURAL_MAP_RIGHT_SRC="$RUNNER_TEMP/ruin-arm-natural-map-right-cursor-travel-probe"
           NATURAL_MAP_DOWN_SRC="$RUNNER_TEMP/ruin-arm-natural-map-down-cursor-travel-probe"
           NATURAL_MAP_LEFT_SRC="$RUNNER_TEMP/ruin-arm-natural-map-left-cursor-travel-probe"
           HAS_EVIDENCE=false
-          for source_dir in "$WORLD_SRC" "$NAME_SRC" "$OPEN_SRC" "$NPC_SRC" "$FOLLOW_SRC" "$MAP_CHORD_SRC" "$MAP_SELECT_HELD_SRC" "$NAME_RIGHT_SRC" "$NAME_DOWN_SRC" "$MAP_PAUSE_THEN_A_SRC" "$NAME_POPUP_STEP_SRC" "$NAME_PAGE_CYCLE_SRC" "$NATURAL_MAP_CONTROLS_SRC" "$ALL_UNLOCKED_MAP_TOUR_SRC" "$MAP_ARFF_UP_SRC" "$MAP_ARFF_DOWN_SRC" "$MAP_ARFF_LEFT_SRC" "$MAP_ARFF_RIGHT_SRC" "$MAP_BORGAN_NORTH_SRC" "$MAP_FULL_DIALOGUE_NORTH_SRC" "$MAP_EXTENDED_DIALOGUE_NORTH_SRC" "$MAP_PROLOGUE_DIALOGUE_NORTH_SRC" "$MAP_DIRECT_CARD_TOUR_SRC" "$NATURAL_MAP_SRC" "$NATURAL_MAP_V2_SRC" "$NATURAL_MAP_UP_SRC" "$NATURAL_MAP_RIGHT_SRC" "$NATURAL_MAP_DOWN_SRC" "$NATURAL_MAP_LEFT_SRC"; do
+          for source_dir in "$WORLD_SRC" "$NAME_SRC" "$OPEN_SRC" "$NPC_SRC" "$FOLLOW_SRC" "$MAP_CHORD_SRC" "$MAP_SELECT_HELD_SRC" "$NAME_RIGHT_SRC" "$NAME_DOWN_SRC" "$MAP_PAUSE_THEN_A_SRC" "$NAME_POPUP_STEP_SRC" "$NAME_PAGE_CYCLE_SRC" "$NATURAL_MAP_CONTROLS_SRC" "$ALL_UNLOCKED_MAP_TOUR_SRC" "$MAP_ARFF_UP_SRC" "$MAP_ARFF_DOWN_SRC" "$MAP_ARFF_LEFT_SRC" "$MAP_ARFF_RIGHT_SRC" "$MAP_BORGAN_NORTH_SRC" "$MAP_FULL_DIALOGUE_NORTH_SRC" "$MAP_EXTENDED_DIALOGUE_NORTH_SRC" "$MAP_PROLOGUE_DIALOGUE_NORTH_SRC" "$MAP_DIRECT_CARD_TOUR_SRC" "$NATURAL_MAP_SRC" "$NATURAL_MAP_V2_SRC" "$NATURAL_MAP_YES_SRC" "$NATURAL_MAP_UP_SRC" "$NATURAL_MAP_RIGHT_SRC" "$NATURAL_MAP_DOWN_SRC" "$NATURAL_MAP_LEFT_SRC"; do
             if [ -f "$source_dir/scene-runtime-manifest.json" ]; then
               HAS_EVIDENCE=true
               break
@@ -1490,7 +1629,7 @@ jobs:
           mkdir -p "$QA_DIR/input-calibration/world-map-prologue-dialogue-drain-north-v2"
           mkdir -p "$QA_DIR/input-calibration/world-map-direct-card-tour"
           mkdir -p "$QA_DIR/input-calibration/world-map-natural-travel-card"
-          mkdir -p "$QA_DIR/input-calibration/world-map-natural-travel-card-v2"
+          mkdir -p "$QA_DIR/input-calibration/world-map-natural-travel-card-v2" "$QA_DIR/input-calibration/world-map-natural-travel-confirm-yes"
           mkdir -p "$QA_DIR/input-calibration/world-map-direct-card-tour"
           if [ -d "$WORLD_SRC" ]; then
             cp "$WORLD_SRC"/scene-*.png "$QA_DIR/world-map/" 2>/dev/null || true
@@ -1622,7 +1761,14 @@ jobs:
             cp "$NATURAL_MAP_V2_SRC"/scene-*.vram.bin "$QA_DIR/input-calibration/world-map-natural-travel-card-v2/" 2>/dev/null || true
             cp "$NATURAL_MAP_V2_SRC/scene-runtime-manifest.json" "$QA_DIR/input-calibration/world-map-natural-travel-card-v2/" 2>/dev/null || true
           fi
+          if [ -d "$NATURAL_MAP_YES_SRC" ]; then
+            cp "$NATURAL_MAP_YES_SRC"/scene-*.png "$QA_DIR/input-calibration/world-map-natural-travel-confirm-yes/" 2>/dev/null || true
+            cp "$NATURAL_MAP_YES_SRC"/scene-*.vram.bin "$QA_DIR/input-calibration/world-map-natural-travel-confirm-yes/" 2>/dev/null || true
+            cp "$NATURAL_MAP_YES_SRC/scene-runtime-manifest.json" "$QA_DIR/input-calibration/world-map-natural-travel-confirm-yes/" 2>/dev/null || true
+            cp "$NATURAL_MAP_YES_SRC/natural-yes-travel-confirm-qa-summary.json" "$QA_DIR/input-calibration/world-map-natural-travel-confirm-yes/" 2>/dev/null || true
+          fi
           cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-natural-map-travel-card-v2.json "$QA_DIR/input-calibration/" 2>/dev/null || true
+          cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-natural-map-travel-confirm-yes-v1.json "$QA_DIR/input-calibration/" 2>/dev/null || true
           cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-natural-map-up-cursor-travel-probe-v1.json "$QA_DIR/input-calibration/" 2>/dev/null || true
           cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-natural-map-right-cursor-travel-probe-v1.json "$QA_DIR/input-calibration/" 2>/dev/null || true
           cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-natural-map-down-cursor-travel-probe-v1.json "$QA_DIR/input-calibration/" 2>/dev/null || true
@@ -1763,6 +1909,7 @@ jobs:
           find "$RUNNER_TEMP/ruin-arm-worldmap-direct-card-tour" -type f -name '*.state' -delete 2>/dev/null || true
           find "$RUNNER_TEMP/ruin-arm-natural-map-travel-card" -type f -name '*.state' -delete 2>/dev/null || true
           find "$RUNNER_TEMP/ruin-arm-natural-map-travel-card-v2" -type f -name '*.state' -delete 2>/dev/null || true
+          find "$RUNNER_TEMP/ruin-arm-natural-map-travel-confirm-yes" -type f -name '*.state' -delete 2>/dev/null || true
           find "$RUNNER_TEMP/ruin-arm-worldmap-direct-card-tour" -type f -name '*.state' -delete 2>/dev/null || true
           find "$RUNNER_TEMP/ruin-arm-worldmap-base-scenes" -type f -name '*.state' -delete 2>/dev/null || true
           find "$RUNNER_TEMP/ruin-arm-name-entry-base-scenes" -type f -name '*.state' -delete 2>/dev/null || true
