@@ -274,12 +274,28 @@ class MesenFrameSynchronizationTests(unittest.TestCase):
         self.assertEqual(result["unlocated_event_count"], 1)
         self.assertEqual(result["located_event_count"], 0)
 
-    def test_vmain_mode1_remaps_snes_vram_word_address(self) -> None:
+    def test_vmain_remap_modes_match_snes_bit_permutations(self) -> None:
         remap = MODULE.remap_snes_vram_word_address
-        self.assertEqual(remap(0x0620, 0x06), 0x0601)
-        self.assertEqual(remap(0x063F, 0x06), 0x06F9)
-        self.assertEqual(remap(0x07E0, 0x06), 0x0707)
+        # VMAIN bits 2-3 select no remap, 8-bit, 9-bit and 10-bit rotations.
         self.assertEqual(remap(0x0620, 0x00), 0x0620)
+        self.assertEqual(remap(0x0620, 0x04), 0x0601)
+        self.assertEqual(remap(0x063F, 0x04), 0x06F9)
+        self.assertEqual(remap(0x07E0, 0x04), 0x0707)
+        self.assertEqual(remap(0x0620, 0x08), 0x0700)
+        self.assertEqual(remap(0x01C0, 0x08), 0x0007)
+        self.assertEqual(remap(0x0620, 0x0C), 0x0504)
+        self.assertEqual(remap(0x0380, 0x0C), 0x0007)
+
+    def test_vmain_remap_preserves_high_bits_for_all_translation_sizes(self) -> None:
+        remap = MODULE.remap_snes_vram_word_address
+        for mode_bits, address_window in ((0x04, 8), (0x08, 9), (0x0C, 10)):
+            high_mask = 0x7FFF & ~((1 << address_window) - 1)
+            for high in (0, 1, 0x12, 0x3F, 0x7F):
+                vmadd = ((high << address_window) | 0x2D) & 0x7FFF
+                self.assertEqual(
+                    remap(vmadd, mode_bits) & high_mask,
+                    vmadd & high_mask,
+                )
 
     def test_vram_dma_writes_with_vmain_mode1_map_to_remapped_byte_address(self) -> None:
         events = [
@@ -296,17 +312,25 @@ class MesenFrameSynchronizationTests(unittest.TestCase):
         writes = result["scene_summaries"]["unknown"]["dma_write_ranges"]
         self.assertEqual(writes, [{"start": "0x0C02", "end_exclusive": "0x0C04", "length_bytes": 2}])
 
-    def test_vram_dma_write_unsupported_vmain_mode2_is_not_guessed(self) -> None:
+    def test_vram_dma_write_vmain_mode2_uses_remapped_byte_address(self) -> None:
+        # Mode 2 permutes the low 9 VMADD bits. This address exercises both
+        # the 3-bit row field and 6-bit column field while preserving high bits.
         events = [
             {"masterClock": 1, "address": "$002115", "value": "88", "opType": "Write"},
-            {"masterClock": 2, "address": "$002116", "value": "00", "opType": "Write"},
-            {"masterClock": 3, "address": "$002117", "value": "10", "opType": "Write"},
+            {"masterClock": 2, "address": "$002116", "value": "D5", "opType": "Write"},
+            {"masterClock": 3, "address": "$002117", "value": "12", "opType": "Write"},
             {"masterClock": 4, "address": "$002118", "value": "AA", "opType": "DmaWrite"},
         ]
+        self.assertEqual(MODULE.remap_snes_vram_word_address(0x12D5, 0x88), 0x12AB)
         result = reconstruct_vram_data_write_analysis(events)
-        self.assertEqual(result["status"], "partial_unsupported_vram_address_remapping")
-        self.assertEqual(result["unsupported_remap_event_count"], 1)
-        self.assertEqual(result["located_event_count"], 0)
+        self.assertEqual(result["status"], "complete")
+        self.assertEqual(result["unsupported_remap_event_count"], 0)
+        self.assertEqual(result["unlocated_event_count"], 0)
+        self.assertEqual(result["located_event_count"], 1)
+        self.assertEqual(
+            result["scene_summaries"]["unknown"]["dma_write_ranges"],
+            [{"start": "0x2556", "end_exclusive": "0x2557", "length_bytes": 1}],
+        )
 
     def test_dma_register_event_filter_keeps_only_relevant_register_writes(self) -> None:
         events = [

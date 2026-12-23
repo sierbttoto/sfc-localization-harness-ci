@@ -275,23 +275,30 @@ def select_vram_data_port_write_events(events: list[dict[str, Any]]) -> list[dic
 def remap_snes_vram_word_address(vmadd: int, vmain: int) -> int:
     """Apply SNES VMAIN VRAM word-address remapping.
 
-    Mode 0 is linear. Mode 1 swaps the low five column bits with the
-    following three word-row bits (2bpp remapping):
-      rrrrrrrr YYYccccc -> rrrrrrrr cccccYYY
-    Modes 2 and 3 are intentionally unsupported until their hardware
-    permutations have dedicated tests.
+    Mode 0 is linear. Modes 1, 2 and 3 rotate the low 8, 9 and 10
+    word-address bits respectively, moving the 3-bit tile-row field to
+    the least-significant end:
+      mode 1: rrrrrrrr YYYccccc   -> rrrrrrrr cccccYYY
+      mode 2: rrrrrrr YYYcccccc   -> rrrrrrr ccccccYYY
+      mode 3: rrrrrr YYYccccccc   -> rrrrrr cccccccYYY
+    The high address bits are preserved; only the low 8/9/10-bit window is
+    permuted. This follows the SNES PPU VMAIN register definition.
     """
     word = int(vmadd) & 0x7FFF
     mode = (int(vmain) >> 2) & 0x03
     if mode == 0:
         return word
     if mode == 1:
-        return (
-            (word & 0x7F00)
-            | ((word & 0x001F) << 3)
-            | ((word & 0x00E0) >> 5)
-        )
-    raise ValueError(f"Unsupported SNES VMAIN remapping mode: {mode}")
+        high_mask, row_mask, column_mask, row_shift = 0x7F00, 0x00E0, 0x001F, 5
+    elif mode == 2:
+        high_mask, row_mask, column_mask, row_shift = 0x7E00, 0x01C0, 0x003F, 6
+    else:
+        high_mask, row_mask, column_mask, row_shift = 0x7C00, 0x0380, 0x007F, 7
+    return (
+        (word & high_mask)
+        | ((word & column_mask) << 3)
+        | ((word & row_mask) >> row_shift)
+    )
 
 
 def reconstruct_vram_data_write_analysis(
