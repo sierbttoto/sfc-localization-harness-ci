@@ -312,17 +312,25 @@ class MesenFrameSynchronizationTests(unittest.TestCase):
         writes = result["scene_summaries"]["unknown"]["dma_write_ranges"]
         self.assertEqual(writes, [{"start": "0x0C02", "end_exclusive": "0x0C04", "length_bytes": 2}])
 
-    def test_vram_dma_write_unsupported_vmain_mode2_is_not_guessed(self) -> None:
+    def test_vram_dma_write_vmain_mode2_uses_remapped_byte_address(self) -> None:
+        # Mode 2 permutes the low 9 VMADD bits. This address exercises both
+        # the 3-bit row field and 6-bit column field while preserving high bits.
         events = [
             {"masterClock": 1, "address": "$002115", "value": "88", "opType": "Write"},
-            {"masterClock": 2, "address": "$002116", "value": "00", "opType": "Write"},
-            {"masterClock": 3, "address": "$002117", "value": "10", "opType": "Write"},
+            {"masterClock": 2, "address": "$002116", "value": "D5", "opType": "Write"},
+            {"masterClock": 3, "address": "$002117", "value": "12", "opType": "Write"},
             {"masterClock": 4, "address": "$002118", "value": "AA", "opType": "DmaWrite"},
         ]
+        self.assertEqual(MODULE.remap_snes_vram_word_address(0x12D5, 0x88), 0x12AB)
         result = reconstruct_vram_data_write_analysis(events)
-        self.assertEqual(result["status"], "partial_unsupported_vram_address_remapping")
-        self.assertEqual(result["unsupported_remap_event_count"], 1)
-        self.assertEqual(result["located_event_count"], 0)
+        self.assertEqual(result["status"], "complete")
+        self.assertEqual(result["unsupported_remap_event_count"], 0)
+        self.assertEqual(result["unlocated_event_count"], 0)
+        self.assertEqual(result["located_event_count"], 1)
+        self.assertEqual(
+            result["scene_summaries"]["unknown"]["dma_write_ranges"],
+            [{"start": "0x2556", "end_exclusive": "0x2557", "length_bytes": 1}],
+        )
 
     def test_dma_register_event_filter_keeps_only_relevant_register_writes(self) -> None:
         events = [
