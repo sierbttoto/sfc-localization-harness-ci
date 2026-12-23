@@ -981,10 +981,10 @@ jobs:
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
-          python private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py \\
-            --rom "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \\
-            --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-natural-map-travel-confirm-yes-v1.json \\
-            --out "$RUNNER_TEMP/ruin-arm-natural-map-travel-confirm-yes" \\
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py \
+            --rom "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
+            --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-natural-map-travel-confirm-yes-v1.json \
+            --out "$RUNNER_TEMP/ruin-arm-natural-map-travel-confirm-yes" \
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
       - name: Run natural world-map control semantics with original story unlock flags
