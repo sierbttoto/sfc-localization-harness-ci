@@ -86,7 +86,7 @@ def _token_arg_map(values, name: str):
     if values is None:
         return None
     if not isinstance(values, dict):
-        raise ConfigError(f"{name} must be a TOML table")
+        raise ConfigError(f"{name} must be a TOML inline table")
     result = {}
     for raw_key, raw_count in values.items():
         def parse_byte_count(value):
