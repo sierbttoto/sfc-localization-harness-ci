@@ -45,3 +45,8 @@ For commands moved to this scheme, use the combined token form (for example
 `<NAME:00>`) consistently in translation data. Do not also configure the same
 command as a separate `qa.param_tags` token; that legacy parameter-tag path is a
 separate compatibility feature.
+
+The shared table validator also rejects a terminator whose byte sequence is a
+proper prefix of a multi-byte table entry, or vice versa, unless the table entry
+is exactly the terminator token. This catches ambiguous cases even when a legacy
+project has not yet declared its multi-byte prefix widths.
