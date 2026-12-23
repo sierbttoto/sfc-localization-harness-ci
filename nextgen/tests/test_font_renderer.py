@@ -106,6 +106,8 @@ def test_glyph_renderer_checks_cmap_and_render_encode_roundtrip():
     assert report["glyph_bytes"] == 64
     assert len(renderer.bitmap("A")) == 16
     with pytest.raises(GlyphRenderError):
+        renderer.encode([[0] * 8 for _ in range(8)])
+    with pytest.raises(GlyphRenderError):
         renderer.bitmap("\U0010FFFF")
 
 
