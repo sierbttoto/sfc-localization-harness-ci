@@ -31,6 +31,16 @@ def _hexrange(pair) -> tuple[int, int]:
     return int(pair[0]), int(pair[1])
 
 
+def _load_table(c: Ctx, path) -> Table:
+    """Load the source or target table with the game's shared token-width settings."""
+    encoding = c.cfg.get("encoding", {})
+    return Table.load(
+        path,
+        command_args=encoding.get("command_args"),
+        prefix_args=encoding.get("prefix_args"),
+    )
+
+
 # 1 --------------------------------------------------------------------------------------
 def st_identify(c: Ctx) -> StageResult:
     if c.rom_path is None or not c.rom_path.exists():
@@ -94,7 +104,7 @@ def st_extract(c: Ctx) -> StageResult:
     if custom is not None:
         return custom
     data, info, mapper = _working(c)
-    table = Table.load(c.g(c.cfg["encoding"]["table"]))
+    table = _load_table(c, c.g(c.cfg["encoding"]["table"]))
     entries = []
     for r in c.cfg.get("text_regions", []):
         entries += extract_region(data, table, r["name"], int(r["start"]), int(r["end"]),
@@ -207,7 +217,7 @@ def _ranges(c: Ctx) -> list[CodeRange]:
 
 
 def st_charset(c: Ctx) -> StageResult:
-    source = Table.load(c.g(c.cfg["encoding"]["table"]))
+    source = _load_table(c, c.g(c.cfg["encoding"]["table"]))
     tr = _translations(c)
     chars = collect_chars(list(tr.values()))
     try:
@@ -233,7 +243,7 @@ def st_build(c: Ctx) -> StageResult:
     if custom is not None:
         return custom
     data, info, mapper = _working(c)
-    target = Table.load(c.p("encoding/target.tbl"))
+    target = _load_table(c, c.p("encoding/target.tbl"))
     tr = _translations(c)
     new = {sid: target.encode(zh) for sid, zh in tr.items()}
     free = [_hexrange(r) for r in c.cfg.get("free_space", {}).get("ranges", [])]
@@ -259,7 +269,7 @@ def st_qa(c: Ctx) -> StageResult:
     new = c.p("build/translated.sfc").read_bytes()
     build = read_json(c.p("build/build.json"))
     slots = _slots(c)
-    target = Table.load(c.p("encoding/target.tbl"))
+    target = _load_table(c, c.p("encoding/target.tbl"))
     tr = _translations(c)
     hdr = info["header_offset"]
     allowed = [(s.pc, s.pc + s.capacity) for s in slots] + [_hexrange(r) for r in c.cfg.get("free_space", {}).get("ranges", [])]
