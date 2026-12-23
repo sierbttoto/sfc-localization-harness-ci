@@ -241,7 +241,13 @@ class MesenFrameSynchronizationTests(unittest.TestCase):
         ]
         result = reconstruct_vram_data_write_analysis(events)
         ranges = result["scene_summaries"]["unknown"]["dma_write_ranges"]
-        self.assertEqual(ranges, [{"start": "0x4000", "end_exclusive": "0x4004", "length_bytes": 4}])
+        self.assertEqual(
+            ranges,
+            [
+                {"start": "0x4000", "end_exclusive": "0x4001", "length_bytes": 1},
+                {"start": "0x4002", "end_exclusive": "0x4004", "length_bytes": 2},
+            ],
+        )
 
     def test_vram_dma_write_missing_initial_register_state_is_not_guessed(self) -> None:
         events = [
