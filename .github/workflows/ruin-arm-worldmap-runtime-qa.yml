@@ -219,6 +219,17 @@ jobs:
           for required_address in ("$7E1CB1", "$7E1CB2", "$7E1CB3", "$7E1CB4", "$7E8000", "$7E800C", "$7E008A"):
               if required_address not in confirm_capture_addresses:
                   errors.append(f"Natural YES travel-confirm scenario is missing read-only capture {required_address}.")
+          expected_story_flag_bytes = {"$7E1CB1", "$7E1CB2", "$7E1CB3", "$7E1CB4"}
+          for observed_scene in ("natural_travel_yes_confirmed_180", "natural_travel_yes_confirmed_780"):
+              scene_index = next((i for i, step in enumerate(confirm_steps) if step.get("scene") == observed_scene), None)
+              if scene_index is None:
+                  continue
+              immediate_captures = {
+                  step.get("address") for step in confirm_steps[scene_index + 1:scene_index + 10]
+                  if step.get("action") == "wram_capture"
+              }
+              if not expected_story_flag_bytes.issubset(immediate_captures):
+                  errors.append(f"Natural YES travel-confirm checkpoint {observed_scene} must immediately capture all four story flag bytes.")
           for direction, direction_scenario in natural_map_direction_scenarios.items():
               if direction_scenario.get("candidate_sha256", "").lower() != expected_candidate:
                   errors.append(f"Natural map {direction} cursor probe is not bound to the requested candidate SHA-256.")
