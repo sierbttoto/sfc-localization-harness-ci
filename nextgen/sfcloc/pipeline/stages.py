@@ -89,8 +89,21 @@ def _token_arg_map(values, name: str):
         raise ConfigError(f"{name} must be a TOML table")
     result = {}
     for raw_key, raw_count in values.items():
-        key = _scan_config_int(raw_key)
-        count = _scan_config_int(raw_count)
+        def parse_byte_count(value):
+            if isinstance(value, bool):
+                raise ConfigError(f"{name} keys and counts cannot be booleans")
+            try:
+                if isinstance(value, str):
+                    try:
+                        return int(value.strip(), 0)
+                    except ValueError:
+                        return int(value.strip(), 10)
+                return int(value)
+            except (TypeError, ValueError) as exc:
+                raise ConfigError(f"{name} keys and counts must be integers") from exc
+
+        key = parse_byte_count(raw_key)
+        count = parse_byte_count(raw_count)
         minimum = 1 if name == "prefix_args" else 0
         if not 0 <= key <= 0xFF or not minimum <= count <= 0xFF:
             raise ConfigError(f"{name} requires byte keys 0..255 and counts {minimum}..255")
