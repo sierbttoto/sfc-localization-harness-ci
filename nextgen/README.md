@@ -41,3 +41,10 @@ python -m sfcloc run games/my-game --rom /path/to/original.sfc
 產生只讀的文字候選清單、連續訊息區段、ROM SHA-256 與拒絕原因統計。
 所有結果均標記 candidate_only；必須用 Mesen/Snes9x 讀取中斷點或追蹤紀錄確認後，
 才能升級為遊戲專用文字區。使用方式與證據限制見 docs/TEXT_CANDIDATE_SCAN.md。
+
+## 通用點陣字型 Renderer
+
+新增 sfcloc.font.renderer，支援 8x8／16x16 單色字形、SNES 1／2／4bpp 平面編碼、
+可設定 16x16 四象限 tile 順序、TTC/OTF/TTF Unicode cmap 覆蓋檢查，
+以及 bitmap → ROM tile bytes → bitmap 的無損回讀驗證。詳見 docs/FONT_RENDERER.md。
+字型檔渲染需安裝可選依賴：pip install -e ".[font]"。
