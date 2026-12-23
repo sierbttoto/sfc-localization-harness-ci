@@ -82,6 +82,80 @@ ALL_WATCH_RANGES = (
 MEMORY_WATCH_RING_SIZE = 1 << 20
 MEMORY_WATCH_POLL_BATCH_SIZE = 4096
 
+# SNES hardware background depth by BGMODE. Mesen2-Diz v2.1.1g's
+# getBgState/getTilemap helper table misreports Mode 1 as BG1=4bpp,
+# BG2=2bpp, BG3=disabled. Hardware Mode 1 is BG1=4bpp, BG2=4bpp,
+# BG3=2bpp; preserve the raw IPC fields and add this normalized view.
+SNES_BG_BPP_BY_MODE = (
+    (2, 2, 2, 2),  # Mode 0
+    (4, 4, 2, 0),  # Mode 1
+    (4, 4, 0, 0),  # Mode 2
+    (8, 4, 0, 0),  # Mode 3
+    (8, 2, 0, 0),  # Mode 4
+    (4, 2, 0, 0),  # Mode 5
+    (4, 0, 0, 0),  # Mode 6
+    (8, 0, 0, 0),  # Mode 7 (EXTBG not represented here)
+)
+
+
+def normalize_snes_bg_state(bg_state: dict[str, Any]) -> dict[str, Any]:
+    """Add hardware-correct BG depths and TM/TS enable masks without altering raw IPC data."""
+    mode = int(bg_state.get("bgMode", 0) or 0) & 0x07
+    main_mask = int(bg_state.get("mainScreenLayers", 0) or 0)
+    sub_mask = int(bg_state.get("subScreenLayers", 0) or 0)
+    depths = SNES_BG_BPP_BY_MODE[mode]
+    normalized_layers: list[dict[str, Any]] = []
+    mismatches: list[dict[str, Any]] = []
+
+    for raw_layer in bg_state.get("layers", []) or []:
+        layer_id = int(raw_layer.get("layer", 0) or 0)
+        if not 1 <= layer_id <= 4:
+            continue
+        bit = 1 << (layer_id - 1)
+        hardware_bpp = depths[layer_id - 1]
+        main_enabled = bool(main_mask & bit)
+        sub_enabled = bool(sub_mask & bit)
+        raw_bpp = int(raw_layer.get("bpp", 0) or 0)
+        raw_enabled = bool(raw_layer.get("enabled", False))
+        raw_main = bool(raw_layer.get("mainScreen", False))
+        raw_sub = bool(raw_layer.get("subScreen", False))
+        normalized_layers.append({
+            "layer": layer_id,
+            "hardware_bpp": hardware_bpp,
+            "char_base_address": raw_layer.get("charBaseAddress"),
+            "map_base_address": raw_layer.get("mapBaseAddress"),
+            "map_size": raw_layer.get("mapSize"),
+            "tile_size": raw_layer.get("tileSize"),
+            "main_screen_enabled_from_tm_mask": main_enabled,
+            "sub_screen_enabled_from_ts_mask": sub_enabled,
+            "raw_ipc_bpp": raw_bpp,
+            "raw_ipc_enabled": raw_enabled,
+            "raw_ipc_main_screen": raw_main,
+            "raw_ipc_sub_screen": raw_sub,
+        })
+        if raw_bpp != hardware_bpp or raw_enabled != (hardware_bpp > 0) or raw_main != main_enabled or raw_sub != sub_enabled:
+            mismatches.append({
+                "layer": layer_id,
+                "raw_ipc_bpp": raw_bpp,
+                "hardware_bpp": hardware_bpp,
+                "raw_ipc_enabled": raw_enabled,
+                "hardware_layer_exists": hardware_bpp > 0,
+                "raw_ipc_main_screen": raw_main,
+                "tm_mask_main_screen": main_enabled,
+                "raw_ipc_sub_screen": raw_sub,
+                "ts_mask_sub_screen": sub_enabled,
+            })
+
+    return {
+        "bg_mode": mode,
+        "main_screen_layers_mask": main_mask,
+        "sub_screen_layers_mask": sub_mask,
+        "hardware_bpp_by_layer": list(depths),
+        "layers": normalized_layers,
+        "raw_ipc_metadata_mismatches": mismatches,
+        "note": "Hardware BPP comes from the SNES BGMODE table; screen membership comes from the TM/TS bit masks. Raw Mesen2-Diz layer fields are preserved separately.",
+    }
+
 
 def validate_memory_watch_ring_size(response: dict[str, Any], expected_size: int) -> dict[str, int]:
     """Validate the actual ring size returned by Mesen2-Diz setMemoryWatchRingSize."""
@@ -741,6 +815,50 @@ class TraceRunner:
             for index, byte in enumerate(item["bytes"])
         }
 
+    def capture_ppu_registers(self) -> dict[str, Any]:
+        """Read raw PPU register windows at a paused, named map checkpoint."""
+        windows = (
+            ("bg_mode_and_tilemap_bases", "0x002105", [
+                "BGMODE", "MOSAIC", "BG1SC", "BG2SC", "BG3SC", "BG4SC",
+                "BG12NBA", "BG34NBA",
+            ]),
+            ("bg_scroll", "0x00210D", [
+                "BG1HOFS", "BG1VOFS", "BG2HOFS", "BG2VOFS",
+                "BG3HOFS", "BG3VOFS", "BG4HOFS", "BG4VOFS",
+            ]),
+            ("vram_ports", "0x002115", [
+                "VMAIN", "VMADDL", "VMADDH", "VMDATAL", "VMDATAH",
+            ]),
+            ("main_sub_screen_enable", "0x00212C", ["TM", "TS"]),
+            ("color_math", "0x002130", ["CGWSEL", "CGADSUB"]),
+        )
+        result: dict[str, Any] = {}
+        for name, address, register_names in windows:
+            response = self.call(
+                "readMemory",
+                memoryType="SnesRegister",
+                address=address,
+                length=len(register_names),
+            )
+            data = response.get("data", {}) or {}
+            raw = [int(value) & 0xFF for value in (data.get("bytes") or [])]
+            if len(raw) != len(register_names):
+                raise RuntimeError(
+                    f"Unexpected PPU register readback for {name}: expected "
+                    f"{len(register_names)} bytes, received {len(raw)}"
+                )
+            result[name] = {
+                "address": address,
+                "length": len(raw),
+                "bytes": raw,
+                "hex": " ".join(f"{value:02X}" for value in raw),
+                "registers": {
+                    register_names[index]: raw[index]
+                    for index in range(len(register_names))
+                },
+            }
+        return result
+
     def capture_ppu_layout(self, scene: str, ppu_state: dict[str, Any]) -> None:
         # Read-only map-layout probe at the overview and the first Arff card.
         capture: dict[str, Any] = {
@@ -750,6 +868,8 @@ class TraceRunner:
         try:
             bg_state = self.call("getBgState").get("data", {})
             capture["bg_state"] = bg_state
+            capture["bg_state_hardware_normalized"] = normalize_snes_bg_state(bg_state)
+            capture["ppu_register_readbacks"] = self.capture_ppu_registers()
             capture["dma_state"] = self.call("getDmaState").get("data", {})
             # Read-only snapshot of the eight 4bpp tiles identified by the early $7F-to-VRAM DMA trace.
             source_buffer = self.read_wram("$7F1E00", 0x100)
@@ -760,11 +880,28 @@ class TraceRunner:
                 "hex": "".join(f"{value:02X}" for value in source_buffer["bytes"]),
                 "interpretation": "Current WRAM contents only; compare with the pristine decompressed ROM resource to detect post-decompression changes.",
             }
-            for layer in bg_state.get("layers", []) or []:
+            normalized = capture["bg_state_hardware_normalized"]
+            for layer in normalized.get("layers", []):
                 layer_id = int(layer.get("layer", 0) or 0)
-                if layer_id and (layer.get("enabled") or layer.get("mainScreen") or layer.get("subScreen")):
-                    tilemap = self.call("getTilemap", layer=layer_id).get("data", {})
-                    capture["tilemaps"].append({"layer": layer_id, "data": tilemap})
+                if layer_id and layer.get("hardware_bpp", 0) > 0 and (
+                    layer.get("main_screen_enabled_from_tm_mask")
+                    or layer.get("sub_screen_enabled_from_ts_mask")
+                ):
+                    try:
+                        tilemap_response = self.call("getTilemap", layer=layer_id)
+                        tilemap = tilemap_response.get("data", {})
+                        capture["tilemaps"].append({
+                            "layer": layer_id,
+                            "hardware_bpp": layer.get("hardware_bpp"),
+                            "raw_ipc_bpp": tilemap.get("bpp"),
+                            "data": tilemap,
+                        })
+                    except Exception as tilemap_exc:
+                        capture.setdefault("tilemap_capture_errors", []).append({
+                            "layer": layer_id,
+                            "hardware_bpp": layer.get("hardware_bpp"),
+                            "error": f"{type(tilemap_exc).__name__}: {tilemap_exc}",
+                        })
             vram = self.call("getVram", address=0, length=32768).get("data", {})
             raw = [int(value) & 0xFF for value in (vram.get("bytes") or [])]
             if len(raw) != 65536:
