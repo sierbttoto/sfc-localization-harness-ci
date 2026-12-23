@@ -38,6 +38,13 @@ jobs:
           with gzip.open(report_path, "rt", encoding="utf-8") as stream:
               report = json.load(stream)
 
+          atlas_report_path = report_path.parent / "worldmap-overview-tile-atlas-report.json"
+          atlas_report = json.loads(atlas_report_path.read_text(encoding="utf-8"))
+          atlas_capture_by_scene = {
+              capture.get("scene"): capture
+              for capture in atlas_report.get("captures", [])
+          }
+
           expected_source_slice_sha256 = "b8560253042718d452cde062409f73b40bb116edb5fb90a61a9b98f813e75ec1"
           import hashlib
           source_buffer_checks = []
@@ -89,7 +96,8 @@ jobs:
               readback = capture.get("resource_source_buffer_readback", {})
               raw_hex = readback.get("hex", "")
               live_wram = bytes.fromhex(raw_hex) if raw_hex else b""
-              vram_file = capture.get("vram_file")
+              atlas_capture = atlas_capture_by_scene.get(capture.get("scene"), {})
+              vram_file = atlas_capture.get("vram_file")
               vram_path = report_path.parent / vram_file if vram_file else None
               vram = vram_path.read_bytes() if vram_path and vram_path.is_file() else b""
               vram_slice = vram[0xDE00:0xDF00] if len(vram) >= 0xDF00 else b""
@@ -228,7 +236,8 @@ jobs:
 
               tile_pixel_probe = None
               if capture.get("scene") == "natural_world_map_open":
-                  vram_name = capture.get("vram_file")
+                  atlas_capture = atlas_capture_by_scene.get(capture.get("scene"), {})
+                  vram_name = atlas_capture.get("vram_file")
                   vram_path = report_path.parent / vram_name if vram_name else None
                   vram_bytes = vram_path.read_bytes() if vram_path and vram_path.is_file() else b""
 
