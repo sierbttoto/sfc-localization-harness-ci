@@ -256,6 +256,7 @@ class GlyphRenderer:
             raise GlyphRenderError(f"failed to render U+{ord(ch):04X}: {exc}") from exc
 
     def encode(self, bitmap: Sequence[Sequence[int]]) -> bytes:
+        _validate_bitmap(bitmap, self.cell)
         return encode_glyph(bitmap, self.bpp, ink=self.ink, tile_order=self.tile_order)
 
     def decode(self, data: bytes) -> list[list[int]]:
