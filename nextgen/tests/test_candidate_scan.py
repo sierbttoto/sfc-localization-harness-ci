@@ -174,3 +174,30 @@ def test_scanner_rejects_ambiguous_terminator_lead_and_zero_width_prefix():
             prefix_args={0x80: 0},
         )
 
+def test_scanner_inherits_table_token_widths_and_decodes_named_command_arguments():
+    table = Table.parse(
+        "00=<END>\n10=あ\n11=い\n12=う\nF0=<NAME>\n",
+        command_args={0xF0: 1},
+    )
+    report = scan_message_candidates(
+        bytes([0x10, 0xF0, 0x00, 0x11, 0x12, 0x00]),
+        table,
+        min_glyphs=3,
+    )
+    assert len(report["candidates"]) == 1
+    assert report["candidates"][0]["decoded_text"] == "あ<NAME:00>いう"
+    assert report["candidates"][0]["control_count"] == 1
+
+
+def test_scanner_rejects_ambiguous_terminator_lead_and_zero_width_prefix():
+    table = Table.parse("00=<END>\n10=あ\n", command_args={0x00: 1})
+    with pytest.raises(ConfigError, match="terminator first byte conflicts"):
+        scan_message_candidates(b"\x00\x00", table)
+
+    with pytest.raises(ConfigError, match="prefix_args"):
+        scan_message_candidates(
+            b"\x80\x00",
+            Table.parse("00=<END>\n"),
+            prefix_args={0x80: 0},
+        )
+
