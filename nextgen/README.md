@@ -85,7 +85,7 @@ table = "encoding/ja.tbl"
 
 舊專案可暫時沿用 `[text_scan]` 中的設定；若 `[encoding]` 和
 `[text_scan]` 同時設定，兩者必須完全一致。終止符的第一個 byte
-不可同時是命令或字碼前綴。這些設定只宣告長度，不會自動證明控制碼意義、
+不可同時是命令或字碼前綴，且終止符不得與字表中的多位元組 token 形成前綴重疊。這些設定只宣告長度，不會自動證明控制碼意義、
 字碼安全或遊戲執行期行為；每款遊戲仍須以 ROM 與追蹤證據確認。
 
 詳見 [Parameter-aware text tokens](docs/PARAMETER_AWARE_TEXT.md)。
