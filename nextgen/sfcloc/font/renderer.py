@@ -38,8 +38,8 @@ def _validate_bitmap(bitmap: Sequence[Sequence[int]], cell: int | None = None) -
     for row in bitmap:
         if not isinstance(row, Sequence) or len(row) != size:
             raise GlyphRenderError("bitmap must be square")
-        if any(pixel not in (0, 1, False, True) for pixel in row):
-            raise GlyphRenderError("glyph bitmap pixels must be monochrome 0/1 values")
+        if any(not isinstance(pixel, (int, bool)) or pixel not in (0, 1) for pixel in row):
+            raise GlyphRenderError("glyph bitmap pixels must be integer 0/1 values")
     return size
 
 
@@ -236,7 +236,7 @@ class GlyphRenderer:
 
     def has(self, ch: str) -> bool:
         """Return whether the font cmap contains exactly one Unicode code point."""
-        return len(ch) == 1 and ord(ch) in self._cmap
+        return isinstance(ch, str) and len(ch) == 1 and ord(ch) in self._cmap
 
     def bitmap(self, ch: str) -> list[list[int]]:
         """Render one supported character to a monochrome cell-sized bitmap."""
