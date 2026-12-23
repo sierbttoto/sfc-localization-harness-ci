@@ -70,6 +70,8 @@ jobs:
           import sys
 
           def fingerprint(value: str) -> str:
+              # Normalize parametrized cases to their private test function before hashing.
+              value = value.split("[", 1)[0]
               # FNV-1a 64-bit: stable lookup key without publishing private node IDs.
               result = 0xCBF29CE484222325
               for byte in value.encode("utf-8"):
