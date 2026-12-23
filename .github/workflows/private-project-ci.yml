@@ -55,7 +55,9 @@ jobs:
           fi
           echo "Private NextGen package and test dependencies installed."
 
-      - name: Run private synthetic regression suite without publishing test details
+      - name: Run private synthetic regression suite with redacted failure fingerprints
+        id: private-tests
+        continue-on-error: true
         working-directory: private-project/nextgen
         run: |
           set +e
@@ -63,7 +65,40 @@ jobs:
           status=$?
           set -e
           if [ "$status" -ne 0 ]; then
-            echo "::error::Private NextGen regression suite failed (exit code $status). Detailed test output is suppressed from public logs."
+            echo "::error::Private NextGen regression suite failed (exit code $status). Test paths, names, assertions and tracebacks remain private."
+            python - "$RUNNER_TEMP/private-pytest.log" <<'PY'
+          import sys
+
+          def fingerprint(value: str) -> str:
+              # Normalize parametrized cases to their private test function before hashing.
+              value = value.split("[", 1)[0]
+              # FNV-1a 64-bit: stable lookup key without publishing private node IDs.
+              result = 0xCBF29CE484222325
+              for byte in value.encode("utf-8"):
+                  result ^= byte
+                  result = (result * 0x100000001B3) & 0xFFFFFFFFFFFFFFFF
+              return f"{result:016x}"
+
+          targets = set()
+          with open(sys.argv[1], encoding="utf-8", errors="replace") as stream:
+              for line in stream:
+                  line = line.strip()
+                  if line.startswith("FAILED "):
+                      fields = line.split()
+                      if len(fields) > 1:
+                          targets.add(fields[1])
+                  elif line.startswith("ERROR "):
+                      fields = line.split()
+                      if len(fields) > 2 and fields[1] == "collecting":
+                          targets.add(fields[2])
+                      elif len(fields) > 1:
+                          targets.add(fields[1])
+          print(f"Private pytest failure items: {len(targets)} (identifiers masked)")
+          for target in sorted(targets):
+              print(f"Private pytest failure fingerprint: {fingerprint(target)}")
+          if not targets:
+              print("No standard pytest failure identifiers were present; private details remain suppressed.")
+          PY
             exit "$status"
           fi
           summary="$(grep -Eo '[0-9]+ passed(, [0-9]+ skipped)?' "$RUNNER_TEMP/private-pytest.log" | tail -n 1 || true)"
@@ -98,3 +133,13 @@ jobs:
             exit "$status"
           fi
           echo "Synthetic VWF Asar assembly and write-range audit passed. No commercial ROM was used."
+
+      - name: Enforce private regression result
+        if: always()
+        env:
+          PRIVATE_TEST_OUTCOME: ${{ steps.private-tests.outcome }}
+        run: |
+          if [ "$PRIVATE_TEST_OUTCOME" != "success" ]; then
+            echo "::error::Private NextGen regression gate did not pass. Review only the masked fingerprints and keep private test details inside the private repository."
+            exit 1
+          fi

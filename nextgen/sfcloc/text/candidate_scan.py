@@ -19,13 +19,16 @@ _KANA = re.compile(r"[\u3040-\u30ff\uff66-\uff9f]")
 def _arg_map(values: Mapping[int | str, int] | None, name: str) -> dict[int, int]:
     result = {}
     for raw_key, raw_count in (values or {}).items():
+        if isinstance(raw_key, bool) or isinstance(raw_count, bool):
+            raise ConfigError(f"{name}: keys and argument counts must be integers")
         try:
             key = int(raw_key, 0) if isinstance(raw_key, str) else int(raw_key)
             count = int(raw_count)
         except (TypeError, ValueError) as exc:
             raise ConfigError(f"{name}: keys and argument counts must be integers") from exc
-        if not 0 <= key <= 0xFF or count < 0:
-            raise ConfigError(f"{name}: byte keys must be 0..255 and counts non-negative")
+        minimum = 1 if name == "prefix_args" else 0
+        if not 0 <= key <= 0xFF or count < minimum or count > 0xFF:
+            raise ConfigError(f"{name}: byte keys must be 0..255 and counts in {minimum}..255")
         result[key] = count
     return result
 
@@ -187,8 +190,12 @@ def scan_message_candidates(
     if max_candidates is not None and max_candidates < 1:
         raise ConfigError("max_candidates must be positive when supplied")
 
-    commands = _arg_map(command_args, "command_args")
-    prefixes = _arg_map(prefix_args, "prefix_args")
+    commands = _arg_map(table.command_args if command_args is None else command_args, "command_args")
+    prefixes = _arg_map(table.prefix_args if prefix_args is None else prefix_args, "prefix_args")
+    # Keep the byte parser and the display decoder on exactly the same token grammar,
+    # including callers that pass scan widths separately from the Table instance.
+    scan_table = Table(table.by_bytes, command_args=commands, prefix_args=prefixes)
+    scan_table.validate_terminator(terminator)
     scan_ranges = _ranges(start_ranges, len(rom))
     explicit = {int(offset) for offset in (candidate_starts or [])}
     if any(offset < 0 or offset >= len(rom) for offset in explicit):
@@ -219,7 +226,7 @@ def scan_message_candidates(
 
             examined += 1
             parsed, reason = _parse_one(
-                rom, pos, table, terminator, commands, prefixes, max_message_bytes,
+                rom, pos, scan_table, terminator, commands, prefixes, max_message_bytes,
                 glyph_validator, valid_codes,
             )
             if parsed is None:

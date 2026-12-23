@@ -62,6 +62,34 @@ python -m sfcloc run games/my-game --rom /path/to/original.sfc
 已核實的 Staff Roll 範圍。QA 會逐位元組比較原版與候選 ROM；未核實、越界或被修改的
 保護區會阻擋 QA 與 BPS 發布。設定方式見 docs/PROTECTED_RANGES.md。
 
+## 控制碼參數與雙位元組字碼安全擷取
+
+可在遊戲設定的 `[encoding]` 區塊聲明 token 後續位元組數：
+
+```toml
+[encoding]
+table = "encoding/ja.tbl"
+
+[encoding.command_args]
+"0x05" = 1
+
+[encoding.prefix_args]
+"0x01" = 1
+```
+
+`command_args` 表示單 byte 控制碼後面有幾個參數 byte；
+`prefix_args` 表示雙位元組／多位元組字碼前綴後面有幾個尾碼 byte。
+例如 `05=<NAME>` 且 `command_args["0x05"] = 1` 時，`05 00`
+會以單一 token `<NAME:00>` 解碼、回寫，不會把參數內的 `00`
+誤當成訊息終止符。未登錄的多位元組字碼會保留為 `<$0100>`。
+
+舊專案可暫時沿用 `[text_scan]` 中的設定；若 `[encoding]` 和
+`[text_scan]` 同時設定，兩者必須完全一致。終止符的第一個 byte
+不可同時是命令或字碼前綴，且終止符不得與字表中的多位元組 token 形成前綴重疊。這些設定只宣告長度，不會自動證明控制碼意義、
+字碼安全或遊戲執行期行為；每款遊戲仍須以 ROM 與追蹤證據確認。
+
+詳見 [Parameter-aware text tokens](docs/PARAMETER_AWARE_TEXT.md)。
+
 ## Pipeline 文字候選掃描
 
 第三階段 locate_text 可透過遊戲設定中的 `[text_scan]` 呼叫證據式文字掃描器，

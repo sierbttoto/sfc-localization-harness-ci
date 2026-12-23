@@ -4,6 +4,19 @@ Public, game-agnostic continuous-integration mirror for the SFC localization eng
 
 This repository contains reusable Python tooling and synthetic test fixtures only. It intentionally excludes commercial ROM images, game-specific scripts, extracted dialogue, translations, proprietary font assets, and private project reports.
 
+## Parameter-aware text extraction
+
+The canonical root `sfcloc` package supports fixed-width command parameters
+and DBCS lead-byte widths in `[encoding.command_args]` and
+`[encoding.prefix_args]`. It decodes a parameterized command as one lossless
+token (for example `<NAME:00>`) and prevents terminator bytes inside command
+arguments or multi-byte glyphs from splitting extracted strings. Ambiguous
+terminator/table-token overlaps and truncated tokens fail closed.
+
+See [Parameter-aware text tokens](docs/PARAMETER_AWARE_TEXT.md). Byte widths are
+game-specific evidence, not inferred defaults; confirm them for the exact ROM
+and runtime behavior before enabling a mapping.
+
 ## Tests
 - ROM header and mapper analysis
 - BPS / IPS patch creation and round-trip application
