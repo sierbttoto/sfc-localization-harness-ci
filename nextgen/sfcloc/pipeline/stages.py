@@ -13,6 +13,7 @@ from ..qa import (Finding, check_cells, check_control_codes, check_glyph_coverag
                   check_staff_roll_requirement, check_write_ranges)
 from ..rom import Mapper, analyze, fix_checksum, strip_copier_header
 from ..text import Slot, Table, build_rom, extract_region, scan_pointer_tables
+from ..text.candidate_scan import scan_message_candidates
 from ..text.extract import roundtrip_failures
 from ..text.pointers import PointerRef, merge_refs
 from ..translate import Glossary, build_batches, validate_results
@@ -71,10 +72,102 @@ def st_analyze(c: Ctx) -> StageResult:
     return StageResult("done", info.warnings, [out])
 
 
-# 3 / 8: honest stubs --------------------------------------------------------------------
+# 3 / 8: evidence-backed candidate scan -----------------------------------------------
+def _scan_config_int(value) -> int:
+    if isinstance(value, bool):
+        raise ConfigError("text_scan numeric options cannot be booleans")
+    try:
+        return int(value, 0) if isinstance(value, str) else int(value)
+    except (TypeError, ValueError) as exc:
+        raise ConfigError(f"invalid text_scan integer value: {value!r}") from exc
+
+
 def st_locate_text(c: Ctx) -> StageResult:
-    return StageResult("not_implemented", ["automatic text location is not implemented; "
-                                           "declare [[text_regions]] in game.toml (AI/human evidence-based)"])
+    cfg = c.cfg.get("text_scan")
+    if cfg is None:
+        return StageResult("not_implemented", [
+            "未設定 [text_scan]；請先以 Mesen/追蹤證據建立字表與訊息文法，或在 game.toml 設定候選掃描參數"
+        ])
+    if not isinstance(cfg, dict):
+        return StageResult("failed", ["[text_scan] 必須是 TOML table"])
+
+    try:
+        table_path = c.cfg.get("encoding", {}).get("table")
+        if not table_path:
+            raise ConfigError("text_scan requires encoding.table")
+        table = Table.load(c.g(table_path))
+        rom = c.p("rom/working.sfc").read_bytes()
+
+        terminator_hex = cfg.get("terminator_hex", "00")
+        if not isinstance(terminator_hex, str):
+            raise ConfigError("text_scan.terminator_hex must be a hex string")
+        try:
+            terminator = bytes.fromhex(terminator_hex)
+        except ValueError as exc:
+            raise ConfigError(f"invalid text_scan.terminator_hex: {exc}") from exc
+
+        raw_ranges = cfg.get("ranges")
+        scan_ranges = None
+        if raw_ranges is not None:
+            if not isinstance(raw_ranges, list):
+                raise ConfigError("text_scan.ranges must be an array of [start, end] pairs")
+            scan_ranges = []
+            for pair in raw_ranges:
+                if not isinstance(pair, list) or len(pair) != 2:
+                    raise ConfigError("each text_scan.ranges item must contain [start, end]")
+                scan_ranges.append((_scan_config_int(pair[0]), _scan_config_int(pair[1])))
+
+        raw_starts = cfg.get("candidate_starts")
+        candidate_starts = None
+        if raw_starts is not None:
+            if not isinstance(raw_starts, list):
+                raise ConfigError("text_scan.candidate_starts must be an array")
+            candidate_starts = [_scan_config_int(value) for value in raw_starts]
+
+        raw_glyphs = cfg.get("valid_glyph_codes")
+        valid_glyph_codes = None
+        if raw_glyphs is not None:
+            if not isinstance(raw_glyphs, list) or any(not isinstance(value, str) for value in raw_glyphs):
+                raise ConfigError("text_scan.valid_glyph_codes must be an array of hex strings")
+            try:
+                valid_glyph_codes = [bytes.fromhex(value) for value in raw_glyphs]
+            except ValueError as exc:
+                raise ConfigError(f"invalid text_scan.valid_glyph_codes entry: {exc}") from exc
+
+        report = scan_message_candidates(
+            rom,
+            table,
+            terminator=terminator,
+            command_args=cfg.get("command_args"),
+            prefix_args=cfg.get("prefix_args"),
+            min_glyphs=_scan_config_int(cfg.get("min_glyphs", 4)),
+            min_run=_scan_config_int(cfg.get("min_run", 2)),
+            max_message_bytes=_scan_config_int(cfg.get("max_message_bytes", 600)),
+            min_kana_ratio=float(cfg.get("min_kana_ratio", 0.0)),
+            anchor_mode=str(cfg.get("anchor_mode", "terminator")),
+            include_rom_start=cfg.get("include_rom_start", True),
+            start_ranges=scan_ranges,
+            candidate_starts=candidate_starts,
+            valid_glyph_codes=valid_glyph_codes,
+            max_candidates=(
+                _scan_config_int(cfg["max_candidates"])
+                if "max_candidates" in cfg else None
+            ),
+        )
+    except (OSError, ConfigError, TypeError, ValueError) as exc:
+        return StageResult("failed", [f"text candidate scan failed: {exc}"])
+
+    out = c.p("analysis/text_candidates.json")
+    write_json(out, report)
+    count = report["summary"]["candidate_messages"]
+    runs = report["summary"]["candidate_runs"]
+    if count:
+        return StageResult("waiting", [
+            f"找到 {count} 條候選訊息、{runs} 個連續區段；全部仍是 candidate_only，必須用 Mesen/Snes9x 讀取中斷點或追蹤證據確認後才能寫入 text_regions"
+        ], [out])
+    return StageResult("waiting", [
+        "掃描完成但沒有候選訊息；請檢查字表、控制碼參數、掃描範圍與結束碼，或以 Mesen 提供明確候選起點"
+    ], [out])
 
 
 def st_analyze_codecs(c: Ctx) -> StageResult:
