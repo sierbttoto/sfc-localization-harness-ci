@@ -1,5 +1,9 @@
 """Unit tests for strict Mesen2-Diz disassembly evidence validation."""
-from mesen2_diz_ipc_probe import parse_cpu_address, verify_disassembly_target
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from mesen2_diz_ipc_probe import parse_cpu_address, verify_disassembly_target  # noqa: E402
 
 
 def _item(rows, ok=True):
