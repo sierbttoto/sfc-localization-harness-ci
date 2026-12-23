@@ -6,8 +6,8 @@ requires-python = ">=3.11"
 dependencies = []
 
 [project.optional-dependencies]
-font = ["pillow>=10"]
-dev = ["pytest>=8", "pillow>=10"]
+font = ["pillow>=10", "fonttools>=4.40"]
+dev = ["pytest>=8", "pillow>=10", "fonttools>=4.40"]
 
 [project.scripts]
 sfcloc = "sfcloc.__main__:main"
