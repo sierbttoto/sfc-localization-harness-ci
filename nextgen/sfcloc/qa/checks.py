@@ -112,3 +112,66 @@ def check_rom_checksum(rom: bytes, header_off: int) -> list[Finding]:
     comp = rom[header_off + 0x1C] | (rom[header_off + 0x1D] << 8)
     ok = stored == snes_checksum(rom) and (stored ^ comp) == 0xFFFF
     return [] if ok else [Finding("error", "checksum", "header", "內部檢查碼與 ROM 內容不符")]
+
+
+
+def check_protected_ranges(orig: bytes, new: bytes, ranges: list[dict]) -> list[Finding]:
+    """Require declared protected ROM ranges to remain byte-identical.
+
+    Each record uses headerless file offsets and an end-exclusive range:
+    {"name": "...", "start": 0x1000, "end": 0x1100, "verified": True}.
+    A range without explicit verified=True is not accepted as a protection claim.
+    """
+    if not isinstance(ranges, list):
+        return [Finding("error", "protected-ranges-invalid", "release",
+                        "protected_ranges 必須是陣列")]
+    findings: list[Finding] = []
+    for index, record in enumerate(ranges):
+        if not isinstance(record, dict):
+            findings.append(Finding("error", "protected-range-invalid", str(index),
+                                    "保護區設定必須是物件"))
+            continue
+        name = str(record.get("name") or f"protected-range-{index + 1}")
+        start, end = record.get("start"), record.get("end")
+        if record.get("verified") is not True:
+            findings.append(Finding("error", "protected-range-unverified", name,
+                                    "保護區必須有 verified = true 的來源證據"))
+        if (not isinstance(start, int) or isinstance(start, bool)
+                or not isinstance(end, int) or isinstance(end, bool)
+                or start < 0 or end <= start):
+            findings.append(Finding("error", "protected-range-invalid", name,
+                                    "start/end 必須是有效的非空整數檔案位址範圍 [start, end)"))
+            continue
+        if end > len(orig) or end > len(new):
+            findings.append(Finding("error", "protected-range-out-of-bounds", name,
+                                    f"保護範圍 {start:#x}-{end:#x} 超出 ROM 大小"))
+            continue
+        source = orig[start:end]
+        target = new[start:end]
+        if source != target:
+            local = next(i for i, (a, b) in enumerate(zip(source, target)) if a != b)
+            offset = start + local
+            findings.append(Finding(
+                "error", "protected-range-modified", name,
+                f"保護區位元組遭到修改；第一個差異位址 {offset:#x}：{source[local]:02X} → {target[local]:02X}"
+            ))
+    return findings
+
+
+def check_staff_roll_requirement(ranges: list[dict], required: bool) -> list[Finding]:
+    """Require an explicitly verified Staff Roll range when release policy enables it."""
+    if not required:
+        return []
+    if not isinstance(ranges, list):
+        return [Finding("error", "staff-roll-protection-missing", "release",
+                        "正式建置要求 Staff Roll 保護區，但 protected_ranges 設定無效")]
+    present = any(
+        isinstance(record, dict)
+        and record.get("role") == "staff_roll"
+        and record.get("verified") is True
+        for record in ranges
+    )
+    if not present:
+        return [Finding("error", "staff-roll-protection-missing", "release",
+                        "正式建置要求至少一個 role = staff_roll 且 verified = true 的保護區")]
+    return []
