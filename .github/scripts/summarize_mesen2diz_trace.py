@@ -26,8 +26,6 @@ KEEP_ROOT_KEYS = {
 }
 DROP_NESTED_KEYS = {"vram_bytes"}
 FLAG_ADDRESSES = {"$7E1CB1", "$7E1CB2", "$7E1CB3", "$7E1CB4"}
-TARGET_START = 0x7D60
-TARGET_END = 0x8400  # exclusive
 
 
 def read_node(events: Iterable, first: tuple, keep: bool = True) -> Any:
@@ -102,29 +100,101 @@ def parse_hex(value: Any) -> int | None:
         return None
 
 
-def intersecting_vram_ranges(analysis: dict[str, Any]) -> list[dict[str, Any]]:
-    hits: list[dict[str, Any]] = []
-    for scene, detail in (analysis.get("scene_summaries") or {}).items():
-        for kind in ("all_write_ranges", "dma_write_ranges", "cpu_write_ranges"):
-            for item in detail.get(kind, []) or []:
-                start = parse_hex(item.get("start"))
-                end = parse_hex(item.get("end_exclusive"))
-                if start is None or end is None:
-                    continue
-                overlap_start = max(start, TARGET_START)
-                overlap_end = min(end, TARGET_END)
-                if overlap_start < overlap_end:
-                    hits.append({
-                        "scene": scene,
-                        "kind": kind,
-                        "range_start": item.get("start"),
-                        "range_end_exclusive": item.get("end_exclusive"),
-                        "overlap_start": f"0x{overlap_start:04X}",
-                        "overlap_end_exclusive": f"0x{overlap_end:04X}",
-                        "overlap_bytes": overlap_end - overlap_start,
-                    })
-    return hits
+def analyze_visible_probe_tiles(analysis: dict[str, Any], atlas_report: dict[str, Any]) -> dict[str, Any]:
+    """Derive VRAM ranges from actual captured PPU char bases and visible probe tile IDs."""
+    static = atlas_report.get("static_worldmap_resource") or {}
+    probe_range = static.get("overview_map_atlas_probe_tile_range") or []
+    if len(probe_range) != 2:
+        return {"status": "missing_probe_tile_range", "captures": []}
+    first_id, last_id = (parse_hex(value) for value in probe_range)
+    if first_id is None or last_id is None:
+        return {"status": "invalid_probe_tile_range", "captures": []}
 
+    scene_summaries = analysis.get("scene_summaries") or {}
+    capture_results = []
+    for capture in atlas_report.get("captures", []) or []:
+        layer_results = []
+        for layer in capture.get("layers", []) or []:
+            occurrences = layer.get("overview_map_atlas_probe_tile_occurrences") or {}
+            bpp = int(layer.get("bpp", 0) or 0)
+            char_base_word = int(layer.get("char_base_word", 0) or 0)
+            if bpp not in {2, 4, 8} or not occurrences:
+                continue
+            tile_bytes = bpp * 8
+            tile_summaries = {int(item.get("tile_index", -1)): item for item in (layer.get("tiles") or [])}
+            active_tiles = []
+            for tile_key, positions in sorted(occurrences.items()):
+                tile_id = parse_hex(tile_key)
+                if tile_id is None or not first_id <= tile_id <= last_id:
+                    continue
+                start = char_base_word * 2 + tile_id * tile_bytes
+                end = start + tile_bytes
+                detail = tile_summaries.get(tile_id, {})
+                active_tiles.append({
+                    "tile_id": f"0x{tile_id:03X}",
+                    "tilemap_occurrences": len(positions or []),
+                    "vram_start": f"0x{start:04X}",
+                    "vram_end_exclusive": f"0x{end:04X}",
+                    "nonzero_pixels": detail.get("nonzero_pixels"),
+                    "raw_tile_sha256": detail.get("raw_tile_sha256"),
+                })
+
+            merged = []
+            for tile in active_tiles:
+                start = parse_hex(tile["vram_start"])
+                end = parse_hex(tile["vram_end_exclusive"])
+                if merged and merged[-1]["end_byte"] == start:
+                    merged[-1]["end_byte"] = end
+                    merged[-1]["tile_ids"].append(tile["tile_id"])
+                    merged[-1]["tile_count"] += 1
+                else:
+                    merged.append({"start_byte": start, "end_byte": end, "tile_ids": [tile["tile_id"]], "tile_count": 1})
+            ranges = [{
+                "start": f"0x{item['start_byte']:04X}",
+                "end_exclusive": f"0x{item['end_byte']:04X}",
+                "tile_ids": item["tile_ids"],
+                "tile_count": item["tile_count"],
+            } for item in merged]
+
+            overlaps = []
+            for write_scene, detail in scene_summaries.items():
+                for write_range in detail.get("all_write_ranges", []) or []:
+                    write_start = parse_hex(write_range.get("start"))
+                    write_end = parse_hex(write_range.get("end_exclusive"))
+                    if write_start is None or write_end is None:
+                        continue
+                    for candidate in ranges:
+                        lo = max(write_start, parse_hex(candidate["start"]))
+                        hi = min(write_end, parse_hex(candidate["end_exclusive"]))
+                        if lo < hi:
+                            overlaps.append({
+                                "write_scene": write_scene,
+                                "write_range_start": write_range.get("start"),
+                                "write_range_end_exclusive": write_range.get("end_exclusive"),
+                                "overlap_start": f"0x{lo:04X}",
+                                "overlap_end_exclusive": f"0x{hi:04X}",
+                                "overlap_bytes": hi - lo,
+                            })
+            layer_results.append({
+                "layer": layer.get("layer"),
+                "bpp": bpp,
+                "char_base_word": char_base_word,
+                "tilemap_base_word": layer.get("map_base_word"),
+                "active_probe_tiles": active_tiles,
+                "derived_vram_ranges": ranges,
+                "write_overlaps_by_scene": overlaps,
+            })
+        capture_results.append({"scene": capture.get("scene"), "layers_with_probe_tiles": layer_results})
+
+    return {
+        "status": "derived_from_live_ppu_char_base_and_atlas",
+        "probe_tile_id_window": [f"0x{first_id:03X}", f"0x{last_id:03X}"],
+        "captures": capture_results,
+        "note": (
+            "Ranges are derived from the captured layer character base, bit depth, and visible "
+            "heuristic tile IDs. Their use in a map tilemap does not prove those tiles are location-label glyphs."
+        ),
+    }
 
 def compact_ppu_capture(capture: dict[str, Any]) -> dict[str, Any]:
     bg = capture.get("bg_state") or {}
@@ -156,7 +226,7 @@ def compact_ppu_capture(capture: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def build_summary(report: dict[str, Any], source: Path) -> dict[str, Any]:
+def build_summary(report: dict[str, Any], source: Path, atlas_report: dict[str, Any], atlas_source: Path) -> dict[str, Any]:
     analysis = report.get("vram_data_write_analysis") or {}
     transitions = [
         item for item in (report.get("flag_transitions") or [])
@@ -174,6 +244,8 @@ def build_summary(report: dict[str, Any], source: Path) -> dict[str, Any]:
         "source_report": source.name,
         "source_report_size_bytes": source.stat().st_size,
         "source_report_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+        "source_atlas_report": atlas_source.name,
+        "source_atlas_report_sha256": hashlib.sha256(atlas_source.read_bytes()).hexdigest(),
         "trace": {
             "tool": report.get("tool"),
             "probe_status": report.get("probe_status"),
@@ -196,11 +268,7 @@ def build_summary(report: dict[str, Any], source: Path) -> dict[str, Any]:
                 "unsupported_remap_event_count": analysis.get("unsupported_remap_event_count"),
                 "unique_vram_byte_addresses_written": analysis.get("unique_vram_byte_addresses_written"),
                 "scene_summaries": analysis.get("scene_summaries"),
-                "target_label_graphics_range": {
-                    "start": f"0x{TARGET_START:04X}",
-                    "end_exclusive": f"0x{TARGET_END:04X}",
-                    "overlapping_writes": intersecting_vram_ranges(analysis),
-                },
+                "visible_probe_tiles": analyze_visible_probe_tiles(analysis, atlas_report),
                 "unlocated_event_examples": analysis.get("unlocated_event_examples"),
                 "unsupported_remap_event_examples": analysis.get("unsupported_remap_event_examples"),
             },
@@ -246,9 +314,11 @@ def json_default(value: Any) -> Any:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--report", required=True, type=Path)
+    parser.add_argument("--atlas-report", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
-    summary = build_summary(read_selected_report(args.report), args.report)
+    atlas_report = json.loads(args.atlas_report.read_text(encoding="utf-8"))
+    summary = build_summary(read_selected_report(args.report), args.report, atlas_report, args.atlas_report)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(
         json.dumps(summary, ensure_ascii=False, indent=2, default=json_default) + "\n",
@@ -264,7 +334,7 @@ def main() -> int:
         "unsupported_vram_remap_events": vram.get("unsupported_remap_event_count"),
         "unlocated_vram_events": vram.get("unlocated_event_count"),
         "flag_transition_count": len(trace["flags"]["transitions"]),
-        "target_range_overlaps": len(vram["target_label_graphics_range"]["overlapping_writes"]),
+        "atlas_captures_with_probe_tiles": sum(bool(item.get("layers_with_probe_tiles")) for item in vram["visible_probe_tiles"]["captures"]),
         "output": str(args.out),
     }, ensure_ascii=False))
     return 0

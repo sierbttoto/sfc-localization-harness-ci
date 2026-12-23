@@ -53,16 +53,19 @@ jobs:
         run: |
           set -euo pipefail
           REPORT="private-project/nextgen/games/ruin-arm-zhTW/qa_runs/51319462165-worldmap/mesen2-diz/mesen2-diz-worldmap-flag-trace.json.gz"
+          ATLAS="private-project/nextgen/games/ruin-arm-zhTW/qa_runs/51319462165-worldmap/mesen2-diz/worldmap-overview-tile-atlas-report.json"
           OUTPUT="private-project/nextgen/games/ruin-arm-zhTW/qa_runs/51319462165-worldmap/mesen2-diz/mesen2-diz-worldmap-flag-trace-summary.json"
           test -s "$REPORT"
-          python .github/scripts/summarize_mesen2diz_trace.py --report "$REPORT" --out "$OUTPUT"
+          python .github/scripts/summarize_mesen2diz_trace.py --report "$REPORT" --atlas-report "$ATLAS" --out "$OUTPUT"
           python - <<'PY'
           import json, os
           path = "private-project/nextgen/games/ruin-arm-zhTW/qa_runs/51319462165-worldmap/mesen2-diz/mesen2-diz-worldmap-flag-trace-summary.json"
           data = json.load(open(path, encoding="utf-8"))
           trace = data["trace"]
           vram = trace["vram_analysis"]
-          target = vram["target_label_graphics_range"]
+          visible = vram["visible_probe_tiles"]
+          layers = [layer for capture in visible["captures"] for layer in capture["layers_with_probe_tiles"]]
+          overlap_count = sum(len(layer["write_overlaps_by_scene"]) for layer in layers)
           lines = [
               "# Run #132 — Mesen2-Diz trace summary",
               "",
@@ -72,7 +75,9 @@ jobs:
               f"- Unlocated VRAM events: {vram.get('unlocated_event_count')}",
               f"- Unsupported VRAM remap events: {vram.get('unsupported_remap_event_count')}",
               f"- Story-flag transitions ($7E:1CB1–1CB4): {len(trace['flags']['transitions'])}",
-              f"- Writes overlapping $7D60–$83FF: {len(target['overlapping_writes'])}",
+              f"- Captures with visible probe tiles: {sum(bool(item.get('layers_with_probe_tiles')) for item in visible['captures'])}",
+              f"- Visible probe tiles with derived VRAM ranges: {sum(len(layer['active_probe_tiles']) for layer in layers)}",
+              f"- Historical scene write-range overlaps: {overlap_count}",
               f"- Expected-value failures: {len(trace.get('expectation_failures') or [])}",
               "",
               "The full raw trace remains unchanged in the private QA branch.",
