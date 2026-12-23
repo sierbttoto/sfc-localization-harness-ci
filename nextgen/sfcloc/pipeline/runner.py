@@ -23,7 +23,7 @@ Fn = Callable[[Ctx], StageResult]
 STAGES: list[tuple[str, Fn, list[str], str]] = [
     ("identify", S.st_identify, [], "ROM 識別、雜湊驗證、建立唯讀原檔的獨立工作副本"),
     ("analyze", S.st_analyze, ["identify"], "標頭／映射／檢查碼／協同處理器分析"),
-    ("locate_text", S.st_locate_text, ["analyze"], "自動定位文字區（目前為人工/AI 在 game.toml 指定）"),
+    ("locate_text", S.st_locate_text, ["analyze"], "依已知字表與文法產生只讀候選；必須經 runtime read evidence 確認"),
     ("extract", S.st_extract, ["analyze"], "文字抽取、指標掃描、無損往返閘門"),
     ("translate", S.st_translate, ["extract"], "產生 AI 翻譯批次／匯入並驗證譯文"),
     ("terminology", S.st_terminology, ["translate"], "術語、台灣用語、控制碼、日文殘留、寬度檢查"),
