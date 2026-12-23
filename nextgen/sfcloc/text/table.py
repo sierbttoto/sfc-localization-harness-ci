@@ -121,6 +121,18 @@ class Table:
             raise ConfigError(f"truncated token at {pos:#x}: needs {width} bytes, only {stop - pos} remain")
         return width
 
+    def validate_terminator(self, terminator: bytes) -> None:
+        """Reject terminators that overlap configured leads or table tokens."""
+        if not terminator:
+            raise ConfigError("terminator must not be empty")
+        if terminator[0] in self.command_args or terminator[0] in self.prefix_args:
+            raise ConfigError("terminator first byte conflicts with a configured command or prefix lead byte")
+        for token in self.by_bytes:
+            if token != terminator and (token.startswith(terminator) or terminator.startswith(token)):
+                raise ConfigError(
+                    "terminator overlaps a table token; reserve a distinct terminator or revise the token grammar"
+                )
+
     def decode(self, data: bytes) -> str:
         out, pos = [], 0
         while pos < len(data):
