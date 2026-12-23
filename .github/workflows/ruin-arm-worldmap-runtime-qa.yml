@@ -87,7 +87,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: sierbttoto/sfc-localization-harness
-          ref: 05c1975bdd11f50cf3a48952e32d337b7adc1e18
+          ref: fc1a58b176e96b516dccbc16cdd5fd0a0cf67282
           token: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
           path: private-project
           persist-credentials: true
@@ -97,7 +97,7 @@ jobs:
         run: |
           set -euo pipefail
           actual="$(git -C private-project rev-parse HEAD)"
-          expected="05c1975bdd11f50cf3a48952e32d337b7adc1e18"
+          expected="fc1a58b176e96b516dccbc16cdd5fd0a0cf67282"
           if [ "$actual" != "$expected" ]; then
             echo "::error::Private Harness checkout mismatch: $actual != $expected"
             exit 1
@@ -616,6 +616,7 @@ jobs:
             private-project/nextgen/tests/test_ruin_arm_name_entry_page_cycle.py \
             private-project/nextgen/tests/test_ruin_arm_worldmap_controller_semantics.py \
             private-project/nextgen/tests/test_worldmap_unlock_flag_refs.py \
+            private-project/nextgen/tests/test_worldmap_aux_wram_refs.py \
             private-project/nextgen/tests/test_expected_glyph_tiles.py \
             private-project/nextgen/tests/test_bps_roundtrip_qa.py \
             private-project/nextgen/tests/test_scene_frame_comparison.py \
