@@ -87,7 +87,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: sierbttoto/sfc-localization-harness
-          ref: e5c96f7a2f6ade832230ed0575652feaa429ed86
+          ref: df45788c6df25a93588cca16fe9c2fcddc99d9a9
           token: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
           path: private-project
           persist-credentials: true
@@ -97,7 +97,7 @@ jobs:
         run: |
           set -euo pipefail
           actual="$(git -C private-project rev-parse HEAD)"
-          expected="e5c96f7a2f6ade832230ed0575652feaa429ed86"
+          expected="df45788c6df25a93588cca16fe9c2fcddc99d9a9"
           if [ "$actual" != "$expected" ]; then
             echo "::error::Private Harness checkout mismatch: $actual != $expected"
             exit 1
@@ -617,6 +617,7 @@ jobs:
             private-project/nextgen/tests/test_ruin_arm_worldmap_controller_semantics.py \
             private-project/nextgen/tests/test_worldmap_unlock_flag_refs.py \
             private-project/nextgen/tests/test_worldmap_aux_wram_refs.py \
+            private-project/nextgen/tests/test_worldmap_unlock_mutation_sites.py \
             private-project/nextgen/tests/test_expected_glyph_tiles.py \
             private-project/nextgen/tests/test_bps_roundtrip_qa.py \
             private-project/nextgen/tests/test_scene_frame_comparison.py \
@@ -874,6 +875,35 @@ jobs:
               assert "warning" in target["absolute_mirror_reference_candidates"]
               assert "warning" in target["long_wram_reference_candidates"]
               assert "warning" in target["direct_page_low_byte_candidates"]
+          print(json.dumps(report["summary"], ensure_ascii=False))
+          PY
+
+      - name: Locate world-map story-flag mutation-site candidates on the pristine Japanese ROM
+        run: |
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/audit_worldmap_unlock_mutation_sites.py \
+            --rom "$RUNNER_TEMP/ruin-arm-pristine-japanese.sfc" \
+            --out "$RUNNER_TEMP/worldmap-flag-mutation-candidates.json"
+
+      - name: Validate world-map story-flag mutation-site candidate report
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          report = json.loads((Path(os.environ["RUNNER_TEMP"]) / "worldmap-flag-mutation-candidates.json").read_text(encoding="utf-8"))
+          assert report["status"] == "read_only_worldmap_flag_mutation_candidates_collected_script_reachability_pending"
+          assert report["rom"]["sha256"] == "5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364"
+          assert report["rom"]["modified"] is False
+          assert report["summary"]["instruction_boundaries_verified"] is False
+          assert report["summary"]["script_reachability_verified"] is False
+          assert report["summary"]["story_event_mapping_verified"] is False
+          assert report["summary"]["target_counts"] == {
+              "$7E:1CB1": 0, "$7E:1CB2": 1, "$7E:1CB3": 1, "$7E:1CB4": 2
+          }
+          rows = [row for group in report["targets"].values() for row in group]
+          assert len(rows) == 4
+          assert all(row["opcode"] == "0x23" and row["operation"] == "set_bits_or" for row in rows)
+          assert report["safety"]["original_rom_modified"] is False
+          assert report["safety"]["release_bps_created"] is False
           print(json.dumps(report["summary"], ensure_ascii=False))
           PY
 
@@ -1649,7 +1679,7 @@ jobs:
               break
             fi
           done
-          if [ -s "$RUNNER_TEMP/worldmap-unlock-flag-reference-audit.json" ] || [ -s "$RUNNER_TEMP/worldmap-aux-wram-reference-audit.json" ]; then
+          if [ -s "$RUNNER_TEMP/worldmap-unlock-flag-reference-audit.json" ] || [ -s "$RUNNER_TEMP/worldmap-aux-wram-reference-audit.json" ] || [ -s "$RUNNER_TEMP/worldmap-flag-mutation-candidates.json" ];
             HAS_EVIDENCE=true
           fi
           if [ -s "$RUNNER_TEMP/worldmap-font-slice-mismatch-audit.json" ] || [ -s "$RUNNER_TEMP/worldmap-glyph-readback-verification.json" ]; then
@@ -1832,6 +1862,7 @@ jobs:
           cp "$RUNNER_TEMP/dynamic-wram-reference-audit.json" "$QA_DIR/" 2>/dev/null || true
           cp "$RUNNER_TEMP/worldmap-unlock-flag-reference-audit.json" "$QA_DIR/" 2>/dev/null || true
           cp "$RUNNER_TEMP/worldmap-aux-wram-reference-audit.json" "$QA_DIR/" 2>/dev/null || true
+          cp "$RUNNER_TEMP/cp "$RUNNER_TEMP/worldmap-flag-mutation-candidates.json" "$QA_DIR/" 2>/dev/null || true
           cp "$RUNNER_TEMP/dynamic-wram-reference-audit.json" "$QA_DIR/" 2>/dev/null || true
           cp "$RUNNER_TEMP/worldmap-bps-roundtrip-summary.json" "$QA_DIR/" 2>/dev/null || true
           cp "$RUNNER_TEMP/paired-runtime-visual-comparison-summary.json" "$QA_DIR/" 2>/dev/null || true
