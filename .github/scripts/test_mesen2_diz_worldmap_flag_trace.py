@@ -112,6 +112,22 @@ class FakeIpcClient:
 
 
 class MesenFrameSynchronizationTests(unittest.TestCase):
+    def test_memory_watch_ring_validation_accepts_actual_ipc_data_shape(self) -> None:
+        response = {"success": True, "data": {"size": 1 << 20}}
+        self.assertEqual(
+            MODULE.validate_memory_watch_ring_size(response, 1 << 20),
+            {"requested_size": 1 << 20, "actual_size": 1 << 20},
+        )
+
+    def test_memory_watch_ring_validation_rejects_too_small_ring(self) -> None:
+        response = {"success": True, "data": {"size": 65536}}
+        with self.assertRaisesRegex(RuntimeError, "smaller than requested"):
+            MODULE.validate_memory_watch_ring_size(response, 1 << 20)
+
+    def test_memory_watch_ring_validation_rejects_missing_size(self) -> None:
+        with self.assertRaisesRegex(RuntimeError, "smaller than requested"):
+            MODULE.validate_memory_watch_ring_size({"success": True, "data": {}}, 1 << 20)
+
     def test_breakpoint_and_dma_commands_are_read_only_allowlisted(self) -> None:
         self.assertIn("getBreakpoints", MODULE.ALLOWED_COMMANDS)
         self.assertIn("getDmaState", MODULE.ALLOWED_COMMANDS)
