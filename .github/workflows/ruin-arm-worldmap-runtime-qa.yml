@@ -87,7 +87,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: sierbttoto/sfc-localization-harness
-          ref: 037785a799954bdd5a68c5cf43fa4f2fa94163de
+          ref: 05c1975bdd11f50cf3a48952e32d337b7adc1e18
           token: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
           path: private-project
           persist-credentials: true
@@ -97,7 +97,7 @@ jobs:
         run: |
           set -euo pipefail
           actual="$(git -C private-project rev-parse HEAD)"
-          expected="037785a799954bdd5a68c5cf43fa4f2fa94163de"
+          expected="05c1975bdd11f50cf3a48952e32d337b7adc1e18"
           if [ "$actual" != "$expected" ]; then
             echo "::error::Private Harness checkout mismatch: $actual != $expected"
             exit 1
@@ -129,7 +129,7 @@ jobs:
           direct_map_tour = json.loads((game / "qa/ruin-arm-worldmap-direct-card-tour-v2.json").read_text(encoding="utf-8"))
           natural_map_scenario = json.loads((game / "qa/ruin-arm-natural-map-travel-card-v1.json").read_text(encoding="utf-8"))
           natural_map_v2_scenario = json.loads((game / "qa/ruin-arm-natural-map-travel-card-v2.json").read_text(encoding="utf-8"))
-          natural_map_confirm_yes_scenario = json.loads((game / "qa/ruin-arm-natural-map-travel-confirm-yes-v1.json").read_text(encoding="utf-8"))
+          natural_map_confirm_yes_scenario = json.loads((game / "qa/ruin-arm-natural-map-travel-confirm-yes-v2.json").read_text(encoding="utf-8"))
           natural_map_direction_scenarios = {
               direction: json.loads((game / f"qa/ruin-arm-natural-map-{direction}-cursor-travel-probe-v1.json").read_text(encoding="utf-8"))
               for direction in ("up", "right", "down", "left")
@@ -212,19 +212,36 @@ jobs:
               errors.append("Natural YES travel-confirmation scenario must be non-empty and WRAM-write-free.")
           yes_scenes = {step.get("scene") for step in yes_steps if step.get("scene")}
           yes_required_scenes = {
-              "natural_world_map_open", "natural_card_01_frame_1",
-              "natural_second_a_prompt_frame_1", "natural_second_a_prompt_frame_8",
-              "natural_second_a_prompt_frame_44", "natural_travel_yes_confirm_input",
+              "natural_world_map_open", "natural_yes_prompt_frame_1",
+              "natural_yes_prompt_frame_8", "natural_yes_prompt_frame_44",
+              "natural_yes_prompt_open", "natural_travel_yes_confirm_input",
               "natural_travel_yes_confirmed_180", "natural_travel_yes_confirmed_780",
           }
           missing_yes_scenes = sorted(yes_required_scenes - yes_scenes)
           if missing_yes_scenes:
               errors.append("Natural YES travel-confirmation scenario is missing checkpoints: " + ", ".join(missing_yes_scenes))
-          second_a_index = next((i for i, step in enumerate(yes_steps) if step.get("scene") == "natural_second_a_prompt_frame_44"), -1)
+          prompt_index = next((i for i, step in enumerate(yes_steps) if step.get("scene") == "natural_yes_prompt_open"), -1)
+          frame_1_index = next((i for i, step in enumerate(yes_steps) if step.get("scene") == "natural_yes_prompt_frame_1"), -1)
           confirm_index = next((i for i, step in enumerate(yes_steps) if step.get("scene") == "natural_travel_yes_confirm_input"), -1)
+          first_a_step = yes_steps[frame_1_index - 1] if frame_1_index > 0 else {}
           confirm_step = yes_steps[confirm_index] if confirm_index >= 0 else {}
-          if second_a_index < 0 or confirm_index <= second_a_index or confirm_step.get("action") != "tap" or confirm_step.get("button") != "A":
-              errors.append("Natural YES scenario must press A after the calibrated second-A prompt without WRAM seeding.")
+          if (
+              frame_1_index <= 0
+              or first_a_step.get("action") != "tap"
+              or first_a_step.get("button") != "A"
+              or first_a_step.get("press_frames", 0) < 6
+              or first_a_step.get("release_frames", 0) < 30
+          ):
+              errors.append("Natural YES scenario must use the calibrated first A press (>=6 frames, >=30 release frames).")
+          if (
+              prompt_index < 0
+              or confirm_index <= prompt_index
+              or confirm_step.get("action") != "tap"
+              or confirm_step.get("button") != "A"
+              or confirm_step.get("press_frames", 0) < 6
+              or confirm_step.get("release_frames", 0) < 30
+          ):
+              errors.append("Natural YES scenario must confirm A only after the settled default-YES prompt, using the calibrated input timing.")
           yes_captures = [step for step in yes_steps if step.get("action") == "wram_capture"]
           yes_capture_labels = {step.get("label", f"wram_capture_{i}") for i, step in enumerate(yes_steps) if step.get("action") == "wram_capture"}
           yes_required_labels = {
@@ -232,12 +249,12 @@ jobs:
               "natural_open_story_map_flag_1", "natural_open_story_map_flag_2",
               "natural_open_story_map_flag_3", "natural_open_story_map_flag_4",
               "natural_card_01_mode", "natural_card_01_index", "natural_card_01_choice", "natural_card_01_draw_flag",
-              "natural_second_a_frame_1_mode", "natural_second_a_frame_1_index",
-              "natural_second_a_frame_1_choice", "natural_second_a_frame_1_draw_flag",
-              "natural_second_a_frame_8_mode", "natural_second_a_frame_8_index",
-              "natural_second_a_frame_8_choice", "natural_second_a_frame_8_draw_flag",
-              "natural_second_a_frame_44_mode", "natural_second_a_frame_44_index",
-              "natural_second_a_frame_44_choice", "natural_second_a_frame_44_draw_flag",
+              "natural_prompt_frame_8_mode", "natural_prompt_frame_8_index",
+              "natural_prompt_frame_8_choice", "natural_prompt_frame_8_draw_flag",
+              "natural_prompt_frame_44_mode", "natural_prompt_frame_44_index",
+              "natural_prompt_frame_44_choice", "natural_prompt_frame_44_draw_flag",
+              "natural_yes_prompt_open_mode", "natural_yes_prompt_open_destination_index",
+              "natural_yes_prompt_open_choice_state", "natural_yes_prompt_open_draw_flag",
               *{f"natural_confirmed_{suffix}_{label}" for suffix in ("180", "780") for label in (
                   "mode", "destination_index", "choice_state", "draw_flag", "travel_ready_flag",
                   "story_map_flag_1", "story_map_flag_2", "story_map_flag_3", "story_map_flag_4"
@@ -1034,13 +1051,13 @@ jobs:
             --out "$RUNNER_TEMP/ruin-arm-natural-map-travel-card-v2" \
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
-      - name: Run natural-progression YES travel confirmation and post-travel flag capture (no WRAM seeding)
+      - name: Run calibrated natural-progression YES confirmation and post-travel flag capture (no WRAM seeding)
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
           python private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py \
             --rom "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
-            --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-natural-map-travel-confirm-yes-v1.json \
+            --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-natural-map-travel-confirm-yes-v2.json \
             --out "$RUNNER_TEMP/ruin-arm-natural-map-travel-confirm-yes" \
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
@@ -1054,10 +1071,10 @@ jobs:
 
           root = Path(os.environ["RUNNER_TEMP"]) / "ruin-arm-natural-map-travel-confirm-yes"
           manifest = json.loads((root / "scene-runtime-manifest.json").read_text(encoding="utf-8"))
-          scenario = json.loads(Path("private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-natural-map-travel-confirm-yes-v1.json").read_text(encoding="utf-8"))
+          scenario = json.loads(Path("private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-natural-map-travel-confirm-yes-v2.json").read_text(encoding="utf-8"))
           if manifest.get("rom", {}).get("sha256", "").lower() != os.environ["EXPECTED_CANDIDATE_SHA256"].lower():
               raise SystemExit("Natural YES scene manifest is bound to the wrong candidate ROM.")
-          if manifest.get("scenario", {}).get("sha256") != __import__("hashlib").sha256(Path("private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-natural-map-travel-confirm-yes-v1.json").read_bytes()).hexdigest():
+          if manifest.get("scenario", {}).get("sha256") != __import__("hashlib").sha256(Path("private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-natural-map-travel-confirm-yes-v2.json").read_bytes()).hexdigest():
               raise SystemExit("Natural YES scene manifest scenario SHA-256 mismatch.")
           if manifest.get("runtime_wram_writes") or manifest.get("runtime_wram_write_count") != 0:
               raise SystemExit("Natural YES confirmation route must not write WRAM.")
@@ -1067,9 +1084,9 @@ jobs:
               raise SystemExit("Natural YES route has a savestate VRA/live VIDEO_RAM mismatch.")
           scenes = {entry["id"]: entry for entry in manifest.get("scenes", [])}
           required_scenes = [
-              "natural_world_map_open", "natural_card_01_frame_1",
-              "natural_second_a_prompt_frame_1", "natural_second_a_prompt_frame_8",
-              "natural_second_a_prompt_frame_44", "natural_travel_yes_confirm_input",
+              "natural_world_map_open", "natural_yes_prompt_frame_1",
+              "natural_yes_prompt_frame_8", "natural_yes_prompt_frame_44",
+              "natural_yes_prompt_open", "natural_travel_yes_confirm_input",
               "natural_travel_yes_confirmed_180", "natural_travel_yes_confirmed_780",
           ]
           missing = [name for name in required_scenes if name not in scenes]
@@ -1798,7 +1815,7 @@ jobs:
             cp "$NATURAL_MAP_YES_SRC/natural-yes-travel-confirm-qa-summary.json" "$QA_DIR/input-calibration/world-map-natural-travel-confirm-yes/" 2>/dev/null || true
           fi
           cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-natural-map-travel-card-v2.json "$QA_DIR/input-calibration/" 2>/dev/null || true
-          cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-natural-map-travel-confirm-yes-v1.json "$QA_DIR/input-calibration/" 2>/dev/null || true
+          cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-natural-map-travel-confirm-yes-v2.json "$QA_DIR/input-calibration/" 2>/dev/null || true
           cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-natural-map-up-cursor-travel-probe-v1.json "$QA_DIR/input-calibration/" 2>/dev/null || true
           cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-natural-map-right-cursor-travel-probe-v1.json "$QA_DIR/input-calibration/" 2>/dev/null || true
           cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-natural-map-down-cursor-travel-probe-v1.json "$QA_DIR/input-calibration/" 2>/dev/null || true
