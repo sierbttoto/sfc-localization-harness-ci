@@ -23,14 +23,21 @@ python -m pytest -q
 python -m sfcloc stages
 cp -r games/_template games/my-game      # 編輯 game.toml、encoding/ja.tbl
 python -m sfcloc run games/my-game --rom /path/to/original.sfc
-#   -> 停在 `translate waiting`，workspace/text/batches/*.json 交給 AI 代理
+#   -> 停在 translate waiting，workspace/text/batches/*.json 交給 AI 代理
 #   -> 代理寫出 games/my-game/text/translations.json（{id: 繁中}）
 python -m sfcloc run games/my-game --rom /path/to/original.sfc
 ```
 
 ## 規則
 
-- 原版 ROM 只讀；所有產物在 `games/<id>/workspace/`（已 `.gitignore`）。
+- 原版 ROM 只讀；所有產物在 games/<id>/workspace/（已 .gitignore）。
 - 不提交 ROM、抽出的日文原文、補丁。
-- 階段未過閘門不得為 `done`；`skipped` / `waiting` / `not_implemented` 不算完成。
+- 階段未過閘門不得為 done；skipped / waiting / not_implemented 不算完成。
 - 通用引擎中不得出現任何特定遊戲位址。
+
+## 證據式文字候選掃描
+
+新增 sfcloc.text.candidate_scan，可依據已知字表、結束碼、控制碼參數及雙位元組前綴，
+產生只讀的文字候選清單、連續訊息區段、ROM SHA-256 與拒絕原因統計。
+所有結果均標記 candidate_only；必須用 Mesen/Snes9x 讀取中斷點或追蹤紀錄確認後，
+才能升級為遊戲專用文字區。使用方式與證據限制見 docs/TEXT_CANDIDATE_SCAN.md。
