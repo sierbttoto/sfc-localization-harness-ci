@@ -1,1 +1,1 @@
-Recompute Run #132 summary from live BG tile bases after correcting diagnostic range derivation.
+Summarize completed Run #51377912478: stream the preserved Mesen2-Diz gzip trace with the corrected atlas report, extract natural world-map PPU/WRAM/flag checkpoints, VRAM write ranges and DMA/scene overlaps, and commit only the compact JSON summary to qa/ruin-arm-worldmap-51377912478. Preserve the original gzip trace unchanged; read-only only.
