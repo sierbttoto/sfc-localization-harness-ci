@@ -838,7 +838,7 @@ class TraceRunner:
             },
             "flag_bytes": flags,
         })
-        if scene in {"natural_world_map_open", "natural_arff_info_card_open"}:
+        if scene in {"natural_world_map_open", "natural_arff_info_card_open", "natural_map_after_card_cancel"}:
             self.capture_ppu_layout(scene, ppu)
 
     def run_scenario(self, scenario: dict[str, Any]) -> None:
