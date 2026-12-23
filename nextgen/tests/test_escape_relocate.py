@@ -94,7 +94,7 @@ def test_escape_relocator_rejects_free_space_that_cannot_fit_within_one_bank():
     mapper = Mapper("lorom", len(original))
     result = build_escape_rom(
         original, mapper, [Slot("m", 0x1000, 5, [])],
-        {"m": b"\x01\x02\x03"}, [(0x7FFF, 0x8001)],
+        {"m": b"\x01\x02\x03\x04\x05\x06"}, [(0x7FFF, 0x8001)],
         lambda _slot, _dest: b"\xFE",
     )
     assert "no-bank-safe-free-space" in result.errors[0]
