@@ -1679,7 +1679,7 @@ jobs:
               break
             fi
           done
-          if [ -s "$RUNNER_TEMP/worldmap-unlock-flag-reference-audit.json" ] || [ -s "$RUNNER_TEMP/worldmap-aux-wram-reference-audit.json" ] || [ -s "$RUNNER_TEMP/worldmap-flag-mutation-candidates.json" ];
+          if [ -s "$RUNNER_TEMP/worldmap-unlock-flag-reference-audit.json" ] || [ -s "$RUNNER_TEMP/worldmap-aux-wram-reference-audit.json" ] || [ -s "$RUNNER_TEMP/worldmap-flag-mutation-candidates.json" ]; then
             HAS_EVIDENCE=true
           fi
           if [ -s "$RUNNER_TEMP/worldmap-font-slice-mismatch-audit.json" ] || [ -s "$RUNNER_TEMP/worldmap-glyph-readback-verification.json" ]; then
