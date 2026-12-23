@@ -435,6 +435,7 @@ def main() -> int:
         "pipe_name": args.pipe_name,
         "commands_ok": sum(bool(item.get("ok")) for item in report["commands"]),
         "commands_total": len(report["commands"]),
+        "event_flag_disassembly_verification": report.get("event_flag_disassembly_verification"),
         "failure": report.get("failure"),
         "report": str(args.out),
     }, ensure_ascii=False))
