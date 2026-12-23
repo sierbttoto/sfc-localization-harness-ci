@@ -109,6 +109,9 @@ def build_escape_rom(orig, mapper, slots, new_bytes, free_ranges, stub_builder, 
     must remain within one SNES bank. The existing pointer table is untouched.
     """
     result = BuildResult(rom=bytearray(orig))
+    if getattr(mapper, "rom_size", None) != len(orig):
+        result.errors.append("mapper-rom-size-mismatch")
+        return result
     if not callable(stub_builder):
         result.errors.append("escape-stub-builder-missing")
         return result
