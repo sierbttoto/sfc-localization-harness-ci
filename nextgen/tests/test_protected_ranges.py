@@ -63,7 +63,7 @@ def test_protected_range_rejects_first_changed_byte():
     assert len(findings) == 1
     assert findings[0].code == "protected-range-modified"
     assert findings[0].where == "credits"
-    assert "0xD" in findings[0].message
+    assert "0xd" in findings[0].message
 
 
 def test_protected_range_requires_verified_source_evidence():
