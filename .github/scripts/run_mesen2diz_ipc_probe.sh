@@ -142,7 +142,7 @@ if [ -z "$REASON" ] && [ -n "$MESEN_PID" ]; then
       python .github/scripts/mesen2_diz_worldmap_flag_trace.py \
         --rom "$ROM" \
         --expected-sha256 "8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92" \
-        --scenario "private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-natural-control-semantics-v3.json" \
+        --scenario "private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-natural-map-travel-confirm-yes-v1.json" \
         --pipe-name "RuinArmMesen2DizProbe" \
         --timeout-seconds 45 \
         --frame-chunk 60 \
