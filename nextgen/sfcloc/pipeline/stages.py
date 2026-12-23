@@ -9,7 +9,8 @@ from ..core import ConfigError, hashes, hash_file, read_json, write_json
 from ..font.charset import CodeRange, build_target_table, collect_chars
 from ..patch import apply_bps, apply_ips, create_bps, create_ips
 from ..qa import (Finding, check_cells, check_control_codes, check_glyph_coverage, check_jp_residue,
-                  check_pointer_targets, check_rom_checksum, check_write_ranges)
+                  check_pointer_targets, check_protected_ranges, check_rom_checksum,
+                  check_staff_roll_requirement, check_write_ranges)
 from ..rom import Mapper, analyze, fix_checksum, strip_copier_header
 from ..text import Slot, Table, build_rom, extract_region, scan_pointer_tables
 from ..text.extract import roundtrip_failures
@@ -224,7 +225,17 @@ def st_qa(c: Ctx) -> StageResult:
     hdr = info["header_offset"]
     allowed = [(s.pc, s.pc + s.capacity) for s in slots] + [_hexrange(r) for r in c.cfg.get("free_space", {}).get("ranges", [])]
     allowed += [(r.offset, r.offset + r.width) for s in slots for r in s.refs] + [(hdr + 0x1C, hdr + 0x20)]
-    findings = check_write_ranges(data, new, allowed) + check_rom_checksum(new, hdr)
+    protected_ranges = c.cfg.get("protected_ranges", [])
+    release_cfg = c.cfg.get("release", {})
+    findings = (
+        check_write_ranges(data, new, allowed)
+        + check_rom_checksum(new, hdr)
+        + check_protected_ranges(data, new, protected_ranges)
+        + check_staff_roll_requirement(
+            protected_ranges,
+            release_cfg.get("require_staff_roll_protection"),
+        )
+    )
     starts = {int(v) for v in build["placements"].values()}
     refs = [(r.offset, r.width, r.bank, r.base) for s in slots for r in s.refs if s.id in build["placements"]]
     findings += check_pointer_targets(new, mapper, refs, starts)
