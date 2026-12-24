@@ -13,34 +13,91 @@ import time
 from pathlib import Path
 from typing import Any
 
+NAME_ENTRY_STATE_JUMP_TABLE_ADDRESS = "0x829612"
+NAME_ENTRY_STATE_JUMP_TABLE_EXPECTED = (
+    "0x82961A", "0x829694", "0x8296DD", "0x828547",
+)
 NAME_ENTRY_ROUTINE_PROBES = (
     {
-        "label": "name_entry_grid_entry_primary",
-        "cpu_address": "0x85B1C8",
-        "rows": 64,
+        "label": "name_entry_grid_entry_primary_boundary",
+        "cpu_address": "0x85B1C7",
+        "upstream_reference_address": "0x85B1C8",
+        "rows": 96,
         "upstream_source": "mtlgames/ruin-arm-en docs/re/text.md",
-        "upstream_interpretation": "candidate name-entry grid entry routine; exact runtime role pending",
+        "upstream_interpretation": "row-count-bearing primary grid entry; upstream label is one byte after the first decoded instruction boundary",
+        "semantic_status": "candidate_entry_boundary_only_runtime_context_pending",
     },
     {
-        "label": "name_entry_grid_entry_secondary",
-        "cpu_address": "0x85BDA0",
-        "rows": 64,
+        "label": "name_entry_grid_entry_secondary_boundary",
+        "cpu_address": "0x85BDA1",
+        "upstream_reference_address": "0x85BDA0",
+        "rows": 96,
         "upstream_source": "mtlgames/ruin-arm-en docs/re/text.md",
-        "upstream_interpretation": "candidate second/copy name-entry grid entry routine; exact runtime role pending",
+        "upstream_interpretation": "copy grid entry; upstream label points at the preceding BIT operand, next decoded instruction begins at this candidate boundary",
+        "semantic_status": "candidate_entry_boundary_only_runtime_context_pending",
     },
     {
-        "label": "name_entry_object_handler",
+        "label": "name_entry_object_state_machine_prologue",
+        "cpu_address": "0x829607",
+        "upstream_reference_address": "0x829600",
+        "rows": 96,
+        "upstream_source": "mtlgames/ruin-arm-en docs/re/text.md",
+        "upstream_interpretation": "candidate state dispatcher following the helper at 829600; reads $1814 and dispatches through the pointer table at $829612",
+        "semantic_status": "candidate_dispatcher_structure_runtime_state_mapping_pending",
+    },
+    {
+        "label": "name_entry_object_state_helper",
         "cpu_address": "0x829600",
-        "rows": 64,
+        "upstream_reference_address": "0x829600",
+        "rows": 16,
         "upstream_source": "mtlgames/ruin-arm-en docs/re/text.md",
-        "upstream_interpretation": "candidate name-entry object handler; not yet proven to be category input dispatcher",
+        "upstream_interpretation": "small object-state helper; exact instruction sequence is not itself the category input handler",
+        "semantic_status": "candidate_helper_only",
+    },
+    {
+        "label": "name_entry_state_0",
+        "cpu_address": "0x82961A",
+        "upstream_reference_address": "0x829612",
+        "rows": 64,
+        "upstream_source": "candidate pointer decoded from the state table at $829612",
+        "upstream_interpretation": "candidate state-0 handler; input semantics pending",
+        "semantic_status": "candidate_state_target_only",
+    },
+    {
+        "label": "name_entry_state_1",
+        "cpu_address": "0x829694",
+        "upstream_reference_address": "0x829612",
+        "rows": 64,
+        "upstream_source": "candidate pointer decoded from the state table at $829612",
+        "upstream_interpretation": "candidate state-1 handler; input semantics pending",
+        "semantic_status": "candidate_state_target_only",
+    },
+    {
+        "label": "name_entry_state_2",
+        "cpu_address": "0x8296DD",
+        "upstream_reference_address": "0x829612",
+        "rows": 64,
+        "upstream_source": "candidate pointer decoded from the state table at $829612",
+        "upstream_interpretation": "candidate state-2 handler; input semantics pending",
+        "semantic_status": "candidate_state_target_only",
+    },
+    {
+        "label": "name_entry_state_3",
+        "cpu_address": "0x828547",
+        "upstream_reference_address": "0x829612",
+        "rows": 64,
+        "upstream_source": "candidate pointer decoded from the state table at $829612",
+        "upstream_interpretation": "candidate state-3 handler; input semantics pending",
+        "semantic_status": "candidate_state_target_only",
     },
     {
         "label": "name_entry_password_compare_control",
         "cpu_address": "0x8296F0",
+        "upstream_reference_address": "0x8296F0",
         "rows": 48,
         "upstream_source": "mtlgames/ruin-arm-en docs/re/text.md",
         "upstream_interpretation": "related typed-name password comparison routine; control/reference only, not tab selector proof",
+        "semantic_status": "password_compare_control_only",
     },
 )
 
@@ -473,6 +530,31 @@ def main() -> int:
             report["event_flag_handler_disassembly"].append(item)
             report["commands"].append(item)
 
+        jump_table = record(
+            client, "readMemory",
+            memoryType="SnesMemory",
+            address=NAME_ENTRY_STATE_JUMP_TABLE_ADDRESS,
+            length=8,
+        )
+        jump_data = jump_table.get("response", {}).get("data", {})
+        jump_bytes = [int(value) & 0xFF for value in (jump_data.get("bytes") or [])]
+        jump_targets = [
+            f"0x82{(jump_bytes[index] | (jump_bytes[index + 1] << 8)):04X}"
+            for index in range(0, len(jump_bytes) - 1, 2)
+        ]
+        report["name_entry_state_jump_table"] = {
+            "cpu_address": NAME_ENTRY_STATE_JUMP_TABLE_ADDRESS,
+            "mapping_space": "Snes CPU bus",
+            "readback_ok": bool(jump_table.get("ok")) and len(jump_bytes) == 8,
+            "raw_bytes_hex": " ".join(f"{value:02X}" for value in jump_bytes),
+            "decoded_targets": jump_targets,
+            "expected_targets": list(NAME_ENTRY_STATE_JUMP_TABLE_EXPECTED),
+            "matches_expected_targets": jump_targets == list(NAME_ENTRY_STATE_JUMP_TABLE_EXPECTED),
+            "semantic_status": "candidate_state_pointer_table_only_runtime_state_mapping_pending",
+        }
+        report["commands"].append(jump_table)
+        report["safety"]["commands_sent"].append("readMemory")
+
         report["name_entry_routine_disassembly"] = []
         for probe in NAME_ENTRY_ROUTINE_PROBES:
             cpu_address = probe["cpu_address"]
@@ -520,9 +602,12 @@ def main() -> int:
             "mapping_count": sum(1 for item in report["name_entry_routine_disassembly"] if item["mapping_ok"]),
             "exact_pc_decoded_count": sum(1 for item in report["name_entry_routine_disassembly"] if item["verified"]),
             "category_tab_input_dispatcher_proven": False,
+            "accumulator_index_width_context_proven": False,
             "semantic_note": (
-                "Exact-PC decoding only establishes that a candidate routine exists in this ROM. "
-                "It does not prove the routine handles LEFT/RIGHT/SELECT or the named category tabs."
+                "Exact-PC decoding establishes candidate instruction boundaries only. "
+                "M/X register width at these entries has not been captured, so immediate operands "
+                "and branch alignment must not be interpreted as final 65816 semantics. "
+                "The state pointer table is a candidate structural map, not proof of LEFT/RIGHT/SELECT dispatch."
             ),
         }
 
