@@ -1,9 +1,13 @@
 """Unit tests for strict Mesen2-Diz disassembly evidence validation."""
+import socket
 import sys
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from mesen2_diz_ipc_probe import parse_cpu_address, verify_disassembly_target  # noqa: E402
+from mesen2_diz_ipc_probe import (  # noqa: E402
+    IpcTransport, NAME_ENTRY_ROUTINE_PROBES, parse_cpu_address, verify_disassembly_target,
+)
 
 
 def _item(rows, ok=True):
@@ -165,3 +169,35 @@ def test_aux_wram_writer_selector_rejects_a_report_for_another_base_rom():
         assert "approved pristine Japanese ROM" in str(exc)
     else:
         raise AssertionError("A mismatched base-ROM report must be rejected.")
+
+def test_name_entry_routine_probe_inventory_is_unique_and_explicitly_unproven():
+    addresses = [item["cpu_address"] for item in NAME_ENTRY_ROUTINE_PROBES]
+    labels = [item["label"] for item in NAME_ENTRY_ROUTINE_PROBES]
+    assert len(addresses) == len(set(addresses))
+    assert len(labels) == len(set(labels))
+    assert "0x85B1C8" in addresses
+    assert "0x85BDA0" in addresses
+    assert "0x829600" in addresses
+    assert all(item["upstream_source"] == "mtlgames/ruin-arm-en docs/re/text.md" for item in NAME_ENTRY_ROUTINE_PROBES)
+    assert all(item["upstream_interpretation"] for item in NAME_ENTRY_ROUTINE_PROBES)
+
+
+def test_ipc_transport_sets_socket_timeout_and_bounds_unresponsive_reader():
+    stream = Mock()
+    stream.readline.side_effect = socket.timeout("read timed out")
+    fake_socket = Mock()
+    fake_socket.makefile.return_value = stream
+    transport = IpcTransport("unit-test", timeout_seconds=3)
+
+    with patch("socket.socket", return_value=fake_socket):
+        transport.connect()
+
+    fake_socket.connect.assert_called_once_with(transport.pipe_path)
+    fake_socket.settimeout.assert_called_once_with(3)
+    with __import__("pytest").raises(TimeoutError, match="IPC response timed out.*3s"):
+        transport.command("getStatus")
+
+    transport.close()
+    stream.close.assert_called_once()
+    fake_socket.close.assert_called_once()
+
