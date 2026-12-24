@@ -10,7 +10,7 @@ jobs:
   dbr7e-bg3-runtime:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     permissions:
       contents: read
       id-token: write
@@ -252,6 +252,66 @@ jobs:
           if audit.get("status") != "runtime_capture_completed_overlay_persistence_passed":
               raise SystemExit("BG3 main-screen tile/font/persistence audit did not pass; inspect audit JSON and paired PNG evidence.")
           print("Diagnostic BG3 overview passed: four checkpoints, seven allowlisted volatile WRAM writes, main-screen BG3 PPU layout, 116 map entries, and matching font slice. No ROM/SRAM/save writes.")
+          PY
+
+      - name: Set up .NET 8 for Mesen2-Diz
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Check out Mesen2-Diz v2.1.1g source for IPC startup audit
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          repository: danielburgess/Mesen2-Diz
+          ref: v2.1.1g
+          path: mesen2-diz-source
+
+      - name: Trace DBR7E DMA and VRAM writes with read-only Mesen2-Diz
+        shell: bash
+        env:
+          MESEN2_DIZ_ROM_PATH: ${{ runner.temp }}/Ruin_Arm_DBR7E_candidate.sfc
+          MESEN2_DIZ_EXPECTED_SHA256: 4d2aa5c56882e08528ee8a85be9a4dc1ecdae517fc13e74bebdc3e76629c1f93
+          MESEN2_DIZ_SCENARIO_PATH: private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-natural-control-semantics-v3.json
+          MESEN2_DIZ_SKIP_NAME_ENTRY_PROBE: "1"
+          MESEN2_DIZ_FRAME_CHUNK: "60"
+          MESEN2_DIZ_TRACE_TIMEOUT_SECONDS: "900"
+        run: |
+          set -euo pipefail
+          test -s "$MESEN2_DIZ_ROM_PATH"
+          python - <<'PY'
+          import hashlib, os
+          from pathlib import Path
+          path=Path(os.environ["MESEN2_DIZ_ROM_PATH"])
+          digest=hashlib.sha256(path.read_bytes()).hexdigest()
+          expected=os.environ["MESEN2_DIZ_EXPECTED_SHA256"]
+          if digest != expected:
+              raise SystemExit(f"DBR7E ROM identity mismatch before Mesen2-Diz trace: {digest}")
+          print(f"Verified read-only Mesen2-Diz trace input SHA-256: {digest}")
+          PY
+          bash .github/scripts/run_mesen2diz_ipc_probe.sh
+          test -s "$RUNNER_TEMP/mesen2-diz-worldmap-flag-trace.json"
+
+      - name: Summarize DBR7E map DMA writes
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          p=Path(os.environ["RUNNER_TEMP"])/"mesen2-diz-worldmap-flag-trace.json"
+          d=json.loads(p.read_text(encoding="utf-8"))
+          print(json.dumps({
+              "probe_status":d.get("probe_status"),
+              "failure":d.get("failure"),
+              "candidate_sha256":d.get("rom",{}).get("sha256"),
+              "frames_stepped":d.get("summary",{}).get("frames_stepped"),
+              "dma_register_write_events":len(d.get("dma_register_write_events",[])),
+              "vram_data_port_write_events":len(d.get("vram_data_port_write_events",[])),
+              "vram_write_trace_status":d.get("vram_write_trace_status"),
+              "vram_data_write_analysis_status":d.get("vram_data_write_analysis",{}).get("status"),
+              "event_dropped":d.get("event_dropped"),
+              "safety":d.get("safety")
+          },ensure_ascii=False,indent=2))
           PY
 
       - name: Preserve sanitized QA evidence in private Harness branch
