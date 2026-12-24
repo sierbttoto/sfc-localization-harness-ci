@@ -111,6 +111,7 @@ if [ -z "$REASON" ]; then
   },
   "Debug": {
     "Debugger": {
+      "OpenOnGameLoad": true,
       "UnidentifiedBlockDisplay": 2,
       "VerifiedDataDisplay": 2
     },
