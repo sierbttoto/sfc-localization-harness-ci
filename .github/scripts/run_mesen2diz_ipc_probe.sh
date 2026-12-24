@@ -163,10 +163,32 @@ fi
 
 if [ -z "$REASON" ] && [ -n "$MESEN_PID" ]; then
   echo "$MESEN_PID" > "$RUNNER_TEMP/mesen2-diz.pid"
+  echo "Mesen2-Diz expected portable settings: $MESEN_CONFIG_DIR/settings.json"
+  echo "Mesen2-Diz HOME config: $MESEN_HOME/.config/Mesen2/settings.json"
+  echo "Debugger/IPC settings readback:"
+  grep -n '"OpenOnGameLoad"\|"PipeName"\|"Enabled"' "$MESEN_CONFIG_DIR/settings.json" || true
   sleep 10
   if ! kill -0 "$MESEN_PID" 2>/dev/null; then
     REASON="Mesen2-Diz exited before the IPC probe; inspect the runtime log."
   else
+    PIPE_PATH="/tmp/CoreFxPipe_RuinArmMesen2DizProbe"
+    for attempt in $(seq 1 20); do
+      if [ -S "$PIPE_PATH" ]; then break; fi
+      sleep 1
+    done
+    if [ -S "$PIPE_PATH" ]; then
+      echo "Mesen2-Diz IPC pipe is present: $PIPE_PATH"
+    else
+      echo "Mesen2-Diz IPC pipe is absent after debugger auto-open wait."
+      echo "Processes:"
+      ps -eo pid,args | grep -E '[M]esen|[d]otnet' || true
+      echo "Named pipes:"
+      find /tmp -maxdepth 1 -name 'CoreFxPipe*' -printf '%f %y\n' 2>/dev/null || true
+      echo "Portable settings path:"
+      ls -l "$MESEN_CONFIG_DIR/settings.json" || true
+      echo "Runtime log:"
+      cat "$RUNNER_TEMP/mesen2-diz-runtime.log" 2>/dev/null || true
+    fi
     AUX_PROBE_ARGS=()
     if [ -s "$RUNNER_TEMP/worldmap-aux-wram-reference-audit.json" ]; then
       AUX_PROBE_ARGS+=(--aux-wram-report "$RUNNER_TEMP/worldmap-aux-wram-reference-audit.json" --max-aux-wram-writers 32)
