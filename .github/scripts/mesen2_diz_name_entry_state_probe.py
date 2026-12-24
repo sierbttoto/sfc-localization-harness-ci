@@ -326,7 +326,7 @@ def main() -> int:
             "persistent_sram_untouched": True,
             "save_state_commands_sent": False,
             "cheat_commands_sent": False,
-            "controller_input_overrides_sent": False,
+            "controller_input_overrides_sent": True,
             "all_controller_inputs_released": True,
             "debugger_breakpoints_set": True,
             "debugger_breakpoints_cleared": False,
