@@ -6,7 +6,8 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from mesen2_diz_ipc_probe import (  # noqa: E402
-    IpcTransport, NAME_ENTRY_ROUTINE_PROBES, parse_cpu_address, verify_disassembly_target,
+    IpcTransport, NAME_ENTRY_ROUTINE_PROBES, NAME_ENTRY_STATE_JUMP_TABLE_EXPECTED,
+    parse_cpu_address, verify_disassembly_target,
 )
 
 
@@ -175,11 +176,15 @@ def test_name_entry_routine_probe_inventory_is_unique_and_explicitly_unproven():
     labels = [item["label"] for item in NAME_ENTRY_ROUTINE_PROBES]
     assert len(addresses) == len(set(addresses))
     assert len(labels) == len(set(labels))
-    assert "0x85B1C8" in addresses
-    assert "0x85BDA0" in addresses
-    assert "0x829600" in addresses
-    assert all(item["upstream_source"] == "mtlgames/ruin-arm-en docs/re/text.md" for item in NAME_ENTRY_ROUTINE_PROBES)
+    for address in (
+        "0x85B1C7", "0x85BDA1", "0x829607", "0x829600",
+        "0x82961A", "0x829694", "0x8296DD", "0x828547", "0x8296F0",
+    ):
+        assert address in addresses
     assert all(item["upstream_interpretation"] for item in NAME_ENTRY_ROUTINE_PROBES)
+    assert list(NAME_ENTRY_STATE_JUMP_TABLE_EXPECTED) == [
+        "0x82961A", "0x829694", "0x8296DD", "0x828547"
+    ]
 
 
 def test_ipc_transport_sets_socket_timeout_and_bounds_unresponsive_reader():
