@@ -255,11 +255,13 @@ jobs:
           PY
 
       - name: Set up .NET 8 for Mesen2-Diz
+        if: always()
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
 
       - name: Check out Mesen2-Diz v2.1.1g source for IPC startup audit
+        if: always()
         uses: actions/checkout@v4
         continue-on-error: true
         with:
@@ -268,6 +270,7 @@ jobs:
           path: mesen2-diz-source
 
       - name: Trace DBR7E DMA and VRAM writes with read-only Mesen2-Diz
+        if: always()
         shell: bash
         env:
           MESEN2_DIZ_ROM_PATH: ${{ runner.temp }}/Ruin_Arm_DBR7E_candidate.sfc
@@ -293,6 +296,7 @@ jobs:
           test -s "$RUNNER_TEMP/mesen2-diz-worldmap-flag-trace.json"
 
       - name: Summarize DBR7E map DMA writes
+        if: always()
         shell: bash
         run: |
           python - <<'PY'
@@ -333,6 +337,19 @@ jobs:
           cp "$RUNNER_TEMP/dbr7e-vram-audit.json" "private-project/$QA_DIR/" 2>/dev/null || true
           cp "$RUNNER_TEMP/ruin-arm-dbr7e-scenes/scene-runtime-manifest.json" "private-project/$QA_DIR/snes9x/" 2>/dev/null || true
           cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-dbr7e-bg3-all-unlocked-visual-v1.json "private-project/$QA_DIR/snes9x/" 2>/dev/null || true
+          for evidence in mesen2-diz-ipc-probe.json mesen2-diz-name-entry-state-probe.json mesen2-diz-source-audit.json mesen2-diz-runtime.log; do
+            if [ -s "$RUNNER_TEMP/$evidence" ]; then
+              cp "$RUNNER_TEMP/$evidence" "private-project/$QA_DIR/"
+            fi
+          done
+          if [ -s "$RUNNER_TEMP/mesen2-diz-worldmap-flag-trace.json" ]; then
+            gzip -1 -c "$RUNNER_TEMP/mesen2-diz-worldmap-flag-trace.json" > "private-project/$QA_DIR/mesen2-diz-dbr7e-worldmap-dma-trace.json.gz"
+            TRACE_GZIP_BYTES="$(stat -c%s "private-project/$QA_DIR/mesen2-diz-dbr7e-worldmap-dma-trace.json.gz")"
+            if [ "$TRACE_GZIP_BYTES" -ge 90000000 ]; then
+              echo "::error::Compressed Mesen2-Diz DBR7E trace exceeds the 90 MB repository safety limit."
+              exit 1
+            fi
+          fi
           for scene in world_map_open world_map_settled_10s world_map_location_card_open world_map_return_settled_10s; do
             cp "$RUNNER_TEMP/ruin-arm-dbr7e-scenes/scene-$scene.png" "private-project/$QA_DIR/snes9x/" 2>/dev/null || true
             cp "$RUNNER_TEMP/ruin-arm-dbr7e-scenes/scene-$scene.vram.bin" "private-project/$QA_DIR/snes9x/" 2>/dev/null || true
@@ -359,6 +376,14 @@ jobs:
             "$RUNNER_TEMP/Ruin_Arm_NameEntry_and_WorldMap_Combined.sfc" \
             "$RUNNER_TEMP/Ruin_Arm_DBR7E_candidate.sfc" \
             "$RUNNER_TEMP/ruin-arm-base-drive-input" \
-            "$RUNNER_TEMP/ruin-arm-combined-drive-input"
-          rm -rf "$RUNNER_TEMP/ruin-arm-dbr7e-scenes"
-          echo "Temporary ROM and savestate files removed."
+            "$RUNNER_TEMP/ruin-arm-combined-drive-input" \
+            "$RUNNER_TEMP/Mesen2-Diz-Linux-x64.zip"
+          rm -rf "$RUNNER_TEMP/ruin-arm-dbr7e-scenes" \
+            "$RUNNER_TEMP/Mesen2-Diz" \
+            "$RUNNER_TEMP/mesen2-diz-xdg" \
+            "$RUNNER_TEMP/mesen2-diz-save-data" \
+            "$RUNNER_TEMP/mesen2-diz-save-states"
+          rm -f "$RUNNER_TEMP/mesen2-diz-worldmap-flag-trace.json" \
+            "$RUNNER_TEMP/mesen2-diz-ipc-probe.json" \
+            "$RUNNER_TEMP/mesen2-diz-name-entry-state-probe.json"
+          echo "Temporary ROM, emulator, trace and savestate files removed after evidence export."
