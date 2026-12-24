@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import signal
 import sys
 import time
 from pathlib import Path
@@ -42,6 +43,14 @@ STATE_VARIABLE = 0x1814
 SECONDARY_STATE_VARIABLE = 0x1812
 DISPATCH_INSTRUCTION_COUNT = 5
 TARGET_CONTROLS = ("UP", "LEFT", "RIGHT", "A", "DOWN", "R", "L", "B")
+
+
+class ProbeTerminated(RuntimeError):
+    """Catchable SIGTERM path so the probe's finally block can release inputs."""
+
+
+def handle_sigterm(signum: int, _frame: Any) -> None:
+    raise ProbeTerminated(f"Received signal {signum}; releasing controller input and debugger state.")
 
 
 def parse_cpu_flags(value: Any) -> int:
@@ -308,6 +317,10 @@ def main() -> int:
     parser.add_argument("--frame-chunk", type=int, default=500)
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
+    # GNU timeout sends SIGTERM first. Convert it to a normal exception so the
+    # finally block below can release controller overrides and clear breakpoints
+    # before the wrapper escalates to SIGKILL after its grace period.
+    signal.signal(signal.SIGTERM, handle_sigterm)
 
     report: dict[str, Any] = {
         "schema_version": 1,
