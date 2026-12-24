@@ -2135,6 +2135,7 @@ jobs:
             .github/scripts/analyze_worldmap_overview_tiles.py \
             .github/scripts/test_analyze_worldmap_overview_tiles.py
           python .github/scripts/test_mesen2_diz_worldmap_flag_trace.py
+          python -m pytest -q .github/scripts/test_mesen2_diz_ipc_probe.py
           python .github/scripts/test_analyze_worldmap_overview_tiles.py
           bash -n .github/scripts/run_mesen2diz_ipc_probe.sh
 
