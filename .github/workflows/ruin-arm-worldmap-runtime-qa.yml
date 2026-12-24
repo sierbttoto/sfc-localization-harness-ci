@@ -1099,7 +1099,7 @@ jobs:
                   "after_control_vra_sha256": [scenes[name]["vra_sha256"] for name in after_scenes]
               }
           out = root / "name-entry-focus-probe-summary.json"
-          out.write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+          out.write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
           print(json.dumps(summary, ensure_ascii=False, indent=2))
           PY
 
