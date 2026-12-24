@@ -10,7 +10,9 @@ NAME_ENTRY_STATUS="not_run"
 SOURCE_AUDIT="$RUNNER_TEMP/mesen2-diz-source-audit.json"
 ZIP="$RUNNER_TEMP/Mesen2-Diz-Linux-x64.zip"
 APP_DIR="$RUNNER_TEMP/Mesen2-Diz"
-XDG_DIR="$RUNNER_TEMP/mesen2-diz-xdg"
+MESEN_HOME="$RUNNER_TEMP/mesen2-diz-home"
+XDG_DIR="$MESEN_HOME/.config"
+XDG_DATA_HOME="$MESEN_HOME/.local/share"
 SAVE_DATA_DIR="$RUNNER_TEMP/mesen2-diz-save-data"
 SAVE_STATE_DIR="$RUNNER_TEMP/mesen2-diz-save-states"
 ROM="${MESEN2_DIZ_ROM_PATH:-$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc}"
@@ -97,9 +99,18 @@ if [ -z "$REASON" ]; then
 fi
 
 if [ -z "$REASON" ]; then
-  rm -rf "$SAVE_DATA_DIR" "$SAVE_STATE_DIR"
-  mkdir -p "$XDG_DIR/Mesen2" "$SAVE_DATA_DIR" "$SAVE_STATE_DIR"
-  cat > "$XDG_DIR/Mesen2/settings.json" <<JSON
+  rm -rf "$SAVE_DATA_DIR" "$SAVE_STATE_DIR" "$MESEN_HOME"
+  mkdir -p "$MESEN_HOME/.config/Mesen2" "$MESEN_HOME/.local/share" "$SAVE_DATA_DIR" "$SAVE_STATE_DIR"
+
+  MESEN_EXE="$(find "$APP_DIR" -maxdepth 4 -type f \( -name Mesen -o -name Mesen2-Diz \) -perm -u+x | head -n 1)"
+  MESEN_DLL="$(find "$APP_DIR" -maxdepth 4 -type f -name Mesen.dll | head -n 1)"
+
+  MESEN_CONFIG_DIR="$XDG_DIR/Mesen2"
+  if [ -n "$MESEN_EXE" ]; then
+    MESEN_CONFIG_DIR="$(dirname "$MESEN_EXE")"
+  fi
+  mkdir -p "$MESEN_CONFIG_DIR"
+  cat > "$MESEN_CONFIG_DIR/settings.json" <<JSON
 {
   "Preferences": {
     "OverrideSaveDataFolder": true,
@@ -124,10 +135,17 @@ if [ -z "$REASON" ]; then
   }
 }
 JSON
-  export XDG_CONFIG_HOME="$XDG_DIR"
+  cp "$MESEN_CONFIG_DIR/settings.json" "$MESEN_HOME/.config/Mesen2/settings.json"
 
-  MESEN_EXE="$(find "$APP_DIR" -maxdepth 4 -type f \( -name Mesen -o -name Mesen2-Diz \) -perm -u+x | head -n 1)"
-  MESEN_DLL="$(find "$APP_DIR" -maxdepth 4 -type f -name Mesen.dll | head -n 1)"
+  export HOME="$MESEN_HOME"
+  export XDG_CONFIG_HOME="$MESEN_HOME/.config"
+  export XDG_DATA_HOME="$MESEN_HOME/.local/share"
+  export XDG_DATA_DIRS="/usr/local/share:/usr/share"
+  echo "Mesen2-Diz HOME=$HOME"
+  echo "Mesen2-Diz config=$MESEN_CONFIG_DIR/settings.json"
+  echo "Mesen2-Diz debugger auto-open setting:"
+  grep -n '"OpenOnGameLoad"\|"PipeName"\|"Enabled"' "$MESEN_CONFIG_DIR/settings.json"
+
   if [ -n "$MESEN_EXE" ]; then
     xvfb-run -a "$MESEN_EXE" --noaudio --noinput --doNotSaveSettings "$ROM" \
       > "$RUNNER_TEMP/mesen2-diz-runtime.log" 2>&1 &
