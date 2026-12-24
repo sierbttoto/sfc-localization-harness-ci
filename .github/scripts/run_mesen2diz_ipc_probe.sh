@@ -75,7 +75,7 @@ else
   done
   if [ "$NEED_GUI_DEPS" -eq 1 ]; then
     sudo apt-get update
-    sudo apt-get install -y xvfb libSDL2-2.0-0 libfontconfig1 libfreetype6 libopenal1 unzip
+    sudo apt-get install -y xvfb xdotool libSDL2-2.0-0 libfontconfig1 libfreetype6 libopenal1 unzip
   fi
 fi
 
@@ -176,12 +176,34 @@ if [ -z "$REASON" ] && [ -n "$MESEN_PID" ]; then
       if [ -S "$PIPE_PATH" ]; then break; fi
       sleep 1
     done
+    if [ ! -S "$PIPE_PATH" ] && command -v xdotool >/dev/null 2>&1; then
+      MAIN_WINDOWS="$(xdotool search --onlyvisible --name 'Ruin Arm' 2>/dev/null || true)"
+      if [ -n "$MAIN_WINDOWS" ]; then
+        echo "IPC pipe absent; opening Debugger with the documented Ctrl+D shortcut."
+        while IFS= read -r window_id; do
+          [ -n "$window_id" ] || continue
+          window_title="$(xdotool getwindowname "$window_id" 2>/dev/null || true)"
+          echo "Sending Ctrl+D to window $window_id ($window_title)"
+          xdotool key --window "$window_id" --clearmodifiers ctrl+d || true
+        done <<< "$MAIN_WINDOWS"
+        for attempt in $(seq 1 15); do
+          if [ -S "$PIPE_PATH" ]; then break; fi
+          sleep 1
+        done
+      fi
+    fi
     if [ -S "$PIPE_PATH" ]; then
       echo "Mesen2-Diz IPC pipe is present: $PIPE_PATH"
     else
-      echo "Mesen2-Diz IPC pipe is absent after debugger auto-open wait."
+      echo "Mesen2-Diz IPC pipe is absent after auto-open and Ctrl+D fallback."
       echo "Processes:"
       ps -eo pid,args | grep -E '[M]esen|[d]otnet' || true
+      echo "Visible windows:"
+      if command -v xdotool >/dev/null 2>&1; then
+        for window_id in $(xdotool search --onlyvisible --name '.*' 2>/dev/null || true); do
+          echo "$window_id $(xdotool getwindowname "$window_id" 2>/dev/null || true)"
+        done
+      fi
       echo "Named pipes:"
       find /tmp -maxdepth 1 -name 'CoreFxPipe*' -printf '%f %y\n' 2>/dev/null || true
       echo "Portable settings path:"
@@ -336,5 +358,12 @@ echo "Mesen2-Diz world-map flag trace status: $TRACE_STATUS"
 if [ -n "$REASON" ]; then echo "Pilot note: $REASON"; fi
 cat "$REPORT"
 cat "$NAME_ENTRY_REPORT"
-# The Mesen2-Diz probes are experimental and non-blocking; Snes9x remains authoritative.
+if [ "$STATUS" != "completed_read_only_smoke" ]; then
+  echo "::error::Mesen2-Diz IPC smoke probe did not complete; refusing to mark DMA trace successful."
+  exit 2
+fi
+if [ "$TRACE_STATUS" != "completed_natural_worldmap_flag_trace" ]; then
+  echo "::error::Mesen2-Diz DMA/VRAM trace did not complete successfully."
+  exit 3
+fi
 exit 0
