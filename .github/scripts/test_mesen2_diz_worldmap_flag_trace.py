@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import importlib.util
+import socket
 import unittest
+from unittest.mock import Mock, patch
 from pathlib import Path
 from typing import Any
 
@@ -485,6 +487,28 @@ class MesenFrameSynchronizationTests(unittest.TestCase):
 
     def test_frame_delta_handles_counter_wrap(self) -> None:
         self.assertEqual(TraceRunner._frame_delta(0xFFFFFFFE, 1), 3)
+
+
+class IpcTransportTimeoutTests(unittest.TestCase):
+    def test_connect_sets_socket_timeout_before_creating_stream(self) -> None:
+        stream = Mock()
+        stream.readline.side_effect = socket.timeout("read timed out")
+        fake_socket = Mock()
+        fake_socket.makefile.return_value = stream
+        transport = MODULE.IpcTransport("unit-test", timeout_seconds=3)
+
+        with patch("socket.socket", return_value=fake_socket):
+            transport.connect()
+
+        fake_socket.connect.assert_called_once_with(transport.pipe_path)
+        fake_socket.settimeout.assert_called_once_with(3)
+        with self.assertRaisesRegex(TimeoutError, "IPC response timed out.*3s"):
+            transport.command("getStatus")
+
+        stream.close.assert_not_called()
+        transport.close()
+        stream.close.assert_called_once()
+        fake_socket.close.assert_called_once()
 
 
 if __name__ == "__main__":
