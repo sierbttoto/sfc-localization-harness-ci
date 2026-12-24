@@ -2470,6 +2470,64 @@ jobs:
           if [ ! -s "$RUNNER_TEMP/mesen2-diz-worldmap-flag-trace.json" ]; then
             printf '%s\n' '{"schema_version":1,"tool":"Mesen2-Diz","probe_status":"not_run","failure":"Natural world-map flag trace did not produce a report.","safety":{"rom_modified":false,"wram_write_commands_sent":false,"cpu_register_mutations_sent":false,"all_controller_inputs_released":true}}' > "$RUNNER_TEMP/mesen2-diz-worldmap-flag-trace.json"
           fi
+          # Emit a compact, directly readable summary next to the full compressed trace.
+          # Keep raw VRAM bytes in separate .bin files; never duplicate them in JSON.
+          python - "$RUNNER_TEMP/mesen2-diz-worldmap-flag-trace.json" "$RUNNER_TEMP/mesen2-diz-worldmap-flag-trace-summary.json" <<'PY'
+          import json, sys
+          from pathlib import Path
+
+          source = Path(sys.argv[1])
+          output = Path(sys.argv[2])
+          report = json.loads(source.read_text(encoding="utf-8"))
+
+          def compact_capture(item):
+              value = dict(item)
+              value.pop("vram_bytes", None)
+              value.pop("raw_vram_bytes", None)
+              return value
+
+          summary = {
+              "schema_version": 1,
+              "tool": report.get("tool", "Mesen2-Diz"),
+              "probe_status": report.get("probe_status"),
+              "failure": report.get("failure"),
+              "rom": report.get("rom"),
+              "scenario": report.get("scenario"),
+              "summary": report.get("summary"),
+              "safety": report.get("safety"),
+              "initial_flag_bytes": report.get("initial_flag_bytes"),
+              "final_flag_bytes": report.get("final_flag_bytes"),
+              "flag_transitions": report.get("flag_transitions", []),
+              "expectation_failures": report.get("expectation_failures", []),
+              "wram_captures": report.get("wram_captures", []),
+              "checkpoints": report.get("checkpoints", []),
+              "ppu_layout_captures": [
+                  compact_capture(item)
+                  for item in report.get("ppu_layout_captures", [])
+              ],
+              "memory_write_events": report.get("memory_write_events"),
+              "dma_register_write_event_count": len(report.get("dma_register_write_events", [])),
+              "dma_register_write_event_sample": report.get("dma_register_write_events", [])[:100],
+              "ppu_layout_register_write_event_count": len(report.get("ppu_layout_register_write_events", [])),
+              "vram_data_write_analysis": report.get("vram_data_write_analysis"),
+              "vram_write_trace_status": report.get("vram_write_trace_status"),
+              "event_dropped": report.get("event_dropped"),
+              "event_poll_count": report.get("event_poll_count"),
+              "event_ring_high_water": report.get("event_ring_high_water"),
+              "input_actions": report.get("input_actions", []),
+              "save_data_sandbox": report.get("save_data_sandbox"),
+          }
+          output.write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+          print(json.dumps({
+              "probe_status": summary["probe_status"],
+              "checkpoint_count": len(summary["checkpoints"]),
+              "flag_transition_count": len(summary["flag_transitions"]),
+              "wram_capture_count": len(summary["wram_captures"]),
+              "ppu_layout_capture_count": len(summary["ppu_layout_captures"]),
+              "summary_file": str(output),
+          }, ensure_ascii=False))
+          PY
+
           # Keep the complete trace but gzip it before committing; raw JSON can exceed GitHub's 100 MB file limit.
           TRACE_JSON_GZ="$QA_DIR/mesen2-diz/mesen2-diz-worldmap-flag-trace.json.gz"
           gzip -9 -c "$RUNNER_TEMP/mesen2-diz-worldmap-flag-trace.json" > "$TRACE_JSON_GZ"
@@ -2479,6 +2537,7 @@ jobs:
             exit 1
           fi
           echo "Compressed full Mesen2-Diz trace: $TRACE_GZ_BYTES bytes."
+          cp "$RUNNER_TEMP/mesen2-diz-worldmap-flag-trace-summary.json" "$QA_DIR/mesen2-diz/" 2>/dev/null || true
           if [ -d "$RUNNER_TEMP/worldmap-overview-tile-atlases" ]; then
             cp "$RUNNER_TEMP/worldmap-overview-tile-atlases/"* "$QA_DIR/mesen2-diz/" 2>/dev/null || true
           fi
