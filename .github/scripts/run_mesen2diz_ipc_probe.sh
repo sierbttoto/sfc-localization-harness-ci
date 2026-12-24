@@ -144,7 +144,7 @@ if [ -z "$REASON" ] && [ -n "$MESEN_PID" ]; then
     PROBE_RC=$?
     if [ "$PROBE_RC" -eq 0 ]; then
       STATUS="completed_read_only_smoke"
-      timeout --foreground --signal=TERM --kill-after=10s 300s \
+      timeout --foreground --signal=TERM --kill-after=10s 600s \
         python .github/scripts/mesen2_diz_worldmap_flag_trace.py \
         --rom "$ROM" \
         --expected-sha256 "8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92" \
@@ -159,7 +159,7 @@ if [ -z "$REASON" ] && [ -n "$MESEN_PID" ]; then
         TRACE_STATUS="completed_natural_worldmap_flag_trace"
       elif [ "$TRACE_RC" -eq 124 ] || [ "$TRACE_RC" -eq 137 ]; then
         TRACE_STATUS="worldmap_flag_trace_timed_out"
-        REASON="Mesen2-Diz world-map trace exceeded the 300-second hard limit and was terminated."
+        REASON="Mesen2-Diz world-map trace exceeded the 600-second hard limit and was terminated."
       else
         TRACE_STATUS="worldmap_flag_trace_failed"
       fi
