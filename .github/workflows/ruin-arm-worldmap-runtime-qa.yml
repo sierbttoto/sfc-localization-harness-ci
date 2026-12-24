@@ -2463,6 +2463,10 @@ jobs:
             printf '%s\n' '{"schema_version":1,"tool":"Mesen2-Diz","probe_status":"not_run_due_to_prior_workflow_failure","safety":{"rom_modified":false,"sram_accessed":false,"write_memory_commands_sent":false}}' > "$RUNNER_TEMP/mesen2-diz-ipc-probe.json"
           fi
           cp "$RUNNER_TEMP/mesen2-diz-ipc-probe.json" "$QA_DIR/mesen2-diz/" 2>/dev/null || true
+          if [ ! -s "$RUNNER_TEMP/mesen2-diz-name-entry-state-probe.json" ]; then
+            printf '%s\n' '{"schema_version":1,"tool":"Mesen2-Diz","probe":"Ruin Arm custom-name dispatcher and 65816 M/X state probe","probe_status":"not_run","safety":{"rom_modified":false,"wram_write_commands_sent":false,"cpu_register_mutations_sent":false,"controller_input_overrides_sent":true,"all_controller_inputs_released":true}}' > "$RUNNER_TEMP/mesen2-diz-name-entry-state-probe.json"
+          fi
+          cp "$RUNNER_TEMP/mesen2-diz-name-entry-state-probe.json" "$QA_DIR/mesen2-diz/" 2>/dev/null || true
           if [ ! -s "$RUNNER_TEMP/mesen2-diz-worldmap-flag-trace.json" ]; then
             printf '%s\n' '{"schema_version":1,"tool":"Mesen2-Diz","probe_status":"not_run","failure":"Natural world-map flag trace did not produce a report.","safety":{"rom_modified":false,"wram_write_commands_sent":false,"cpu_register_mutations_sent":false,"all_controller_inputs_released":true}}' > "$RUNNER_TEMP/mesen2-diz-worldmap-flag-trace.json"
           fi
@@ -2491,6 +2495,7 @@ jobs:
             "candidate_sha256": "8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92",
             "base_rom_sha256": "5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364",
             "workflow_run_id": "$GITHUB_RUN_ID",
+            "name_entry_state_probe_status": "$(jq -r '.probe_status // "not_run"' "$RUNNER_TEMP/mesen2-diz-name-entry-state-probe.json" 2>/dev/null || echo not_run)",
             "rom_binaries_committed": false,
             "release_bps_created": false
           }
