@@ -1,9 +1,7 @@
 name: Ruin Arm DBR7E BG3 Runtime QA
 
 on:
-  push:
-    paths:
-      - ".github/dispatch-ruin-arm-dbr7e-qa"
+  workflow_call:
 
 permissions:
   contents: read
