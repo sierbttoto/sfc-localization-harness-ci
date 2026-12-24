@@ -40,6 +40,13 @@ class NameEntryStateProbeTests(unittest.TestCase):
         self.assertFalse(flags["m_accumulator_8bit"])
         self.assertFalse(flags["x_index_8bit"])
 
+    def test_cpu_flags_parser_accepts_mesen2_enum_names(self) -> None:
+        self.assertEqual(MODULE.parse_cpu_flags("MemoryMode8"), 0x20)
+        self.assertEqual(MODULE.parse_cpu_flags("Carry, MemoryMode8"), 0x21)
+        self.assertEqual(MODULE.parse_cpu_flags("MemoryMode8, IndexMode8"), 0x30)
+        self.assertEqual(MODULE.parse_cpu_flags("None"), 0x00)
+        self.assertEqual(MODULE.parse_cpu_flags("0xA1"), 0xA1)
+
     def test_cpu_pc_combines_bank_and_program_counter(self) -> None:
         self.assertEqual(MODULE.parse_cpu_pc({"k": "82", "pc": "9607"}), 0x829607)
         self.assertEqual(MODULE.parse_cpu_pc({"k": "00", "pc": "829607"}), 0x829607)
