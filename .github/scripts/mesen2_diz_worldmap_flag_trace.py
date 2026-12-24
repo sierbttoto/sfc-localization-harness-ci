@@ -495,6 +495,10 @@ class IpcTransport:
             client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
             try:
                 client.connect(self.pipe_path)
+                # Bound response reads/writes as well as connection attempts. Without
+                # a socket timeout, readline() can block forever when the emulator
+                # stops servicing IPC, bypassing the PPU-step timeout below.
+                client.settimeout(self.timeout_seconds)
                 self.socket = client
                 self.stream = client.makefile("rwb", buffering=0)
                 return
@@ -510,8 +514,14 @@ class IpcTransport:
         if self.stream is None:
             raise RuntimeError("IPC pipe is not connected.")
         payload = json.dumps({"command": name, **arguments}, separators=(",", ":")).encode("utf-8") + b"\n"
-        self.stream.write(payload)
-        line = self.stream.readline()
+        try:
+            self.stream.write(payload)
+            line = self.stream.readline()
+        except socket.timeout as exc:
+            raise TimeoutError(
+                f"Mesen2-Diz IPC response timed out for command {name!r} "
+                f"after {self.timeout_seconds}s"
+            ) from exc
         if not line:
             raise ConnectionError(f"IPC server closed while handling {name}.")
         response = json.loads(line.decode("utf-8-sig"))
