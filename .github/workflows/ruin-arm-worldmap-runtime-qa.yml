@@ -617,6 +617,7 @@ jobs:
             private-project/nextgen/tests/test_ruin_arm_name_entry_tab_control_probe.py \
             private-project/nextgen/tests/test_ruin_arm_name_entry_isolated_controls_probe.py \
             private-project/nextgen/tests/test_ruin_arm_wram_snapshot.py \
+            private-project/nextgen/tests/test_ruin_arm_wram_snapshot.py \
             private-project/nextgen/tests/test_ruin_arm_worldmap_controller_semantics.py \
             private-project/nextgen/tests/test_worldmap_unlock_flag_refs.py \
             private-project/nextgen/tests/test_worldmap_aux_wram_refs.py \
@@ -2196,6 +2197,7 @@ jobs:
           FOCUS_RIGHT_AFTER_UP_SRC="$RUNNER_TEMP/ruin-arm-name-entry-focus-right-after-up-8"
           FOCUS_SELECT_SRC="$RUNNER_TEMP/ruin-arm-name-entry-focus-select-8"
           FOCUS_L_CYCLE_SRC="$RUNNER_TEMP/ruin-arm-name-entry-focus-l-cycle"
+          WRAM_DIFF_ROOT="$RUNNER_TEMP/ruin-arm-name-entry-wram-diff"
           NATURAL_MAP_CONTROLS_SRC="$RUNNER_TEMP/ruin-arm-worldmap-natural-control-semantics"
           ALL_UNLOCKED_MAP_TOUR_SRC="$RUNNER_TEMP/ruin-arm-worldmap-all-unlocked-controller-tour"
           MAP_ARFF_UP_SRC="$RUNNER_TEMP/ruin-arm-worldmap-leave-arff-up"
@@ -2215,7 +2217,7 @@ jobs:
           NATURAL_MAP_DOWN_SRC="$RUNNER_TEMP/ruin-arm-natural-map-down-cursor-travel-probe"
           NATURAL_MAP_LEFT_SRC="$RUNNER_TEMP/ruin-arm-natural-map-left-cursor-travel-probe"
           HAS_EVIDENCE=false
-          for source_dir in "$WORLD_SRC" "$NAME_SRC" "$OPEN_SRC" "$NPC_SRC" "$FOLLOW_SRC" "$MAP_CHORD_SRC" "$MAP_SELECT_HELD_SRC" "$NAME_RIGHT_SRC" "$NAME_DOWN_SRC" "$MAP_PAUSE_THEN_A_SRC" "$NAME_POPUP_STEP_SRC" "$NAME_PAGE_CYCLE_SRC" "$NAME_TAB_CONTROL_SRC" "$NAME_ISOLATED_UP_SRC" "$NAME_ISOLATED_LEFT_SRC" "$NAME_ISOLATED_RIGHT_SRC" "$NAME_ISOLATED_A_SRC" "$NAME_ISOLATED_DOWN_SRC" "$NAME_ISOLATED_R_SRC" "$NAME_ISOLATED_L_SRC" "$NAME_ISOLATED_B_SRC" "$NAME_ISOLATED_SELECT_SRC" "$FOCUS_LEFT_SRC" "$FOCUS_RIGHT_SRC" "$FOCUS_UP_SRC" "$FOCUS_DOWN_SRC" "$FOCUS_LEFT_AFTER_UP_SRC" "$FOCUS_RIGHT_AFTER_UP_SRC" "$FOCUS_SELECT_SRC" "$FOCUS_L_CYCLE_SRC" "$NATURAL_MAP_CONTROLS_SRC" "$ALL_UNLOCKED_MAP_TOUR_SRC" "$MAP_ARFF_UP_SRC" "$MAP_ARFF_DOWN_SRC" "$MAP_ARFF_LEFT_SRC" "$MAP_ARFF_RIGHT_SRC" "$MAP_BORGAN_NORTH_SRC" "$MAP_FULL_DIALOGUE_NORTH_SRC" "$MAP_EXTENDED_DIALOGUE_NORTH_SRC" "$MAP_PROLOGUE_DIALOGUE_NORTH_SRC" "$MAP_DIRECT_CARD_TOUR_SRC" "$NATURAL_MAP_SRC" "$NATURAL_MAP_V2_SRC" "$NATURAL_MAP_YES_SRC" "$NATURAL_MAP_UP_SRC" "$NATURAL_MAP_RIGHT_SRC" "$NATURAL_MAP_DOWN_SRC" "$NATURAL_MAP_LEFT_SRC"; do
+          for source_dir in "$WORLD_SRC" "$NAME_SRC" "$OPEN_SRC" "$NPC_SRC" "$FOLLOW_SRC" "$MAP_CHORD_SRC" "$MAP_SELECT_HELD_SRC" "$NAME_RIGHT_SRC" "$NAME_DOWN_SRC" "$MAP_PAUSE_THEN_A_SRC" "$NAME_POPUP_STEP_SRC" "$NAME_PAGE_CYCLE_SRC" "$NAME_TAB_CONTROL_SRC" "$NAME_ISOLATED_UP_SRC" "$NAME_ISOLATED_LEFT_SRC" "$NAME_ISOLATED_RIGHT_SRC" "$NAME_ISOLATED_A_SRC" "$NAME_ISOLATED_DOWN_SRC" "$NAME_ISOLATED_R_SRC" "$NAME_ISOLATED_L_SRC" "$NAME_ISOLATED_B_SRC" "$NAME_ISOLATED_SELECT_SRC" "$FOCUS_LEFT_SRC" "$FOCUS_RIGHT_SRC" "$FOCUS_UP_SRC" "$FOCUS_DOWN_SRC" "$FOCUS_LEFT_AFTER_UP_SRC" "$FOCUS_RIGHT_AFTER_UP_SRC" "$FOCUS_SELECT_SRC" "$FOCUS_L_CYCLE_SRC" "$WRAM_DIFF_ROOT/baseline" "$WRAM_DIFF_ROOT/left-8" "$WRAM_DIFF_ROOT/right-8" "$WRAM_DIFF_ROOT/up-20" "$WRAM_DIFF_ROOT/down-20" "$WRAM_DIFF_ROOT/select-8" "$WRAM_DIFF_ROOT/a-2" "$WRAM_DIFF_ROOT/left-after-up-8" "$WRAM_DIFF_ROOT/right-after-up-8" "$WRAM_DIFF_ROOT/l-cycle" "$WRAM_DIFF_ROOT/r-cycle" "$NATURAL_MAP_CONTROLS_SRC" "$ALL_UNLOCKED_MAP_TOUR_SRC" "$MAP_ARFF_UP_SRC" "$MAP_ARFF_DOWN_SRC" "$MAP_ARFF_LEFT_SRC" "$MAP_ARFF_RIGHT_SRC" "$MAP_BORGAN_NORTH_SRC" "$MAP_FULL_DIALOGUE_NORTH_SRC" "$MAP_EXTENDED_DIALOGUE_NORTH_SRC" "$MAP_PROLOGUE_DIALOGUE_NORTH_SRC" "$MAP_DIRECT_CARD_TOUR_SRC" "$NATURAL_MAP_SRC" "$NATURAL_MAP_V2_SRC" "$NATURAL_MAP_YES_SRC" "$NATURAL_MAP_UP_SRC" "$NATURAL_MAP_RIGHT_SRC" "$NATURAL_MAP_DOWN_SRC" "$NATURAL_MAP_LEFT_SRC"; do
             if [ -f "$source_dir/scene-runtime-manifest.json" ]; then
               HAS_EVIDENCE=true
               break
@@ -2241,6 +2243,8 @@ jobs:
           mkdir -p "$QA_DIR/input-calibration/name-entry-page-cycle" "$QA_DIR/input-calibration/name-entry-tab-control-probe"
           mkdir -p "$QA_DIR/input-calibration/name-entry-isolated-controls"
           mkdir -p "$QA_DIR/input-calibration/name-entry-focus-controls"
+          mkdir -p "$QA_DIR/input-calibration/name-entry-wram-diff"
+          for control in baseline left-8 right-8 up-20 down-20 select-8 a-2 left-after-up-8 right-after-up-8 l-cycle r-cycle; do mkdir -p "$QA_DIR/input-calibration/name-entry-wram-diff/$control"; done
           for control in left-8 right-8 up-20 down-20 left-after-up-8 right-after-up-8 select-8 l-cycle; do mkdir -p "$QA_DIR/input-calibration/name-entry-focus-controls/$control"; done
           for control in up left right a down r l b select; do mkdir -p "$QA_DIR/input-calibration/name-entry-isolated-controls/$control"; done
           mkdir -p "$QA_DIR/input-calibration/world-map-natural-control-semantics" "$QA_DIR/input-calibration/world-map-all-unlocked-controller-tour"
@@ -2348,6 +2352,18 @@ jobs:
             cp "private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-name-entry-focus-$label-v1.json" "$QA_DIR/input-calibration/" 2>/dev/null || true
           done
           cp "$RUNNER_TEMP/name-entry-focus-probe-summary.json" "$QA_DIR/input-calibration/name-entry-focus-controls/" 2>/dev/null || true
+          for control in baseline left-8 right-8 up-20 down-20 select-8 a-2 left-after-up-8 right-after-up-8 l-cycle r-cycle; do
+            source_dir="$WRAM_DIFF_ROOT/$control"
+            target_dir="$QA_DIR/input-calibration/name-entry-wram-diff/$control"
+            if [ -d "$source_dir" ]; then
+              cp "$source_dir"/scene-*.png "$target_dir/" 2>/dev/null || true
+              cp "$source_dir"/scene-*.vram.bin "$target_dir/" 2>/dev/null || true
+              cp "$source_dir"/wram-*.bin "$target_dir/" 2>/dev/null || true
+              cp "$source_dir/scene-runtime-manifest.json" "$target_dir/" 2>/dev/null || true
+            fi
+            cp "private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-name-entry-wram-diff-$control-v1.json" "$QA_DIR/input-calibration/" 2>/dev/null || true
+          done
+          cp "$RUNNER_TEMP/name-entry-wram-diff-report.json" "$QA_DIR/input-calibration/name-entry-wram-diff/" 2>/dev/null || true
           for pair in "world-map-select-pause-then-a:$MAP_PAUSE_THEN_A_SRC" "name-entry-popup-step:$NAME_POPUP_STEP_SRC"; do
             IFS=: read -r label source_dir <<< "$pair"
             if [ -d "$source_dir" ]; then
