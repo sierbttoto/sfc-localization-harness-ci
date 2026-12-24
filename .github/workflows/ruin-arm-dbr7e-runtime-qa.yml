@@ -198,7 +198,7 @@ jobs:
           set -euo pipefail
           python private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py \
             --rom "$RUNNER_TEMP/Ruin_Arm_DBR7E_candidate.sfc" \
-            --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-dbr7e-bg3-persistence-v1.json \
+            --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-dbr7e-bg3-all-unlocked-visual-v1.json \
             --out "$RUNNER_TEMP/ruin-arm-dbr7e-scenes" \
             --expected-sha256 "4d2aa5c56882e08528ee8a85be9a4dc1ecdae517fc13e74bebdc3e76629c1f93" \
             > "$RUNNER_TEMP/dbr7e-scene-run-report.json"
@@ -221,12 +221,37 @@ jobs:
           required={"world_map_open","world_map_settled_10s","world_map_location_card_open","world_map_return_settled_10s"}
           scenes={x.get("id") for x in manifest.get("scenes",[])}
           if not required.issubset(scenes): raise SystemExit("One or more required Snes9x checkpoints were not captured.")
-          if manifest.get("runtime_wram_write_count") != 0: raise SystemExit("Unexpected WRAM writes in read-only scenario.")
-          if manifest.get("rom_modified") is not False: raise SystemExit("Runtime manifest does not attest ROM read-only status.")
-          if manifest.get("all_saved_vra_equal_live_video_ram") is not True: raise SystemExit("A saved VRA differs from live VIDEO_RAM.")
-          print("Four requested scene checkpoints captured; ROM/WRAM remained read-only.")
+          expected_writes = [
+              ("$7E1CB1", 255, 1), ("$7E1CB2", 255, 1),
+              ("$7E1CB3", 255, 1), ("$7E1CB4", 255, 1),
+              ("$7E03E8", 1, 1), ("$7E0380", 27, 1),
+              ("$7E8000", 0, 2),
+          ]
+          actual_writes = [
+              (x.get("address"), x.get("value"), x.get("width"))
+              for x in manifest.get("runtime_wram_writes", [])
+          ]
+          if actual_writes != expected_writes:
+              raise SystemExit(f"Unexpected diagnostic WRAM writes: {actual_writes!r}")
+          if manifest.get("runtime_wram_expectations_all_passed") is not True:
+              raise SystemExit("One or more all-unlocked map WRAM assertions failed.")
+          if manifest.get("rom_modified") is not False:
+              raise SystemExit("Runtime manifest does not attest ROM read-only status.")
+          if manifest.get("all_saved_vra_equal_live_video_ram") is not True:
+              raise SystemExit("A saved VRA differs from live VIDEO_RAM.")
+          for scene_id in ("world_map_open", "world_map_settled_10s", "world_map_return_settled_10s"):
+              scene = next((x for x in manifest.get("scenes", []) if x.get("id") == scene_id), None)
+              if scene is None: raise SystemExit(f"Missing overview checkpoint {scene_id}.")
+              bg3 = next((x for x in scene.get("bg_layout", {}).get("layers", []) if x.get("bg") == 3), {})
+              layout = scene.get("bg_layout", {})
+              if not (bg3.get("enabled_main") is True and bg3.get("bpp") == 2 and
+                      bg3.get("char_base_bytes") == "0x6000" and
+                      bg3.get("tilemap_base_bytes") == "0x6000" and
+                      (layout.get("main_screen_enable_212c", 0) & 0x04)):
+                  raise SystemExit(f"BG3 is not enabled on the main screen at {scene_id}: {bg3!r}")
           if audit.get("status") != "runtime_capture_completed_overlay_persistence_passed":
-              print("::warning::The capture completed, but one or more BG3 map/font VRAM regions did not persist. Review the per-scene audit and PNG evidence.")
+              raise SystemExit("BG3 main-screen tile/font/persistence audit did not pass; inspect audit JSON and paired PNG evidence.")
+          print("Diagnostic BG3 overview passed: four checkpoints, seven allowlisted volatile WRAM writes, main-screen BG3 PPU layout, 116 map entries, and matching font slice. No ROM/SRAM/save writes.")
           PY
 
       - name: Preserve sanitized QA evidence in private Harness branch
@@ -247,7 +272,7 @@ jobs:
           cp "$RUNNER_TEMP/dbr7e-scene-run-report.json" "private-project/$QA_DIR/" 2>/dev/null || true
           cp "$RUNNER_TEMP/dbr7e-vram-audit.json" "private-project/$QA_DIR/" 2>/dev/null || true
           cp "$RUNNER_TEMP/ruin-arm-dbr7e-scenes/scene-runtime-manifest.json" "private-project/$QA_DIR/snes9x/" 2>/dev/null || true
-          cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-dbr7e-bg3-persistence-v1.json "private-project/$QA_DIR/snes9x/" 2>/dev/null || true
+          cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-dbr7e-bg3-all-unlocked-visual-v1.json "private-project/$QA_DIR/snes9x/" 2>/dev/null || true
           for scene in world_map_open world_map_settled_10s world_map_location_card_open world_map_return_settled_10s; do
             cp "$RUNNER_TEMP/ruin-arm-dbr7e-scenes/scene-$scene.png" "private-project/$QA_DIR/snes9x/" 2>/dev/null || true
             cp "$RUNNER_TEMP/ruin-arm-dbr7e-scenes/scene-$scene.vram.bin" "private-project/$QA_DIR/snes9x/" 2>/dev/null || true
