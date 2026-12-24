@@ -1,0 +1,282 @@
+name: Ruin Arm DBR7E BG3 Runtime QA
+
+on:
+  push:
+    paths:
+      - ".github/dispatch-ruin-arm-dbr7e-qa"
+
+permissions:
+  contents: read
+
+jobs:
+  dbr7e-bg3-runtime:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out public CI runner
+        uses: actions/checkout@v4
+
+      - name: Require private Harness write token
+        shell: bash
+        env:
+          PRIVATE_REPO_WRITE_TOKEN: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN }}
+        run: |
+          set +x
+          if [ -z "$PRIVATE_REPO_WRITE_TOKEN" ]; then
+            echo "::error::Missing PRIVATE_REPO_WRITE_TOKEN."
+            exit 1
+          fi
+          echo "::add-mask::$PRIVATE_REPO_WRITE_TOKEN"
+
+      - name: Validate Google Drive federation configuration
+        shell: bash
+        env:
+          GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_SERVICE_ACCOUNT_EMAIL: ${{ vars.GCP_SERVICE_ACCOUNT_EMAIL }}
+          GDRIVE_FOLDER_ID: ${{ vars.GDRIVE_FOLDER_ID }}
+        run: |
+          set +x
+          python - <<'PY'
+          import os, re
+          values = {
+              "GCP_WORKLOAD_IDENTITY_PROVIDER": os.environ.get("GCP_WORKLOAD_IDENTITY_PROVIDER", "").strip(),
+              "GCP_SERVICE_ACCOUNT_EMAIL": os.environ.get("GCP_SERVICE_ACCOUNT_EMAIL", "").strip(),
+              "GDRIVE_FOLDER_ID": os.environ.get("GDRIVE_FOLDER_ID", "").strip(),
+          }
+          missing = [k for k,v in values.items() if not v]
+          if missing:
+              raise SystemExit("Missing GitHub Actions Variables: " + ", ".join(missing))
+          if not re.fullmatch(r"projects/[^/]+/locations/global/workloadIdentityPools/[^/]+/providers/[^/]+", values["GCP_WORKLOAD_IDENTITY_PROVIDER"]):
+              raise SystemExit("Invalid GCP_WORKLOAD_IDENTITY_PROVIDER resource name.")
+          if not values["GCP_SERVICE_ACCOUNT_EMAIL"].endswith(".iam.gserviceaccount.com"):
+              raise SystemExit("Invalid GCP_SERVICE_ACCOUNT_EMAIL.")
+          if not re.fullmatch(r"[A-Za-z0-9_-]{10,}", values["GDRIVE_FOLDER_ID"]):
+              raise SystemExit("Invalid GDRIVE_FOLDER_ID format.")
+          print("Google Drive federation variables are present.")
+          PY
+
+      - name: Check out private Harness QA tools
+        uses: actions/checkout@v4
+        with:
+          repository: sierbttoto/sfc-localization-harness
+          ref: feat/ruin-arm-dbr7e-runtime-qa-2026-12-24
+          token: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN }}
+          path: private-project
+          persist-credentials: true
+
+      - id: google-auth
+        name: Authenticate to Google Cloud using GitHub OIDC
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT_EMAIL }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/drive.readonly
+
+      - name: Set up pinned Python 3.13.18
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13.18"
+          cache: pip
+          cache-dependency-path: private-project/nextgen/requirements-runtime.txt
+
+      - name: Install pinned Snes9x runtime
+        working-directory: private-project/nextgen
+        run: |
+          python -m pip install --only-binary=:all: --requirement requirements-runtime.txt
+
+      - name: Download and verify Japanese base plus existing combined candidate from Google Drive
+        shell: bash
+        env:
+          GOOGLE_ACCESS_TOKEN: ${{ steps.google-auth.outputs.access_token }}
+          GDRIVE_FOLDER_ID: ${{ vars.GDRIVE_FOLDER_ID }}
+        run: |
+          set +x
+          python - <<'PY'
+          import hashlib, json, os, urllib.error, urllib.parse, urllib.request, zipfile
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"])
+          token = os.environ["GOOGLE_ACCESS_TOKEN"]
+          folder = os.environ["GDRIVE_FOLDER_ID"]
+          specs = {
+              "base": {
+                  "aliases": {"Ruin Arm (Japan).sfc", "Ruin Arm (Japan).zip", "ruin-arm-base-jp.sfc"},
+                  "size": 2621440,
+                  "sha256": "5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364",
+                  "download": root / "ruin-arm-base-drive-input",
+                  "output": root / "Ruin Arm (Japan).sfc",
+              },
+              "combined": {
+                  "aliases": {"Ruin_Arm_NameEntry_and_WorldMap_Combined_test_not_emulator_verified.sfc", "ruin-arm-combined-candidate.sfc"},
+                  "size": 4194304,
+                  "sha256": "8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92",
+                  "download": root / "ruin-arm-combined-drive-input",
+                  "output": root / "Ruin_Arm_NameEntry_and_WorldMap_Combined.sfc",
+              },
+          }
+          def api_get(url):
+              request = urllib.request.Request(url, headers={"Authorization": "Bearer " + token, "Accept": "application/json"})
+              try:
+                  with urllib.request.urlopen(request, timeout=90) as response:
+                      return response.read()
+              except urllib.error.HTTPError as exc:
+                  raise SystemExit(f"Google Drive API failed with HTTP {exc.code}; check the shared folder permissions.") from None
+          files, page = [], None
+          while True:
+              params = {"q": f"'{folder}' in parents and trashed = false", "pageSize": "100",
+                        "fields": "nextPageToken,files(id,name,mimeType,size)", "supportsAllDrives": "true",
+                        "includeItemsFromAllDrives": "true"}
+              if page: params["pageToken"] = page
+              url = "https://www.googleapis.com/drive/v3/files?" + urllib.parse.urlencode(params)
+              data = json.loads(api_get(url).decode("utf-8"))
+              files.extend(data.get("files", []))
+              page = data.get("nextPageToken")
+              if not page: break
+          for name, spec in specs.items():
+              matches = [x for x in files if x.get("name") in spec["aliases"]]
+              if len(matches) != 1:
+                  raise SystemExit(f"Expected exactly one {name} ROM in Google Drive folder; found {len(matches)}.")
+              entry = matches[0]
+              if entry.get("mimeType") == "application/vnd.google-apps.folder":
+                  raise SystemExit(f"{name} ROM entry is a folder.")
+              if name == "combined" and int(entry.get("size", "-1")) != spec["size"]:
+                  raise SystemExit("Combined candidate file size metadata mismatch.")
+              url = "https://www.googleapis.com/drive/v3/files/" + urllib.parse.quote(entry["id"], safe="") + "?" + urllib.parse.urlencode({"alt":"media","supportsAllDrives":"true"})
+              req = urllib.request.Request(url, headers={"Authorization":"Bearer " + token})
+              try:
+                  with urllib.request.urlopen(req, timeout=180) as response, spec["download"].open("wb") as out:
+                      while True:
+                          chunk = response.read(1024*1024)
+                          if not chunk: break
+                          out.write(chunk)
+              except urllib.error.HTTPError as exc:
+                  raise SystemExit(f"Could not download {name} ROM from Google Drive (HTTP {exc.code}).") from None
+              source = spec["download"]
+              if name == "base" and entry.get("name", "").lower().endswith(".zip"):
+                  with zipfile.ZipFile(source) as z:
+                      members = [m for m in z.infolist() if Path(m.filename).name == "Ruin Arm (Japan).sfc"]
+                      if len(members) != 1 or members[0].flag_bits & 1 or members[0].file_size != spec["size"]:
+                          raise SystemExit("Base ZIP member is absent, encrypted, or has an unexpected size.")
+                      with z.open(members[0]) as inp, spec["output"].open("wb") as out:
+                          while True:
+                              chunk = inp.read(1024*1024)
+                              if not chunk: break
+                              out.write(chunk)
+              else:
+                  source.replace(spec["output"])
+              data = spec["output"].read_bytes()
+              digest = hashlib.sha256(data).hexdigest()
+              if len(data) != spec["size"] or digest != spec["sha256"]:
+                  raise SystemExit(f"{name} ROM identity mismatch: {len(data)} bytes / {digest}")
+              spec["download"].unlink(missing_ok=True)
+              print(f"{name} ROM identity verified: {len(data)} bytes; SHA-256 {digest}")
+          PY
+
+      - name: Build exact DBR7E candidate in runner workspace
+        shell: bash
+        run: |
+          set -euo pipefail
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/build_ruinarm_dbr7e_ci.py \
+            --base-rom "$RUNNER_TEMP/Ruin Arm (Japan).sfc" \
+            --combined-rom "$RUNNER_TEMP/Ruin_Arm_NameEntry_and_WorldMap_Combined.sfc" \
+            --output-rom "$RUNNER_TEMP/Ruin_Arm_DBR7E_candidate.sfc" \
+            > "$RUNNER_TEMP/dbr7e-build-report.json"
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report=json.loads(Path(__import__("os").environ["RUNNER_TEMP"]+"/dbr7e-build-report.json").read_text(encoding="utf-8"))
+          if report.get("output_sha256") != "4d2aa5c56882e08528ee8a85be9a4dc1ecdae517fc13e74bebdc3e76629c1f93":
+              raise SystemExit("DBR7E build hash binding failed.")
+          print("Deterministic DBR7E candidate build passed; emulator QA is still pending.")
+          PY
+
+      - name: Run four-checkpoint Snes9x scene replay
+        shell: bash
+        run: |
+          set -euo pipefail
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py \
+            --rom "$RUNNER_TEMP/Ruin_Arm_DBR7E_candidate.sfc" \
+            --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-dbr7e-bg3-persistence-v1.json \
+            --out "$RUNNER_TEMP/ruin-arm-dbr7e-scenes" \
+            --expected-sha256 "4d2aa5c56882e08528ee8a85be9a4dc1ecdae517fc13e74bebdc3e76629c1f93" \
+            > "$RUNNER_TEMP/dbr7e-scene-run-report.json"
+
+      - name: Audit BG3 tilemap and glyph VRAM at each map checkpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/audit_ruinarm_dbr7e_vram.py \
+            --rom "$RUNNER_TEMP/Ruin_Arm_DBR7E_candidate.sfc" \
+            --capture-dir "$RUNNER_TEMP/ruin-arm-dbr7e-scenes" \
+            --manifest "$RUNNER_TEMP/ruin-arm-dbr7e-scenes/scene-runtime-manifest.json" \
+            --output "$RUNNER_TEMP/dbr7e-vram-audit.json"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          root=Path(os.environ["RUNNER_TEMP"])
+          manifest=json.loads((root/"ruin-arm-dbr7e-scenes/scene-runtime-manifest.json").read_text(encoding="utf-8"))
+          audit=json.loads((root/"dbr7e-vram-audit.json").read_text(encoding="utf-8"))
+          required={"world_map_open","world_map_settled_10s","world_map_location_card_open","world_map_return_settled_10s"}
+          scenes={x.get("id") for x in manifest.get("scenes",[])}
+          if not required.issubset(scenes): raise SystemExit("One or more required Snes9x checkpoints were not captured.")
+          if manifest.get("runtime_wram_write_count") != 0: raise SystemExit("Unexpected WRAM writes in read-only scenario.")
+          if manifest.get("rom_modified") is not False: raise SystemExit("Runtime manifest does not attest ROM read-only status.")
+          if manifest.get("all_saved_vra_equal_live_video_ram") is not True: raise SystemExit("A saved VRA differs from live VIDEO_RAM.")
+          print("Four requested scene checkpoints captured; ROM/WRAM remained read-only.")
+          if audit.get("status") != "runtime_capture_completed_overlay_persistence_passed":
+              print("::warning::The capture completed, but one or more BG3 map/font VRAM regions did not persist. Review the per-scene audit and PNG evidence.")
+          PY
+
+      - name: Preserve sanitized QA evidence in private Harness branch
+        if: always()
+        shell: bash
+        env:
+          PRIVATE_REPO_WRITE_TOKEN: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN }}
+        run: |
+          set +x
+          set -euo pipefail
+          RUNNER_TMP="$RUNNER_TEMP"
+          if [ ! -d "$RUNNER_TMP/ruin-arm-dbr7e-scenes" ]; then
+            echo "No Snes9x scene directory was produced; nothing to preserve."
+            exit 0
+          fi
+          QA_DIR="nextgen/games/ruin-arm-zhTW/qa_runs/${GITHUB_RUN_ID}-dbr7e-bg3-persistence"
+          mkdir -p "private-project/$QA_DIR/snes9x"
+          cp "$RUNNER_TMP/dbr7e-build-report.json" "private-project/$QA_DIR/" 2>/dev/null || true
+          cp "$RUNNER_TMP/dbr7e-scene-run-report.json" "private-project/$QA_DIR/" 2>/dev/null || true
+          cp "$RUNNER_TMP/dbr7e-vram-audit.json" "private-project/$QA_DIR/" 2>/dev/null || true
+          cp "$RUNNER_TMP/ruin-arm-dbr7e-scenes/scene-runtime-manifest.json" "private-project/$QA_DIR/snes9x/" 2>/dev/null || true
+          cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-dbr7e-bg3-persistence-v1.json "private-project/$QA_DIR/snes9x/" 2>/dev/null || true
+          for scene in world_map_open world_map_settled_10s world_map_location_card_open world_map_return_settled_10s; do
+            cp "$RUNNER_TMP/ruin-arm-dbr7e-scenes/scene-$scene.png" "private-project/$QA_DIR/snes9x/" 2>/dev/null || true
+            cp "$RUNNER_TMP/ruin-arm-dbr7e-scenes/scene-$scene.vram.bin" "private-project/$QA_DIR/snes9x/" 2>/dev/null || true
+          done
+          find "private-project/$QA_DIR" -type f \( -iname '*.sfc' -o -iname '*.smc' -o -iname '*.bps' -o -iname '*.state' \) -delete
+          if find "private-project/$QA_DIR" -type f \( -iname '*.sfc' -o -iname '*.smc' -o -iname '*.bps' -o -iname '*.state' \) | grep -q .; then
+            echo "::error::ROM or savestate binary found in QA evidence export."
+            exit 1
+          fi
+          git -C private-project config user.name "github-actions[bot]"
+          git -C private-project config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          QA_BRANCH="qa/ruin-arm-dbr7e-${GITHUB_RUN_ID}"
+          git -C private-project switch -c "$QA_BRANCH"
+          git -C private-project add "$QA_DIR"
+          git -C private-project commit -m "Add Ruin Arm DBR7E Snes9x evidence ${GITHUB_RUN_ID}"
+          git -C private-project push origin "$QA_BRANCH"
+          echo "Sanitized Snes9x evidence saved to private Harness branch $QA_BRANCH."
+
+      - name: Remove temporary ROM and savestate files
+        if: always()
+        shell: bash
+        run: |
+          rm -f "$RUNNER_TEMP/Ruin Arm (Japan).sfc" \
+            "$RUNNER_TEMP/Ruin_Arm_NameEntry_and_WorldMap_Combined.sfc" \
+            "$RUNNER_TEMP/Ruin_Arm_DBR7E_candidate.sfc" \
+            "$RUNNER_TEMP/ruin-arm-base-drive-input" \
+            "$RUNNER_TEMP/ruin-arm-combined-drive-input"
+          rm -rf "$RUNNER_TEMP/ruin-arm-dbr7e-scenes"
+          echo "Temporary ROM and savestate files removed."
