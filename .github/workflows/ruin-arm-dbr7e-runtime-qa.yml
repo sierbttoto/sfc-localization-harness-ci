@@ -304,7 +304,11 @@ jobs:
           from pathlib import Path
           p=Path(os.environ["RUNNER_TEMP"])/"mesen2-diz-worldmap-flag-trace.json"
           d=json.loads(p.read_text(encoding="utf-8"))
-          print(json.dumps({
+          smoke_path=Path(os.environ["RUNNER_TEMP"])/"mesen2-diz-ipc-probe.json"
+          smoke=json.loads(smoke_path.read_text(encoding="utf-8")) if smoke_path.exists() else {}
+          summary={
+              "ipc_probe_status":smoke.get("probe_status"),
+              "ipc_probe_failure":smoke.get("failure"),
               "probe_status":d.get("probe_status"),
               "failure":d.get("failure"),
               "candidate_sha256":d.get("rom",{}).get("sha256"),
@@ -315,7 +319,14 @@ jobs:
               "vram_data_write_analysis_status":d.get("vram_data_write_analysis",{}).get("status"),
               "event_dropped":d.get("event_dropped"),
               "safety":d.get("safety")
-          },ensure_ascii=False,indent=2))
+          }
+          print(json.dumps(summary,ensure_ascii=False,indent=2))
+          if smoke.get("probe_status") != "completed_read_only_smoke":
+              raise SystemExit("Mesen2-Diz IPC smoke probe did not complete; no DMA trace may be claimed.")
+          if d.get("probe_status") != "completed_natural_worldmap_flag_trace":
+              raise SystemExit("Mesen2-Diz world-map DMA/VRAM trace did not complete successfully.")
+          if d.get("rom",{}).get("sha256") != os.environ.get("MESEN2_DIZ_EXPECTED_SHA256"):
+              raise SystemExit("Mesen2-Diz trace ROM identity does not match pinned DBR7E candidate.")
           PY
 
       - name: Preserve sanitized QA evidence in private Harness branch
