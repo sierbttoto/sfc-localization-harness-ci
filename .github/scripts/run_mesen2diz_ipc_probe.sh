@@ -8,6 +8,9 @@ TRACE_STATUS="not_run"
 NAME_ENTRY_REPORT="$RUNNER_TEMP/mesen2-diz-name-entry-state-probe.json"
 NAME_ENTRY_STATUS="not_run"
 SOURCE_AUDIT="$RUNNER_TEMP/mesen2-diz-source-audit.json"
+LAUNCH_DIAG="$RUNNER_TEMP/mesen2-diz-launch-diagnostics.log"
+: > "$LAUNCH_DIAG"
+exec > >(tee -a "$LAUNCH_DIAG") 2>&1
 ZIP="$RUNNER_TEMP/Mesen2-Diz-Linux-x64.zip"
 APP_DIR="$RUNNER_TEMP/Mesen2-Diz"
 MESEN_HOME="$RUNNER_TEMP/mesen2-diz-home"
@@ -66,6 +69,9 @@ if [ ! -f "$ROM" ]; then
 else
   NEED_GUI_DEPS=0
   if ! command -v xvfb-run >/dev/null 2>&1; then
+    NEED_GUI_DEPS=1
+  fi
+  if ! command -v xdotool >/dev/null 2>&1; then
     NEED_GUI_DEPS=1
   fi
   for library in "libSDL2-2.0.so.0" "libopenal.so.1" "libfontconfig.so.1" "libfreetype.so.6"; do
@@ -177,19 +183,38 @@ if [ -z "$REASON" ] && [ -n "$MESEN_PID" ]; then
       sleep 1
     done
     if [ ! -S "$PIPE_PATH" ] && command -v xdotool >/dev/null 2>&1; then
-      MAIN_WINDOWS="$(xdotool search --onlyvisible --name 'Ruin Arm' 2>/dev/null || true)"
+      WINDOW_IDS="$(xdotool search --onlyvisible --name '.*' 2>/dev/null || true)"
+      echo "Visible X11 windows before Ctrl+D fallback:"
+      while IFS= read -r window_id; do
+        [ -n "$window_id" ] || continue
+        window_title="$(xdotool getwindowname "$window_id" 2>/dev/null || true)"
+        window_class="$(xdotool getwindowclassname "$window_id" 2>/dev/null || true)"
+        echo "Window $window_id title=[$window_title] class=[$window_class]"
+      done <<< "$WINDOW_IDS"
+      MAIN_WINDOWS="$(while IFS= read -r window_id; do
+        [ -n "$window_id" ] || continue
+        window_title="$(xdotool getwindowname "$window_id" 2>/dev/null || true)"
+        window_class="$(xdotool getwindowclassname "$window_id" 2>/dev/null || true)"
+        case "$window_title $window_class" in
+          *Mesen*|*Ruin*Arm*|*Mesen2-Diz*) echo "$window_id" ;;
+        esac
+      done <<< "$WINDOW_IDS" | awk '!seen[$0]++')"
       if [ -n "$MAIN_WINDOWS" ]; then
         echo "IPC pipe absent; opening Debugger with the documented Ctrl+D shortcut."
         while IFS= read -r window_id; do
           [ -n "$window_id" ] || continue
           window_title="$(xdotool getwindowname "$window_id" 2>/dev/null || true)"
-          echo "Sending Ctrl+D to window $window_id ($window_title)"
+          window_class="$(xdotool getwindowclassname "$window_id" 2>/dev/null || true)"
+          echo "Sending Ctrl+D to window $window_id ($window_title / $window_class)"
+          xdotool windowfocus "$window_id" 2>/dev/null || true
           xdotool key --window "$window_id" --clearmodifiers ctrl+d || true
         done <<< "$MAIN_WINDOWS"
         for attempt in $(seq 1 15); do
           if [ -S "$PIPE_PATH" ]; then break; fi
           sleep 1
         done
+      else
+        echo "No visible Mesen/Ruin Arm window matched the Ctrl+D target filter."
       fi
     fi
     if [ -S "$PIPE_PATH" ]; then
