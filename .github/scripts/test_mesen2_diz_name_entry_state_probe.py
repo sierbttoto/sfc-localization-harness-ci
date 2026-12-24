@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import signal
 import sys
 import unittest
 from pathlib import Path
@@ -53,6 +54,10 @@ class NameEntryStateProbeTests(unittest.TestCase):
 
     def test_dispatch_step_count_is_exactly_five_instructions(self) -> None:
         self.assertEqual(MODULE.DISPATCH_INSTRUCTION_COUNT, 5)
+
+    def test_sigterm_is_converted_to_catchable_exception_for_cleanup(self) -> None:
+        with self.assertRaises(MODULE.ProbeTerminated):
+            MODULE.handle_sigterm(signal.SIGTERM, None)
 
     def test_probe_command_allowlist_contains_only_debugger_and_read_commands(self) -> None:
         expected = {"addBreakpoint", "clearBreakpoints", "getCallstack"}
