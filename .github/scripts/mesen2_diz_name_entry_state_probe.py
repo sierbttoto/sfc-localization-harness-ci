@@ -45,17 +45,36 @@ TARGET_CONTROLS = ("UP", "LEFT", "RIGHT", "A", "DOWN", "R", "L", "B")
 
 
 def parse_cpu_flags(value: Any) -> int:
-    """Parse getCpuState.flags (decimal byte) or a hexadecimal byte."""
+    """Parse Mesen2's enum-formatted getCpuState.flags or a numeric byte."""
     if isinstance(value, int):
         result = value
     else:
         text = str(value).strip()
         if text.lower().startswith("0x"):
             result = int(text, 16)
-        elif any(ch in "abcdefABCDEF" for ch in text):
-            result = int(text, 16)
         else:
-            result = int(text, 10)
+            names = {
+                "carry": 0x01,
+                "zero": 0x02,
+                "irqdisable": 0x04,
+                "decimal": 0x08,
+                "indexmode8": 0x10,
+                "memorymode8": 0x20,
+                "overflow": 0x40,
+                "negative": 0x80,
+            }
+            tokens = [part.strip() for part in text.split(",") if part.strip()]
+            normalized = [part.replace(" ", "").lower() for part in tokens]
+            if normalized and all(part in names for part in normalized):
+                result = 0
+                for part in normalized:
+                    result |= names[part]
+            elif text.lower() in {"none", "0"}:
+                result = 0
+            elif any(ch in "abcdefABCDEF" for ch in text):
+                result = int(text, 16)
+            else:
+                result = int(text, 10)
     if not 0 <= result <= 0xFF:
         raise ValueError(f"65816 P register must be one byte, got {value!r}")
     return result
