@@ -61,9 +61,20 @@ fi
 
 if [ ! -f "$ROM" ]; then
   REASON="The SHA-verified combined candidate ROM was not present in RUNNER_TEMP."
-elif ! command -v xvfb-run >/dev/null 2>&1; then
-  sudo apt-get update
-  sudo apt-get install -y xvfb libSDL2-2.0-0 libfontconfig1 libfreetype6 libopenal1 unzip
+else
+  NEED_GUI_DEPS=0
+  if ! command -v xvfb-run >/dev/null 2>&1; then
+    NEED_GUI_DEPS=1
+  fi
+  for library in "libSDL2-2.0.so.0" "libopenal.so.1" "libfontconfig.so.1" "libfreetype.so.6"; do
+    if ! ldconfig -p 2>/dev/null | grep -Fq "$library"; then
+      NEED_GUI_DEPS=1
+    fi
+  done
+  if [ "$NEED_GUI_DEPS" -eq 1 ]; then
+    sudo apt-get update
+    sudo apt-get install -y xvfb libSDL2-2.0-0 libfontconfig1 libfreetype6 libopenal1 unzip
+  fi
 fi
 
 if [ -z "$REASON" ] && [ ! -f "$ROM" ]; then
