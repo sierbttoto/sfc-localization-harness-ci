@@ -298,6 +298,8 @@ jobs:
       - name: Summarize DBR7E map DMA writes
         if: always()
         shell: bash
+        env:
+          MESEN2_DIZ_EXPECTED_SHA256: 4d2aa5c56882e08528ee8a85be9a4dc1ecdae517fc13e74bebdc3e76629c1f93
         run: |
           python - <<'PY'
           import json, os
