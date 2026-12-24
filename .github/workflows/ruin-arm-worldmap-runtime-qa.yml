@@ -2557,6 +2557,7 @@ jobs:
           set +x
           if [ -f "$RUNNER_TEMP/mesen2-diz.pid" ]; then kill "$(cat "$RUNNER_TEMP/mesen2-diz.pid")" 2>/dev/null || true; fi
           rm -rf "$RUNNER_TEMP/Mesen2-Diz" "$RUNNER_TEMP/mesen2-diz-xdg" "$RUNNER_TEMP/mesen2-diz-save-data" "$RUNNER_TEMP/mesen2-diz-save-states" "$RUNNER_TEMP/Mesen2-Diz-Linux-x64.zip" "$RUNNER_TEMP/mesen2-diz.pid" "$RUNNER_TEMP/mesen2-diz-runtime.log"
+          rm -f "$RUNNER_TEMP/mesen2-diz-name-entry-state-probe.json"
           rm -rf "$RUNNER_TEMP/worldmap-candidate-rom-derived-composite"
           rm -f "$RUNNER_TEMP/worldmap-glyph-readback-verification.json"
           rm -f "$RUNNER_TEMP/worldmap-font-slice-mismatch-audit.json"
