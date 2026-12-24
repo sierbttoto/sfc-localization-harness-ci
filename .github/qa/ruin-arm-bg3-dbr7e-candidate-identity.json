@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "game": "Ruin Arm (Japan)",
+  "candidate_file": "Ruin_Arm_BG3_CJK_Map_Overlay_palette_buffer_DBR7E_test_not_emulator_verified.sfc",
+  "candidate_size_bytes": 4194304,
+  "candidate_crc32": "2A974DB1",
+  "candidate_sha256": "4d2aa5c56882e08528ee8a85be9a4dc1ecdae517fc13e74bebdc3e76629c1f93",
+  "base_rom_sha256": "5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364",
+  "source_candidate_sha256": "0976532f579098721126a8e47419152200b99aad9093cc532a646370602549a2",
+  "changed_bytes_from_source_candidate": 16,
+  "changed_pc_range": [
+    "0x006B00",
+    "0x006B27"
+  ],
+  "emulator_verified": false,
+  "release_bps_created": false,
+  "checksum_updated": false,
+  "test_scenario": "ruin-arm-bg3-dbr7e-runtime-probe-v1.json",
+  "test_status": "prepared_not_run",
+  "safety": {
+    "original_rom_modified": false,
+    "candidate_rom_modified": false,
+    "sram_modified": false,
+    "persistent_save_modified": false,
+    "runtime_wram_writes": false
+  }
+}
