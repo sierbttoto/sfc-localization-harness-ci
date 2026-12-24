@@ -239,7 +239,6 @@ jobs:
         run: |
           set +x
           set -euo pipefail
-          RUNNER_TEMP="$RUNNER_TEMP"
           if [ ! -d "$RUNNER_TEMP/ruin-arm-dbr7e-scenes" ]; then
             echo "No Snes9x scene directory was produced; nothing to preserve."
             exit 0
