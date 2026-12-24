@@ -87,7 +87,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: sierbttoto/sfc-localization-harness
-          ref: 592160e093dc0c754b1ed74abe6d316a26227462
+          ref: 71af85c83a5abab25a0774235ff9d8c8ea2b632a
           token: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
           path: private-project
           persist-credentials: true
@@ -97,7 +97,7 @@ jobs:
         run: |
           set -euo pipefail
           actual="$(git -C private-project rev-parse HEAD)"
-          expected="592160e093dc0c754b1ed74abe6d316a26227462"
+          expected="71af85c83a5abab25a0774235ff9d8c8ea2b632a"
           if [ "$actual" != "$expected" ]; then
             echo "::error::Private Harness checkout mismatch: $actual != $expected"
             exit 1
@@ -614,6 +614,7 @@ jobs:
             private-project/nextgen/tests/test_ruin_arm_worldmap_no_phase_audit.py \
             private-project/nextgen/tests/test_ruin_arm_natural_map_cursor_route_probes.py \
             private-project/nextgen/tests/test_ruin_arm_name_entry_page_cycle.py \
+            private-project/nextgen/tests/test_ruin_arm_name_entry_tab_control_probe.py \
             private-project/nextgen/tests/test_ruin_arm_worldmap_controller_semantics.py \
             private-project/nextgen/tests/test_worldmap_unlock_flag_refs.py \
             private-project/nextgen/tests/test_worldmap_aux_wram_refs.py \
@@ -1282,6 +1283,16 @@ jobs:
             --out "$RUNNER_TEMP/ruin-arm-name-entry-page-cycle-calibration" \
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
+      - name: Run name-entry tab-control discovery probe on the exact combined candidate
+        env:
+          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
+        run: |
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py \
+            --rom "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
+            --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-name-entry-tab-control-probe-v1.json \
+            --out "$RUNNER_TEMP/ruin-arm-name-entry-tab-control-probe" \
+            --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
+
       - name: Run opening-dialogue scenario on the exact combined candidate
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
@@ -1655,6 +1666,7 @@ jobs:
           MAP_PAUSE_THEN_A_SRC="$RUNNER_TEMP/ruin-arm-worldmap-select-pause-then-a"
           NAME_POPUP_STEP_SRC="$RUNNER_TEMP/ruin-arm-name-entry-popup-step-calibration"
           NAME_PAGE_CYCLE_SRC="$RUNNER_TEMP/ruin-arm-name-entry-page-cycle-calibration"
+          NAME_TAB_CONTROL_SRC="$RUNNER_TEMP/ruin-arm-name-entry-tab-control-probe"
           NATURAL_MAP_CONTROLS_SRC="$RUNNER_TEMP/ruin-arm-worldmap-natural-control-semantics"
           ALL_UNLOCKED_MAP_TOUR_SRC="$RUNNER_TEMP/ruin-arm-worldmap-all-unlocked-controller-tour"
           MAP_ARFF_UP_SRC="$RUNNER_TEMP/ruin-arm-worldmap-leave-arff-up"
@@ -1674,7 +1686,7 @@ jobs:
           NATURAL_MAP_DOWN_SRC="$RUNNER_TEMP/ruin-arm-natural-map-down-cursor-travel-probe"
           NATURAL_MAP_LEFT_SRC="$RUNNER_TEMP/ruin-arm-natural-map-left-cursor-travel-probe"
           HAS_EVIDENCE=false
-          for source_dir in "$WORLD_SRC" "$NAME_SRC" "$OPEN_SRC" "$NPC_SRC" "$FOLLOW_SRC" "$MAP_CHORD_SRC" "$MAP_SELECT_HELD_SRC" "$NAME_RIGHT_SRC" "$NAME_DOWN_SRC" "$MAP_PAUSE_THEN_A_SRC" "$NAME_POPUP_STEP_SRC" "$NAME_PAGE_CYCLE_SRC" "$NATURAL_MAP_CONTROLS_SRC" "$ALL_UNLOCKED_MAP_TOUR_SRC" "$MAP_ARFF_UP_SRC" "$MAP_ARFF_DOWN_SRC" "$MAP_ARFF_LEFT_SRC" "$MAP_ARFF_RIGHT_SRC" "$MAP_BORGAN_NORTH_SRC" "$MAP_FULL_DIALOGUE_NORTH_SRC" "$MAP_EXTENDED_DIALOGUE_NORTH_SRC" "$MAP_PROLOGUE_DIALOGUE_NORTH_SRC" "$MAP_DIRECT_CARD_TOUR_SRC" "$NATURAL_MAP_SRC" "$NATURAL_MAP_V2_SRC" "$NATURAL_MAP_YES_SRC" "$NATURAL_MAP_UP_SRC" "$NATURAL_MAP_RIGHT_SRC" "$NATURAL_MAP_DOWN_SRC" "$NATURAL_MAP_LEFT_SRC"; do
+          for source_dir in "$WORLD_SRC" "$NAME_SRC" "$OPEN_SRC" "$NPC_SRC" "$FOLLOW_SRC" "$MAP_CHORD_SRC" "$MAP_SELECT_HELD_SRC" "$NAME_RIGHT_SRC" "$NAME_DOWN_SRC" "$MAP_PAUSE_THEN_A_SRC" "$NAME_POPUP_STEP_SRC" "$NAME_PAGE_CYCLE_SRC" "$NAME_TAB_CONTROL_SRC" "$NATURAL_MAP_CONTROLS_SRC" "$ALL_UNLOCKED_MAP_TOUR_SRC" "$MAP_ARFF_UP_SRC" "$MAP_ARFF_DOWN_SRC" "$MAP_ARFF_LEFT_SRC" "$MAP_ARFF_RIGHT_SRC" "$MAP_BORGAN_NORTH_SRC" "$MAP_FULL_DIALOGUE_NORTH_SRC" "$MAP_EXTENDED_DIALOGUE_NORTH_SRC" "$MAP_PROLOGUE_DIALOGUE_NORTH_SRC" "$MAP_DIRECT_CARD_TOUR_SRC" "$NATURAL_MAP_SRC" "$NATURAL_MAP_V2_SRC" "$NATURAL_MAP_YES_SRC" "$NATURAL_MAP_UP_SRC" "$NATURAL_MAP_RIGHT_SRC" "$NATURAL_MAP_DOWN_SRC" "$NATURAL_MAP_LEFT_SRC"; do
             if [ -f "$source_dir/scene-runtime-manifest.json" ]; then
               HAS_EVIDENCE=true
               break
@@ -1697,7 +1709,7 @@ jobs:
           mkdir -p "$QA_DIR/input-calibration/world-map-long-chord" "$QA_DIR/input-calibration/world-map-select-held" "$QA_DIR/input-calibration/name-entry-right" "$QA_DIR/input-calibration/name-entry-down"
           mkdir -p "$QA_DIR/input-calibration/world-map-select-pause-then-a" "$QA_DIR/input-calibration/name-entry-popup-step"
           mkdir -p "$QA_DIR/input-calibration/world-map-natural-up-cursor-travel" "$QA_DIR/input-calibration/world-map-natural-right-cursor-travel" "$QA_DIR/input-calibration/world-map-natural-down-cursor-travel" "$QA_DIR/input-calibration/world-map-natural-left-cursor-travel"
-          mkdir -p "$QA_DIR/input-calibration/name-entry-page-cycle"
+          mkdir -p "$QA_DIR/input-calibration/name-entry-page-cycle" "$QA_DIR/input-calibration/name-entry-tab-control-probe"
           mkdir -p "$QA_DIR/input-calibration/world-map-natural-control-semantics" "$QA_DIR/input-calibration/world-map-all-unlocked-controller-tour"
           mkdir -p "$QA_DIR/input-calibration/world-map-leave-arff-up"
           mkdir -p "$QA_DIR/input-calibration/world-map-leave-arff-down"
@@ -1776,6 +1788,11 @@ jobs:
             cp "$NAME_PAGE_CYCLE_SRC"/scene-*.vram.bin "$QA_DIR/input-calibration/name-entry-page-cycle/" 2>/dev/null || true
             cp "$NAME_PAGE_CYCLE_SRC/scene-runtime-manifest.json" "$QA_DIR/input-calibration/name-entry-page-cycle/" 2>/dev/null || true
           fi
+          if [ -d "$NAME_TAB_CONTROL_SRC" ]; then
+            cp "$NAME_TAB_CONTROL_SRC"/scene-*.png "$QA_DIR/input-calibration/name-entry-tab-control-probe/" 2>/dev/null || true
+            cp "$NAME_TAB_CONTROL_SRC"/scene-*.vram.bin "$QA_DIR/input-calibration/name-entry-tab-control-probe/" 2>/dev/null || true
+            cp "$NAME_TAB_CONTROL_SRC/scene-runtime-manifest.json" "$QA_DIR/input-calibration/name-entry-tab-control-probe/" 2>/dev/null || true
+          fi
           for pair in "world-map-select-pause-then-a:$MAP_PAUSE_THEN_A_SRC" "name-entry-popup-step:$NAME_POPUP_STEP_SRC"; do
             IFS=: read -r label source_dir <<< "$pair"
             if [ -d "$source_dir" ]; then
@@ -1787,6 +1804,7 @@ jobs:
           cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-select-pause-then-a-calibration-v1.json "$QA_DIR/input-calibration/" 2>/dev/null || true
           cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-name-entry-popup-step-calibration-v1.json "$QA_DIR/input-calibration/" 2>/dev/null || true
           cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-name-entry-page-cycle-calibration-v2.json "$QA_DIR/input-calibration/" 2>/dev/null || true
+          cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-name-entry-tab-control-probe-v1.json "$QA_DIR/input-calibration/" 2>/dev/null || true
           cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-natural-control-semantics-v3.json "$QA_DIR/input-calibration/" 2>/dev/null || true
           cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-all-unlocked-controller-tour-v1.json "$QA_DIR/input-calibration/" 2>/dev/null || true
           for pair in "world-map-leave-arff-up:$MAP_ARFF_UP_SRC" "world-map-leave-arff-down:$MAP_ARFF_DOWN_SRC" "world-map-leave-arff-left:$MAP_ARFF_LEFT_SRC" "world-map-leave-arff-right:$MAP_ARFF_RIGHT_SRC"; do
