@@ -2517,7 +2517,7 @@ jobs:
               "input_actions": report.get("input_actions", []),
               "save_data_sandbox": report.get("save_data_sandbox"),
           }
-          output.write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+          output.write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
           print(json.dumps({
               "probe_status": summary["probe_status"],
               "checkpoint_count": len(summary["checkpoints"]),
@@ -2555,6 +2555,7 @@ jobs:
             "base_rom_sha256": "5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364",
             "workflow_run_id": "$GITHUB_RUN_ID",
             "name_entry_state_probe_status": "$(jq -r '.probe_status // "not_run"' "$RUNNER_TEMP/mesen2-diz-name-entry-state-probe.json" 2>/dev/null || echo not_run)",
+            "worldmap_trace_summary_file": "mesen2-diz-worldmap-flag-trace-summary.json",
             "rom_binaries_committed": false,
             "release_bps_created": false
           }
