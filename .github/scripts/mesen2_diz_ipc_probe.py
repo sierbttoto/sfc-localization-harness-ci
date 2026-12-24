@@ -13,6 +13,37 @@ import time
 from pathlib import Path
 from typing import Any
 
+NAME_ENTRY_ROUTINE_PROBES = (
+    {
+        "label": "name_entry_grid_entry_primary",
+        "cpu_address": "0x85B1C8",
+        "rows": 64,
+        "upstream_source": "mtlgames/ruin-arm-en docs/re/text.md",
+        "upstream_interpretation": "candidate name-entry grid entry routine; exact runtime role pending",
+    },
+    {
+        "label": "name_entry_grid_entry_secondary",
+        "cpu_address": "0x85BDA0",
+        "rows": 64,
+        "upstream_source": "mtlgames/ruin-arm-en docs/re/text.md",
+        "upstream_interpretation": "candidate second/copy name-entry grid entry routine; exact runtime role pending",
+    },
+    {
+        "label": "name_entry_object_handler",
+        "cpu_address": "0x829600",
+        "rows": 64,
+        "upstream_source": "mtlgames/ruin-arm-en docs/re/text.md",
+        "upstream_interpretation": "candidate name-entry object handler; not yet proven to be category input dispatcher",
+    },
+    {
+        "label": "name_entry_password_compare_control",
+        "cpu_address": "0x8296F0",
+        "rows": 48,
+        "upstream_source": "mtlgames/ruin-arm-en docs/re/text.md",
+        "upstream_interpretation": "related typed-name password comparison routine; control/reference only, not tab selector proof",
+    },
+)
+
 BASE_SHA256 = "5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364"
 CANDIDATE_SHA256 = "8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92"
 
@@ -82,6 +113,9 @@ class IpcTransport:
                 client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
                 try:
                     client.connect(path)
+                    # Bound reads/writes after connect so a silent emulator cannot
+                    # block readline() forever and prevent the QA wrapper from cleaning up.
+                    client.settimeout(self.timeout_seconds)
                     self.socket = client
                     self.stream = client.makefile("rwb", buffering=0)
                     return
@@ -102,8 +136,14 @@ class IpcTransport:
         payload = json.dumps(
             {"command": name, **arguments}, separators=(",", ":")
         ).encode("utf-8") + b"\n"
-        self.stream.write(payload)
-        line = self.stream.readline()
+        try:
+            self.stream.write(payload)
+            line = self.stream.readline()
+        except socket.timeout as exc:
+            raise TimeoutError(
+                f"Mesen2-Diz IPC response timed out for command {name!r} "
+                f"after {self.timeout_seconds}s"
+            ) from exc
         if not line:
             raise ConnectionError(f"IPC server closed while handling {name}.")
         response = json.loads(line.decode("utf-8-sig"))
@@ -432,6 +472,59 @@ def main() -> int:
                 report["safety"]["commands_sent"].append("getDisassembly")
             report["event_flag_handler_disassembly"].append(item)
             report["commands"].append(item)
+
+        report["name_entry_routine_disassembly"] = []
+        for probe in NAME_ENTRY_ROUTINE_PROBES:
+            cpu_address = probe["cpu_address"]
+            mapping = record(
+                client, "getAbsoluteAddress",
+                address=cpu_address, memoryType="SnesMemory",
+            )
+            report["commands"].append(mapping)
+            report["safety"]["commands_sent"].append("getAbsoluteAddress")
+            mapped_address = None
+            if mapping.get("ok"):
+                mapped_address = mapping["response"].get("data", {}).get("address")
+            item: dict[str, Any] = {
+                **probe,
+                "mapping_ok": bool(mapped_address),
+                "absolute_rom_address": mapped_address,
+                "disassembly_address_space": "Snes CPU bus address",
+                "source_basis": "upstream reference lead only; verify against exact candidate ROM decode",
+                "semantic_status": "candidate_routine_only_not_runtime_input_handler_proof",
+            }
+            if mapped_address:
+                dis = record(
+                    client, "getDisassembly",
+                    cpuType="Snes", address=cpu_address, rows=int(probe["rows"]),
+                )
+                item["ipc_ok"] = bool(dis.get("ok"))
+                item["disassembly"] = dis.get("response", {}).get("data", [])
+                item["disassembly_verification"] = verify_disassembly_target(cpu_address, dis)
+                item["verified"] = bool(item["disassembly_verification"]["verified"])
+                report["commands"].append(dis)
+                report["safety"]["commands_sent"].append("getDisassembly")
+            else:
+                item["ipc_ok"] = False
+                item["verified"] = False
+                item["disassembly"] = []
+                item["disassembly_verification"] = {
+                    "verified": False,
+                    "reason": "cpu_address_did_not_map_to_rom",
+                    "requested_cpu_address": cpu_address,
+                }
+            report["name_entry_routine_disassembly"].append(item)
+
+        report["name_entry_routine_disassembly_summary"] = {
+            "expected_routine_count": len(NAME_ENTRY_ROUTINE_PROBES),
+            "mapping_count": sum(1 for item in report["name_entry_routine_disassembly"] if item["mapping_ok"]),
+            "exact_pc_decoded_count": sum(1 for item in report["name_entry_routine_disassembly"] if item["verified"]),
+            "category_tab_input_dispatcher_proven": False,
+            "semantic_note": (
+                "Exact-PC decoding only establishes that a candidate routine exists in this ROM. "
+                "It does not prove the routine handles LEFT/RIGHT/SELECT or the named category tabs."
+            ),
+        }
 
         handler_items = report["event_flag_handler_disassembly"]
         report["event_flag_disassembly_verification"] = {
