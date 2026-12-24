@@ -1,0 +1,326 @@
+{
+  "schema_version": 1,
+  "label": "Ruin Arm DBR7E BG3 CJK overlay persistence and CGRAM shadow-buffer probe",
+  "base_rom_sha256": "5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364",
+  "candidate_sha256": "4d2aa5c56882e08528ee8a85be9a4dc1ecdae517fc13e74bebdc3e76629c1f93",
+  "calibration_note": "Candidate-specific read-only runtime probe. Starts from a fresh Snes9x boot, uses the documented simultaneous SELECT+A world-map shortcut, captures VRAM savestate snapshots at map-open frames 1, 30, 300 and 600, after A selection, and after B return. Also records WRAM $7E:0100 and $7E:D02A, and snapshots the full 512-byte CGRAM shadow buffer at each checkpoint. No WRAM write, savestate load, SRAM change or ROM patch operation is part of this scenario. The DBR7E change is expected to set CGRAM entry 21 shadow word to $577E and notify the native palette DMA path; this probe does not assume that the BG3 labels persist.",
+  "expected_read_only_checks": {
+    "wram_capture_addresses": [
+      "$7E:0100",
+      "$7E:D02A"
+    ],
+    "wram_snapshot": {
+      "address": "$7E:D000",
+      "length": 512,
+      "purpose": "read-only CGRAM shadow-buffer snapshot"
+    },
+    "expected_entry21_word": "0x577E",
+    "expected_candidate_size_bytes": 4194304,
+    "expected_candidate_crc32": "2A974DB1",
+    "expected_candidate_sha256": "4d2aa5c56882e08528ee8a85be9a4dc1ecdae517fc13e74bebdc3e76629c1f93"
+  },
+  "steps": [
+    {
+      "action": "wait",
+      "frames": 8000,
+      "scene": "title_logo",
+      "save_state": true
+    },
+    {
+      "action": "tap",
+      "button": "START",
+      "press_frames": 2,
+      "release_frames": 30
+    },
+    {
+      "action": "wait",
+      "frames": 120,
+      "scene": "title_screen",
+      "save_state": true
+    },
+    {
+      "action": "tap",
+      "button": "START",
+      "press_frames": 2,
+      "release_frames": 30
+    },
+    {
+      "action": "wait",
+      "frames": 300,
+      "scene": "new_continue_menu",
+      "save_state": true
+    },
+    {
+      "action": "tap",
+      "button": "A",
+      "press_frames": 2,
+      "release_frames": 30
+    },
+    {
+      "action": "wait",
+      "frames": 600,
+      "scene": "hero_name_prompt",
+      "save_state": true
+    },
+    {
+      "action": "tap",
+      "button": "A",
+      "press_frames": 2,
+      "release_frames": 30
+    },
+    {
+      "action": "wait",
+      "frames": 120,
+      "scene": "hero_name_confirmation",
+      "save_state": true
+    },
+    {
+      "action": "tap",
+      "button": "A",
+      "press_frames": 2,
+      "release_frames": 30
+    },
+    {
+      "action": "wait",
+      "frames": 120,
+      "scene": "sister_name_prompt",
+      "save_state": true
+    },
+    {
+      "action": "tap",
+      "button": "A",
+      "press_frames": 2,
+      "release_frames": 30
+    },
+    {
+      "action": "wait",
+      "frames": 120,
+      "scene": "combined_name_confirmation",
+      "save_state": true
+    },
+    {
+      "action": "tap",
+      "button": "A",
+      "press_frames": 2,
+      "release_frames": 30
+    },
+    {
+      "action": "wait",
+      "frames": 600,
+      "scene": "village_spawn",
+      "save_state": true
+    },
+    {
+      "action": "chord",
+      "buttons": [
+        "SELECT",
+        "A"
+      ],
+      "frames": 2
+    },
+    {
+      "action": "wait",
+      "frames": 1,
+      "scene": "map_open_frame_1",
+      "save_state": true
+    },
+    {
+      "action": "wram_capture",
+      "address": "$7E:0100",
+      "width": 1,
+      "label": "map_open_frame_1_cgram_dirty_flag"
+    },
+    {
+      "action": "wram_capture",
+      "address": "$7E:D02A",
+      "width": 2,
+      "label": "map_open_frame_1_cgram_entry21_shadow"
+    },
+    {
+      "action": "wram_snapshot",
+      "address": "$7E:D000",
+      "length": 512,
+      "label": "map_open_frame_1_cgram_shadow_512b"
+    },
+    {
+      "action": "wait",
+      "frames": 29,
+      "scene": "map_open_frame_30",
+      "save_state": true
+    },
+    {
+      "action": "wram_capture",
+      "address": "$7E:0100",
+      "width": 1,
+      "label": "map_open_frame_30_cgram_dirty_flag"
+    },
+    {
+      "action": "wram_capture",
+      "address": "$7E:D02A",
+      "width": 2,
+      "label": "map_open_frame_30_cgram_entry21_shadow"
+    },
+    {
+      "action": "wram_snapshot",
+      "address": "$7E:D000",
+      "length": 512,
+      "label": "map_open_frame_30_cgram_shadow_512b"
+    },
+    {
+      "action": "wait",
+      "frames": 270,
+      "scene": "map_open_frame_300",
+      "save_state": true
+    },
+    {
+      "action": "wram_capture",
+      "address": "$7E:0100",
+      "width": 1,
+      "label": "map_open_frame_300_cgram_dirty_flag"
+    },
+    {
+      "action": "wram_capture",
+      "address": "$7E:D02A",
+      "width": 2,
+      "label": "map_open_frame_300_cgram_entry21_shadow"
+    },
+    {
+      "action": "wram_snapshot",
+      "address": "$7E:D000",
+      "length": 512,
+      "label": "map_open_frame_300_cgram_shadow_512b"
+    },
+    {
+      "action": "wait",
+      "frames": 300,
+      "scene": "map_open_frame_600",
+      "save_state": true
+    },
+    {
+      "action": "wram_capture",
+      "address": "$7E:0100",
+      "width": 1,
+      "label": "map_open_frame_600_cgram_dirty_flag"
+    },
+    {
+      "action": "wram_capture",
+      "address": "$7E:D02A",
+      "width": 2,
+      "label": "map_open_frame_600_cgram_entry21_shadow"
+    },
+    {
+      "action": "wram_snapshot",
+      "address": "$7E:D000",
+      "length": 512,
+      "label": "map_open_frame_600_cgram_shadow_512b"
+    },
+    {
+      "action": "tap",
+      "button": "A",
+      "press_frames": 6,
+      "release_frames": 30
+    },
+    {
+      "action": "wait",
+      "frames": 1,
+      "scene": "after_a_frame_1",
+      "save_state": true
+    },
+    {
+      "action": "wram_capture",
+      "address": "$7E:0100",
+      "width": 1,
+      "label": "after_a_frame_1_cgram_dirty_flag"
+    },
+    {
+      "action": "wram_capture",
+      "address": "$7E:D02A",
+      "width": 2,
+      "label": "after_a_frame_1_cgram_entry21_shadow"
+    },
+    {
+      "action": "wram_snapshot",
+      "address": "$7E:D000",
+      "length": 512,
+      "label": "after_a_frame_1_cgram_shadow_512b"
+    },
+    {
+      "action": "wait",
+      "frames": 59,
+      "scene": "after_a_frame_60",
+      "save_state": true
+    },
+    {
+      "action": "wram_capture",
+      "address": "$7E:0100",
+      "width": 1,
+      "label": "after_a_frame_60_cgram_dirty_flag"
+    },
+    {
+      "action": "wram_capture",
+      "address": "$7E:D02A",
+      "width": 2,
+      "label": "after_a_frame_60_cgram_entry21_shadow"
+    },
+    {
+      "action": "wram_snapshot",
+      "address": "$7E:D000",
+      "length": 512,
+      "label": "after_a_frame_60_cgram_shadow_512b"
+    },
+    {
+      "action": "tap",
+      "button": "B",
+      "press_frames": 6,
+      "release_frames": 30
+    },
+    {
+      "action": "wait",
+      "frames": 1,
+      "scene": "map_return_frame_1",
+      "save_state": true
+    },
+    {
+      "action": "wram_capture",
+      "address": "$7E:0100",
+      "width": 1,
+      "label": "map_return_frame_1_cgram_dirty_flag"
+    },
+    {
+      "action": "wram_capture",
+      "address": "$7E:D02A",
+      "width": 2,
+      "label": "map_return_frame_1_cgram_entry21_shadow"
+    },
+    {
+      "action": "wram_snapshot",
+      "address": "$7E:D000",
+      "length": 512,
+      "label": "map_return_frame_1_cgram_shadow_512b"
+    },
+    {
+      "action": "wait",
+      "frames": 299,
+      "scene": "map_return_frame_300",
+      "save_state": true
+    },
+    {
+      "action": "wram_capture",
+      "address": "$7E:0100",
+      "width": 1,
+      "label": "map_return_frame_300_cgram_dirty_flag"
+    },
+    {
+      "action": "wram_capture",
+      "address": "$7E:D02A",
+      "width": 2,
+      "label": "map_return_frame_300_cgram_entry21_shadow"
+    },
+    {
+      "action": "wram_snapshot",
+      "address": "$7E:D000",
+      "length": 512,
+      "label": "map_return_frame_300_cgram_shadow_512b"
+    }
+  ]
+}
