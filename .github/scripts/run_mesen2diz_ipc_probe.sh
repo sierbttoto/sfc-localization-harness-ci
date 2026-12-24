@@ -13,7 +13,12 @@ APP_DIR="$RUNNER_TEMP/Mesen2-Diz"
 XDG_DIR="$RUNNER_TEMP/mesen2-diz-xdg"
 SAVE_DATA_DIR="$RUNNER_TEMP/mesen2-diz-save-data"
 SAVE_STATE_DIR="$RUNNER_TEMP/mesen2-diz-save-states"
-ROM="$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc"
+ROM="${MESEN2_DIZ_ROM_PATH:-$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc}"
+EXPECTED_ROM_SHA256="${MESEN2_DIZ_EXPECTED_SHA256:-8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92}"
+TRACE_SCENARIO="${MESEN2_DIZ_SCENARIO_PATH:-private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-natural-control-semantics-v3.json}"
+SKIP_NAME_ENTRY_PROBE="${MESEN2_DIZ_SKIP_NAME_ENTRY_PROBE:-0}"
+FRAME_CHUNK="${MESEN2_DIZ_FRAME_CHUNK:-300}"
+TRACE_TIMEOUT_SECONDS="${MESEN2_DIZ_TRACE_TIMEOUT_SECONDS:-900}"
 ASSET_SHA256="81a97a6e505848146f4d8a2a8a4f742c8ee74d26d63e948fa2543067e34eea8e"
 STATUS="failed_before_ipc_probe"
 REASON=""
@@ -138,7 +143,7 @@ if [ -z "$REASON" ] && [ -n "$MESEN_PID" ]; then
     fi
     python .github/scripts/mesen2_diz_ipc_probe.py \
       --rom "$ROM" \
-      --expected-sha256 "8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92" \
+      --expected-sha256 "$EXPECTED_ROM_SHA256" \
       --pipe-name "RuinArmMesen2DizProbe" \
       --timeout-seconds 45 \
       --out "$REPORT" \
@@ -146,37 +151,38 @@ if [ -z "$REASON" ] && [ -n "$MESEN_PID" ]; then
     PROBE_RC=$?
     if [ "$PROBE_RC" -eq 0 ]; then
       STATUS="completed_read_only_smoke"
-      # Reuse the same Mesen2-Diz process and IPC pipe for a focused,
-      # read-only name-entry dispatcher probe before the natural map trace.
-      # It power-cycles and replays the normal custom-name route; no game
-      # memory, CPU registers, save data or ROM bytes are written.
-      timeout --foreground --signal=TERM --kill-after=10s 300s \
-        python .github/scripts/mesen2_diz_name_entry_state_probe.py \
-        --rom "$ROM" \
-        --expected-sha256 "8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92" \
-        --scenario "private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-name-entry-tab-control-probe-v1.json" \
-        --pipe-name "RuinArmMesen2DizProbe" \
-        --timeout-seconds 45 \
-        --step-timeout-seconds 30 \
-        --breakpoint-timeout-seconds 8 \
-        --frame-chunk 300 \
-        --out "$NAME_ENTRY_REPORT"
-      NAME_ENTRY_RC=$?
-      if [ "$NAME_ENTRY_RC" -eq 0 ]; then
-        NAME_ENTRY_STATUS="completed_read_only_dispatch_probe"
-      elif [ "$NAME_ENTRY_RC" -eq 124 ] || [ "$NAME_ENTRY_RC" -eq 137 ]; then
-        NAME_ENTRY_STATUS="name_entry_probe_timed_out"
+      if [ "$SKIP_NAME_ENTRY_PROBE" = "1" ]; then
+        NAME_ENTRY_STATUS="skipped_by_configuration"
       else
-        NAME_ENTRY_STATUS="name_entry_probe_failed"
+        # Optional read-only name-entry probe used by the original combined candidate workflow.
+        timeout --foreground --signal=TERM --kill-after=10s 300s \
+          python .github/scripts/mesen2_diz_name_entry_state_probe.py \
+          --rom "$ROM" \
+          --expected-sha256 "$EXPECTED_ROM_SHA256" \
+          --scenario "private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-name-entry-tab-control-probe-v1.json" \
+          --pipe-name "RuinArmMesen2DizProbe" \
+          --timeout-seconds 45 \
+          --step-timeout-seconds 30 \
+          --breakpoint-timeout-seconds 8 \
+          --frame-chunk "$FRAME_CHUNK" \
+          --out "$NAME_ENTRY_REPORT"
+        NAME_ENTRY_RC=$?
+        if [ "$NAME_ENTRY_RC" -eq 0 ]; then
+          NAME_ENTRY_STATUS="completed_read_only_dispatch_probe"
+        elif [ "$NAME_ENTRY_RC" -eq 124 ] || [ "$NAME_ENTRY_RC" -eq 137 ]; then
+          NAME_ENTRY_STATUS="name_entry_probe_timed_out"
+        else
+          NAME_ENTRY_STATUS="name_entry_probe_failed"
+        fi
       fi
-      timeout --foreground --signal=TERM --kill-after=10s 900s \
+      timeout --foreground --signal=TERM --kill-after=10s "$TRACE_TIMEOUT_SECONDS"s \
         python .github/scripts/mesen2_diz_worldmap_flag_trace.py \
         --rom "$ROM" \
-        --expected-sha256 "8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92" \
-        --scenario "private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-natural-control-semantics-v3.json" \
+        --expected-sha256 "$EXPECTED_ROM_SHA256" \
+        --scenario "$TRACE_SCENARIO" \
         --pipe-name "RuinArmMesen2DizProbe" \
         --timeout-seconds 45 \
-        --frame-chunk 300 \
+        --frame-chunk "$FRAME_CHUNK" \
         --save-data-sandbox "$SAVE_DATA_DIR" \
         --out "$TRACE_REPORT"
       TRACE_RC=$?
@@ -184,7 +190,7 @@ if [ -z "$REASON" ] && [ -n "$MESEN_PID" ]; then
         TRACE_STATUS="completed_natural_worldmap_flag_trace"
       elif [ "$TRACE_RC" -eq 124 ] || [ "$TRACE_RC" -eq 137 ]; then
         TRACE_STATUS="worldmap_flag_trace_timed_out"
-        REASON="Mesen2-Diz world-map trace exceeded the 900-second hard limit and was terminated."
+        REASON="Mesen2-Diz world-map trace exceeded the ${TRACE_TIMEOUT_SECONDS}-second hard limit and was terminated."
       else
         TRACE_STATUS="worldmap_flag_trace_failed"
       fi
