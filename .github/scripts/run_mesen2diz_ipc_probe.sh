@@ -5,6 +5,8 @@ set +e
 REPORT="$RUNNER_TEMP/mesen2-diz-ipc-probe.json"
 TRACE_REPORT="$RUNNER_TEMP/mesen2-diz-worldmap-flag-trace.json"
 TRACE_STATUS="not_run"
+NAME_ENTRY_REPORT="$RUNNER_TEMP/mesen2-diz-name-entry-state-probe.json"
+NAME_ENTRY_STATUS="not_run"
 SOURCE_AUDIT="$RUNNER_TEMP/mesen2-diz-source-audit.json"
 ZIP="$RUNNER_TEMP/Mesen2-Diz-Linux-x64.zip"
 APP_DIR="$RUNNER_TEMP/Mesen2-Diz"
@@ -144,6 +146,29 @@ if [ -z "$REASON" ] && [ -n "$MESEN_PID" ]; then
     PROBE_RC=$?
     if [ "$PROBE_RC" -eq 0 ]; then
       STATUS="completed_read_only_smoke"
+      # Reuse the same Mesen2-Diz process and IPC pipe for a focused,
+      # read-only name-entry dispatcher probe before the natural map trace.
+      # It power-cycles and replays the normal custom-name route; no game
+      # memory, CPU registers, save data or ROM bytes are written.
+      timeout --foreground --signal=TERM --kill-after=10s 300s \
+        python .github/scripts/mesen2_diz_name_entry_state_probe.py \
+        --rom "$ROM" \
+        --expected-sha256 "8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92" \
+        --scenario "private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-name-entry-tab-control-probe-v1.json" \
+        --pipe-name "RuinArmMesen2DizProbe" \
+        --timeout-seconds 45 \
+        --step-timeout-seconds 30 \
+        --breakpoint-timeout-seconds 8 \
+        --frame-chunk 300 \
+        --out "$NAME_ENTRY_REPORT"
+      NAME_ENTRY_RC=$?
+      if [ "$NAME_ENTRY_RC" -eq 0 ]; then
+        NAME_ENTRY_STATUS="completed_read_only_dispatch_probe"
+      elif [ "$NAME_ENTRY_RC" -eq 124 ] || [ "$NAME_ENTRY_RC" -eq 137 ]; then
+        NAME_ENTRY_STATUS="name_entry_probe_timed_out"
+      else
+        NAME_ENTRY_STATUS="name_entry_probe_failed"
+      fi
       timeout --foreground --signal=TERM --kill-after=10s 900s \
         python .github/scripts/mesen2_diz_worldmap_flag_trace.py \
         --rom "$ROM" \
@@ -193,6 +218,31 @@ Path(sys.argv[1]).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-
 PY
 fi
 
+if [ ! -s "$NAME_ENTRY_REPORT" ]; then
+  python - "$NAME_ENTRY_REPORT" "$NAME_ENTRY_STATUS" <<'PY'
+import json, sys
+from pathlib import Path
+report = {
+    "schema_version": 1,
+    "tool": "Mesen2-Diz",
+    "probe": "Ruin Arm custom-name dispatcher and 65816 M/X state probe",
+    "probe_status": sys.argv[2],
+    "failure": "Name-entry dispatcher probe did not produce a report.",
+    "safety": {
+        "rom_modified": False,
+        "wram_write_commands_sent": False,
+        "cpu_register_mutations_sent": False,
+        "sram_ipc_commands_sent": False,
+        "persistent_sram_untouched": True,
+        "save_state_commands_sent": False,
+        "controller_input_overrides_sent": True,
+        "all_controller_inputs_released": True,
+    },
+}
+Path(sys.argv[1]).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+PY
+fi
+
 if [ ! -s "$TRACE_REPORT" ]; then
   python - "$TRACE_REPORT" "$TRACE_STATUS" <<'PY'
 import json, sys
@@ -223,8 +273,10 @@ if [ -n "$MESEN_PID" ]; then
 fi
 
 echo "Mesen2-Diz pilot status: $STATUS"
+echo "Mesen2-Diz name-entry state probe status: $NAME_ENTRY_STATUS"
 echo "Mesen2-Diz world-map flag trace status: $TRACE_STATUS"
 if [ -n "$REASON" ]; then echo "Pilot note: $REASON"; fi
 cat "$REPORT"
-# The Mesen2-Diz probe is experimental and non-blocking; Snes9x remains authoritative.
+cat "$NAME_ENTRY_REPORT"
+# The Mesen2-Diz probes are experimental and non-blocking; Snes9x remains authoritative.
 exit 0
