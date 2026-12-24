@@ -1,9 +1,7 @@
 name: Ruin Arm DBR7E BG3 Runtime QA
 
 on:
-  push:
-    paths:
-      - ".github/dispatch-ruin-arm-dbr7e-qa"
+  workflow_call:
 
 permissions:
   contents: read
@@ -239,21 +237,20 @@ jobs:
         run: |
           set +x
           set -euo pipefail
-          RUNNER_TMP="$RUNNER_TEMP"
-          if [ ! -d "$RUNNER_TMP/ruin-arm-dbr7e-scenes" ]; then
+          if [ ! -d "$RUNNER_TEMP/ruin-arm-dbr7e-scenes" ]; then
             echo "No Snes9x scene directory was produced; nothing to preserve."
             exit 0
           fi
           QA_DIR="nextgen/games/ruin-arm-zhTW/qa_runs/${GITHUB_RUN_ID}-dbr7e-bg3-persistence"
           mkdir -p "private-project/$QA_DIR/snes9x"
-          cp "$RUNNER_TMP/dbr7e-build-report.json" "private-project/$QA_DIR/" 2>/dev/null || true
-          cp "$RUNNER_TMP/dbr7e-scene-run-report.json" "private-project/$QA_DIR/" 2>/dev/null || true
-          cp "$RUNNER_TMP/dbr7e-vram-audit.json" "private-project/$QA_DIR/" 2>/dev/null || true
-          cp "$RUNNER_TMP/ruin-arm-dbr7e-scenes/scene-runtime-manifest.json" "private-project/$QA_DIR/snes9x/" 2>/dev/null || true
+          cp "$RUNNER_TEMP/dbr7e-build-report.json" "private-project/$QA_DIR/" 2>/dev/null || true
+          cp "$RUNNER_TEMP/dbr7e-scene-run-report.json" "private-project/$QA_DIR/" 2>/dev/null || true
+          cp "$RUNNER_TEMP/dbr7e-vram-audit.json" "private-project/$QA_DIR/" 2>/dev/null || true
+          cp "$RUNNER_TEMP/ruin-arm-dbr7e-scenes/scene-runtime-manifest.json" "private-project/$QA_DIR/snes9x/" 2>/dev/null || true
           cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-dbr7e-bg3-persistence-v1.json "private-project/$QA_DIR/snes9x/" 2>/dev/null || true
           for scene in world_map_open world_map_settled_10s world_map_location_card_open world_map_return_settled_10s; do
-            cp "$RUNNER_TMP/ruin-arm-dbr7e-scenes/scene-$scene.png" "private-project/$QA_DIR/snes9x/" 2>/dev/null || true
-            cp "$RUNNER_TMP/ruin-arm-dbr7e-scenes/scene-$scene.vram.bin" "private-project/$QA_DIR/snes9x/" 2>/dev/null || true
+            cp "$RUNNER_TEMP/ruin-arm-dbr7e-scenes/scene-$scene.png" "private-project/$QA_DIR/snes9x/" 2>/dev/null || true
+            cp "$RUNNER_TEMP/ruin-arm-dbr7e-scenes/scene-$scene.vram.bin" "private-project/$QA_DIR/snes9x/" 2>/dev/null || true
           done
           find "private-project/$QA_DIR" -type f \( -iname '*.sfc' -o -iname '*.smc' -o -iname '*.bps' -o -iname '*.state' \) -delete
           if find "private-project/$QA_DIR" -type f \( -iname '*.sfc' -o -iname '*.smc' -o -iname '*.bps' -o -iname '*.state' \) | grep -q .; then
