@@ -87,7 +87,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: sierbttoto/sfc-localization-harness
-          ref: f6d2268f76eb11b11de49fdc2d734289fe6a291d
+          ref: 1c639609a74fe902256c5b1fa7f9f8d154e5c827
           token: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
           path: private-project
           persist-credentials: true
@@ -97,7 +97,7 @@ jobs:
         run: |
           set -euo pipefail
           actual="$(git -C private-project rev-parse HEAD)"
-          expected="f6d2268f76eb11b11de49fdc2d734289fe6a291d"
+          expected="1c639609a74fe902256c5b1fa7f9f8d154e5c827"
           if [ "$actual" != "$expected" ]; then
             echo "::error::Private Harness checkout mismatch: $actual != $expected"
             exit 1
@@ -616,6 +616,7 @@ jobs:
             private-project/nextgen/tests/test_ruin_arm_name_entry_page_cycle.py \
             private-project/nextgen/tests/test_ruin_arm_name_entry_tab_control_probe.py \
             private-project/nextgen/tests/test_ruin_arm_name_entry_isolated_controls_probe.py \
+            private-project/nextgen/tests/test_ruin_arm_wram_snapshot.py \
             private-project/nextgen/tests/test_ruin_arm_worldmap_controller_semantics.py \
             private-project/nextgen/tests/test_worldmap_unlock_flag_refs.py \
             private-project/nextgen/tests/test_worldmap_aux_wram_refs.py \
@@ -1103,8 +1104,136 @@ jobs:
           print(json.dumps(summary, ensure_ascii=False, indent=2))
           PY
 
+      - name: Run read-only name-entry WRAM differential baseline
+        if: ${{ contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
+        env:
+          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
+        run: |
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py \
+            --rom "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
+            --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-name-entry-wram-diff-baseline-v1.json \
+            --out "$RUNNER_TEMP/ruin-arm-name-entry-wram-diff/baseline" \
+            --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
+
+      - name: Run read-only name-entry WRAM differential left-8
+        if: ${{ contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
+        env:
+          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
+        run: |
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py \
+            --rom "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
+            --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-name-entry-wram-diff-left-8-v1.json \
+            --out "$RUNNER_TEMP/ruin-arm-name-entry-wram-diff/left-8" \
+            --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
+
+      - name: Run read-only name-entry WRAM differential right-8
+        if: ${{ contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
+        env:
+          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
+        run: |
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py \
+            --rom "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
+            --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-name-entry-wram-diff-right-8-v1.json \
+            --out "$RUNNER_TEMP/ruin-arm-name-entry-wram-diff/right-8" \
+            --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
+
+      - name: Run read-only name-entry WRAM differential up-20
+        if: ${{ contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
+        env:
+          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
+        run: |
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py \
+            --rom "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
+            --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-name-entry-wram-diff-up-20-v1.json \
+            --out "$RUNNER_TEMP/ruin-arm-name-entry-wram-diff/up-20" \
+            --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
+
+      - name: Run read-only name-entry WRAM differential down-20
+        if: ${{ contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
+        env:
+          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
+        run: |
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py \
+            --rom "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
+            --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-name-entry-wram-diff-down-20-v1.json \
+            --out "$RUNNER_TEMP/ruin-arm-name-entry-wram-diff/down-20" \
+            --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
+
+      - name: Run read-only name-entry WRAM differential select-8
+        if: ${{ contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
+        env:
+          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
+        run: |
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py \
+            --rom "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
+            --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-name-entry-wram-diff-select-8-v1.json \
+            --out "$RUNNER_TEMP/ruin-arm-name-entry-wram-diff/select-8" \
+            --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
+
+      - name: Run read-only name-entry WRAM differential a-2
+        if: ${{ contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
+        env:
+          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
+        run: |
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py \
+            --rom "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
+            --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-name-entry-wram-diff-a-2-v1.json \
+            --out "$RUNNER_TEMP/ruin-arm-name-entry-wram-diff/a-2" \
+            --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
+
+      - name: Run read-only name-entry WRAM differential left-after-up-8
+        if: ${{ contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
+        env:
+          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
+        run: |
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py \
+            --rom "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
+            --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-name-entry-wram-diff-left-after-up-8-v1.json \
+            --out "$RUNNER_TEMP/ruin-arm-name-entry-wram-diff/left-after-up-8" \
+            --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
+
+      - name: Run read-only name-entry WRAM differential right-after-up-8
+        if: ${{ contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
+        env:
+          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
+        run: |
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py \
+            --rom "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
+            --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-name-entry-wram-diff-right-after-up-8-v1.json \
+            --out "$RUNNER_TEMP/ruin-arm-name-entry-wram-diff/right-after-up-8" \
+            --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
+
+      - name: Run read-only name-entry WRAM differential l-cycle
+        if: ${{ contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
+        env:
+          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
+        run: |
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py \
+            --rom "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
+            --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-name-entry-wram-diff-l-cycle-v1.json \
+            --out "$RUNNER_TEMP/ruin-arm-name-entry-wram-diff/l-cycle" \
+            --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
+
+      - name: Run read-only name-entry WRAM differential r-cycle
+        if: ${{ contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
+        env:
+          EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
+        run: |
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/run_scene_script.py \
+            --rom "$RUNNER_TEMP/ruin-arm-name-entry-worldmap-combined.sfc" \
+            --scenario private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-name-entry-wram-diff-r-cycle-v1.json \
+            --out "$RUNNER_TEMP/ruin-arm-name-entry-wram-diff/r-cycle" \
+            --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
+
+      - name: Analyze matched-idle read-only name-entry WRAM deltas
+        if: ${{ contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
+        run: |
+          python private-project/nextgen/games/ruin-arm-zhTW/tools/analyze_name_entry_wram_diff.py \
+            --root "$RUNNER_TEMP/ruin-arm-name-entry-wram-diff" \
+            --out "$RUNNER_TEMP/name-entry-wram-diff-report.json"
+
       - name: Run world-map scenario on the exact combined candidate
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
@@ -1116,7 +1245,7 @@ jobs:
             > "$RUNNER_TEMP/worldmap-scene-run-summary.json"
 
       - name: Run WRAM-seeded 13-location card and Yes/No tour on the exact combined candidate
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
@@ -1127,7 +1256,7 @@ jobs:
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
       - name: Run world-map longer simultaneous SELECT+A calibration
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
@@ -1138,7 +1267,7 @@ jobs:
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
       - name: Run world-map SELECT-held-then-A calibration
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
@@ -1149,7 +1278,7 @@ jobs:
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
       - name: Run world-map SELECT pause then A calibration
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
@@ -1160,7 +1289,7 @@ jobs:
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
       - name: Run Arff village exit and world-map UP calibration
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
@@ -1171,7 +1300,7 @@ jobs:
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
       - name: Run Arff village exit and world-map DOWN calibration
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
@@ -1182,7 +1311,7 @@ jobs:
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
       - name: Run Arff village exit and world-map LEFT calibration
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
@@ -1193,7 +1322,7 @@ jobs:
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
       - name: Run Arff village exit and world-map RIGHT calibration
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
@@ -1204,7 +1333,7 @@ jobs:
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
       - name: Run full Arff opening sequence and north-to-cliff world-map calibration
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
@@ -1215,7 +1344,7 @@ jobs:
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
       - name: Run full village dialogue drain and northbound world-map calibration
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
@@ -1226,7 +1355,7 @@ jobs:
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
       - name: Run extended dialogue drain and northbound world-map calibration
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
@@ -1237,7 +1366,7 @@ jobs:
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
       - name: Run prologue dialogue drain and northbound world-map calibration v2
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
@@ -1248,7 +1377,7 @@ jobs:
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
       - name: Run natural-progression world-map travel-card scenario (no WRAM seeding)
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
@@ -1259,7 +1388,7 @@ jobs:
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
       - name: Run natural-progression second-A travel prompt scenario (no WRAM seeding)
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
@@ -1270,7 +1399,7 @@ jobs:
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
       - name: Run calibrated natural-progression YES confirmation and post-travel flag capture (no WRAM seeding)
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
@@ -1281,7 +1410,7 @@ jobs:
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
       - name: Audit natural YES travel confirmation captures and story-map flags
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
@@ -1363,7 +1492,7 @@ jobs:
           PY
 
       - name: Run natural world-map control semantics with original story unlock flags
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
@@ -1374,7 +1503,7 @@ jobs:
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
       - name: Run all-unlocked controller-driven 13-location map card tour
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
@@ -1385,7 +1514,7 @@ jobs:
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
       - name: Extract read-only BG glyph map, PPU OAM and OBSEL from the true 13-label overview checkpoint
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         shell: bash
@@ -1399,7 +1528,7 @@ jobs:
             --out "$OUT_DIR/scene-all_unlocked_map_mode_ready.ppu-oam.json"
 
       - name: Export candidate-ROM glyph masks and build read-only BG1 composite preview
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         shell: bash
         run: |
           OUT_DIR="$RUNNER_TEMP/ruin-arm-worldmap-all-unlocked-controller-tour"
@@ -1413,7 +1542,7 @@ jobs:
             --out-dir "$RUNNER_TEMP/worldmap-candidate-rom-derived-composite"
 
       - name: Run direct WRAM-seeded 13-location world-map card and Yes/No QA tour
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
@@ -1424,7 +1553,7 @@ jobs:
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
       - name: Run custom-name grid scenario on the exact combined candidate
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
@@ -1436,7 +1565,7 @@ jobs:
             > "$RUNNER_TEMP/name-entry-scene-run-summary.json"
 
       - name: Run name-entry RIGHT option calibration
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
@@ -1447,7 +1576,7 @@ jobs:
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
       - name: Run name-entry DOWN option calibration
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
@@ -1458,7 +1587,7 @@ jobs:
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
       - name: Run name-entry second-A popup calibration
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
@@ -1469,7 +1598,7 @@ jobs:
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
       - name: Run name-entry R/L page-cycle and row-scroll calibration
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
@@ -1480,7 +1609,7 @@ jobs:
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
       - name: Run name-entry tab-control discovery probe on the exact combined candidate
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
@@ -1491,7 +1620,7 @@ jobs:
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
       - name: Run isolated name-entry UP probe from a fresh boot
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
@@ -1502,7 +1631,7 @@ jobs:
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
       - name: Run isolated name-entry LEFT probe from a fresh boot
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
@@ -1513,7 +1642,7 @@ jobs:
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
       - name: Run isolated name-entry RIGHT probe from a fresh boot
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
@@ -1524,7 +1653,7 @@ jobs:
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
       - name: Run isolated name-entry A probe from a fresh boot
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
@@ -1535,7 +1664,7 @@ jobs:
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
       - name: Run isolated name-entry DOWN probe from a fresh boot
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
@@ -1546,7 +1675,7 @@ jobs:
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
       - name: Run isolated name-entry R probe from a fresh boot
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
@@ -1557,7 +1686,7 @@ jobs:
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
       - name: Run isolated name-entry L probe from a fresh boot
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
@@ -1568,7 +1697,7 @@ jobs:
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
       - name: Run isolated name-entry B probe from a fresh boot
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
@@ -1579,7 +1708,7 @@ jobs:
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
       - name: Run isolated name-entry SELECT probe from a fresh boot
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
@@ -1590,7 +1719,7 @@ jobs:
             --expected-sha256 "$EXPECTED_CANDIDATE_SHA256"
 
       - name: Audit isolated name-entry control captures and live VRAM snapshots
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         shell: bash
         run: |
           python - <<'PY'
@@ -1665,7 +1794,7 @@ jobs:
           PY
 
       - name: Run opening-dialogue scenario on the exact combined candidate
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
@@ -1677,7 +1806,7 @@ jobs:
             > "$RUNNER_TEMP/opening-dialogue-scene-run-summary.json"
 
       - name: Run first-village NPC scan on the exact combined candidate
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
@@ -1689,7 +1818,7 @@ jobs:
             > "$RUNNER_TEMP/village-npc-scene-run-summary.json"
 
       - name: Run village dialogue follow-through on the exact combined candidate
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         env:
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
         run: |
@@ -1701,7 +1830,7 @@ jobs:
             > "$RUNNER_TEMP/dialogue-followthrough-scene-run-summary.json"
 
       - name: Replay baseline Japanese ROM across all five scenarios
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && (inputs.candidate_only != true && !contains(github.event.head_commit.message, '[candidate-only]')) }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') && (inputs.candidate_only != true && !contains(github.event.head_commit.message, '[candidate-only]')) }}
         env:
           EXPECTED_BASE_SHA256: ${{ inputs.base_rom_sha256 || '5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364' }}
         run: |
@@ -1716,7 +1845,7 @@ jobs:
           python "$TOOL" --rom "$ROM" --scenario "$GAME/ruin-arm-village-dialogue-followthrough-combined-v1.json" --out "$RUNNER_TEMP/ruin-arm-dialogue-followthrough-base-scenes" --expected-sha256 "$EXPECTED_BASE_SHA256" > "$RUNNER_TEMP/dialogue-followthrough-base-scene-run-summary.json"
 
       - name: Compare baseline and combined-candidate screenshots
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && (inputs.candidate_only != true && !contains(github.event.head_commit.message, '[candidate-only]')) }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') && (inputs.candidate_only != true && !contains(github.event.head_commit.message, '[candidate-only]')) }}
         run: |
           set -euo pipefail
           TOOL="private-project/nextgen/games/ruin-arm-zhTW/tools/compare_scene_frames.py"
@@ -1727,7 +1856,7 @@ jobs:
           python "$TOOL" --original-dir "$RUNNER_TEMP/ruin-arm-dialogue-followthrough-base-scenes" --patched-dir "$RUNNER_TEMP/ruin-arm-dialogue-followthrough-scenes" --out-dir "$RUNNER_TEMP/ruin-arm-dialogue-followthrough-comparisons"
 
       - name: Audit baseline replays and paired visual comparisons
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && (inputs.candidate_only != true && !contains(github.event.head_commit.message, '[candidate-only]')) }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') && (inputs.candidate_only != true && !contains(github.event.head_commit.message, '[candidate-only]')) }}
         env:
           EXPECTED_BASE_SHA256: ${{ inputs.base_rom_sha256 || '5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364' }}
           EXPECTED_CANDIDATE_SHA256: ${{ inputs.candidate_sha256 || '8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92' }}
@@ -1810,7 +1939,7 @@ jobs:
           PY
 
       - name: Audit checkpoint captures and live VRAM snapshots
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         run: |
           export QA_OUTPUT="$RUNNER_TEMP/ruin-arm-worldmap-scenes"
           python - <<'PY'
@@ -1862,7 +1991,7 @@ jobs:
           PY
 
       - name: Audit custom-name grid captures and live VRAM snapshots
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         run: |
           export QA_OUTPUT="$RUNNER_TEMP/ruin-arm-name-entry-scenes"
           python - <<'PY'
@@ -1911,7 +2040,7 @@ jobs:
           PY
 
       - name: Audit opening dialogue, village NPC and dialogue follow-through captures
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         run: |
           python - <<'PY'
           import json
@@ -1961,13 +2090,13 @@ jobs:
           PY
 
       - name: Set up .NET 8 for Mesen2-Diz
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
 
       - name: Check out Mesen2-Diz v2.1.1g source for IPC startup audit
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         uses: actions/checkout@v4
         continue-on-error: true
         with:
@@ -1976,14 +2105,14 @@ jobs:
           path: mesen2-diz-source
 
       - name: Install Mesen2-Diz Linux GUI runtime dependencies
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         shell: bash
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb libSDL2-2.0-0 libfontconfig1 libfreetype6 libopenal1 unzip
 
       - name: Audit repeated BG tile IDs and find scene-wide safe clone slots
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         shell: bash
         run: |
           python private-project/nextgen/games/ruin-arm-zhTW/tools/audit_worldmap_scene_tile_reuse.py \
@@ -1994,7 +2123,7 @@ jobs:
             --out "$RUNNER_TEMP/worldmap-candidate-rom-derived-composite/worldmap-scene-tile-reuse-audit.json"
 
       - name: Validate Mesen2-Diz trace scripts
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         shell: bash
         run: |
           python -m py_compile \
@@ -2009,13 +2138,13 @@ jobs:
           bash -n .github/scripts/run_mesen2diz_ipc_probe.sh
 
       - name: Run Mesen2-Diz IPC and natural world-map flag trace
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') }}
         shell: bash
         run: |
           bash .github/scripts/run_mesen2diz_ipc_probe.sh
 
       - name: Build read-only world-map overview tile atlases
-        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && (always()) }}
+        if: ${{ !contains(github.event.head_commit.message, '[name-entry-focus-only]') && !contains(github.event.head_commit.message, '[name-entry-wram-diff-only]') && (always()) }}
         continue-on-error: true
         shell: bash
         run: |
