@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - ".github/dispatch-ruin-arm-runtime-qa"
+      - ".github/dispatch-ruin-arm-dbr7e-qa"
   workflow_dispatch:
     inputs:
       candidate_sha256:
@@ -27,9 +28,18 @@ permissions:
   contents: read
 
 jobs:
+  dbr7e-bg3-runtime:
+    # Reuse the approved caller workflow identity for Google Cloud OIDC.
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && contains(github.event.head_commit.message, 'DBR7E')
+    uses: ./.github/workflows/ruin-arm-dbr7e-runtime-qa.yml
+    permissions:
+      contents: read
+      id-token: write
+    secrets: inherit
+
   world-map-runtime-qa:
     # Google Cloud WIF is authorized only for the approved main-branch workflow identity.
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'push' || !contains(github.event.head_commit.message, 'DBR7E'))
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:
