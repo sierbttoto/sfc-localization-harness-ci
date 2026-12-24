@@ -356,7 +356,7 @@ jobs:
             echo "No Snes9x scene directory; preserving any available build and Mesen2-Diz evidence."
           fi
           cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-dbr7e-bg3-all-unlocked-visual-v1.json "private-project/$QA_DIR/snes9x/" 2>/dev/null || true
-          for evidence in mesen2-diz-ipc-probe.json mesen2-diz-name-entry-state-probe.json mesen2-diz-source-audit.json mesen2-diz-runtime.log; do
+          for evidence in mesen2-diz-ipc-probe.json mesen2-diz-name-entry-state-probe.json mesen2-diz-source-audit.json mesen2-diz-runtime.log mesen2-diz-launch-diagnostics.log; do
             if [ -s "$RUNNER_TEMP/$evidence" ]; then
               cp "$RUNNER_TEMP/$evidence" "private-project/$QA_DIR/"
             fi
@@ -400,5 +400,7 @@ jobs:
             "$RUNNER_TEMP/mesen2-diz-save-states"
           rm -f "$RUNNER_TEMP/mesen2-diz-worldmap-flag-trace.json" \
             "$RUNNER_TEMP/mesen2-diz-ipc-probe.json" \
-            "$RUNNER_TEMP/mesen2-diz-name-entry-state-probe.json"
+            "$RUNNER_TEMP/mesen2-diz-name-entry-state-probe.json" \
+            "$RUNNER_TEMP/mesen2-diz-launch-diagnostics.log" \
+            "$RUNNER_TEMP/mesen2-diz-runtime.log"
           echo "Temporary ROM, emulator, trace and savestate files removed after evidence export."
