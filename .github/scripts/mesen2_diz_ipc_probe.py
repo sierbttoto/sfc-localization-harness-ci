@@ -38,7 +38,7 @@ DMA_QUEUE_ROUTINE_PROBES = (
     },
     {
         "label": "dbr7e_map_resource_hook",
-        "cpu_address": "0x80462A",
+        "cpu_address": "0x80C62A",
         "rows": 24,
         "purpose": "read-only exact-PC decode of the DBR7E map-resource JSL hook and following bytes",
     },
