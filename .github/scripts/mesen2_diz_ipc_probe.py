@@ -103,6 +103,8 @@ NAME_ENTRY_ROUTINE_PROBES = (
 
 BASE_SHA256 = "5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364"
 CANDIDATE_SHA256 = "8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92"
+DBR7E_CANDIDATE_SHA256 = "4d2aa5c56882e08528ee8a85be9a4dc1ecdae517fc13e74bebdc3e76629c1f93"
+APPROVED_ROM_SHA256S = {BASE_SHA256, CANDIDATE_SHA256, DBR7E_CANDIDATE_SHA256}
 
 READ_ONLY_COMMANDS = {
     "getIpcInfo", "getStatus", "getRomInfo", "pause", "isPaused", "getAbsoluteAddress",
@@ -393,8 +395,8 @@ def main() -> int:
     actual_sha = sha256_file(args.rom)
     if actual_sha.lower() != args.expected_sha256.lower():
         raise SystemExit(f"ROM SHA-256 mismatch: {actual_sha}")
-    if actual_sha not in {BASE_SHA256, CANDIDATE_SHA256}:
-        raise SystemExit("ROM hash is not one of the two approved Ruin Arm inputs.")
+    if actual_sha.lower() not in APPROVED_ROM_SHA256S:
+        raise SystemExit("ROM hash is not one of the three approved Ruin Arm inputs.")
 
     report: dict[str, Any] = {
         "schema_version": 1,
