@@ -58,6 +58,12 @@ DMA_QUEUE_BUFFER_WATCH_RANGES = [
     {"start": "$7E0120", "end": "$7E021F", "ops": ["write"], "sampleRate": 1},
     {"start": "$800120", "end": "$80021F", "ops": ["write"], "sampleRate": 1},
 ]
+# Capture instruction fetches from the DBR7E map-resource loader and its wrapper.
+# This distinguishes "hook never called" from "hook called but descriptors not copied".
+MAP_RESOURCE_EXEC_WATCH_RANGES = [
+    {"start": "$80C620", "end": "$80C643", "ops": ["exec"], "sampleRate": 1},
+    {"start": "$80EB00", "end": "$80EB26", "ops": ["exec"], "sampleRate": 1},
+]
 PPU_LAYOUT_REGISTER_WINDOWS = (
     (0x2101, 0x2101),  # OBSEL: OBJ character base and sprite sizes
     (0x2107, 0x210C),  # BG1-4 tilemap base/size and BG1-4 character bases
@@ -86,8 +92,9 @@ DMA_VRAM_DATA_WATCH_RANGES = [
     {"start": "$002118", "end": "$002119", "ops": ["dmawrite"], "sampleRate": 1},
 ]
 ALL_WATCH_RANGES = (
-    FLAG_WATCH_RANGES + DMA_QUEUE_BUFFER_WATCH_RANGES + DMA_REGISTER_WATCH_RANGES
-    + DMA_VRAM_DATA_WATCH_RANGES + PPU_LAYOUT_REGISTER_WATCH_RANGES
+    FLAG_WATCH_RANGES + DMA_QUEUE_BUFFER_WATCH_RANGES + MAP_RESOURCE_EXEC_WATCH_RANGES
+    + DMA_REGISTER_WATCH_RANGES + DMA_VRAM_DATA_WATCH_RANGES
+    + PPU_LAYOUT_REGISTER_WATCH_RANGES
 )
 MEMORY_WATCH_RING_SIZE = 1 << 20
 MEMORY_WATCH_POLL_BATCH_SIZE = 4096
@@ -286,6 +293,45 @@ def select_dma_register_write_events(events: list[dict[str, Any]]) -> list[dict[
 
 def _normalize_op_type(value: Any) -> str:
     return str(value or "").strip().lower().replace("_", "")
+
+
+def select_map_resource_exec_events(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Keep instruction opcode/operand fetches inside the DBR7E loader and wrapper."""
+    selected: list[dict[str, Any]] = []
+    for event in events or []:
+        try:
+            address = parse_number(event.get("address", 0))
+        except (TypeError, ValueError):
+            continue
+        if address <= 0xFFFF or ((address >> 16) & 0xFF) != 0x80:
+            continue
+        offset = address & 0xFFFF
+        op_type = _normalize_op_type(event.get("opType"))
+        if op_type in {"execopcode", "execoperand"} and (
+            0xC620 <= offset <= 0xC643 or 0xEB00 <= offset <= 0xEB26
+        ):
+            selected.append(event)
+    return selected
+
+
+def summarize_map_resource_exec_events(events: list[dict[str, Any]]) -> dict[str, Any]:
+    """Summarize exact executed loader/wrapper CPU addresses without inferring call semantics."""
+    counts: dict[str, int] = {}
+    for event in events or []:
+        try:
+            address = parse_number(event.get("address", 0))
+        except (TypeError, ValueError):
+            continue
+        bank = (address >> 16) & 0xFF
+        offset = address & 0xFFFF
+        pc = "$%02X:%04X" % (bank, offset)
+        counts[pc] = counts.get(pc, 0) + 1
+    return {
+        "event_count": len(events or []),
+        "unique_pc_count": len(counts),
+        "pc_counts": dict(sorted(counts.items())),
+        "sample": (events or [])[:120],
+    }
 
 
 def select_vram_data_port_write_events(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -1301,6 +1347,8 @@ def main() -> int:
         report["ppu_layout_captures"] = runner.ppu_layout_captures
         report["wram_captures"] = runner.captures
         dma_queue_events = select_dma_queue_buffer_write_events(runner.events)
+        map_resource_exec_events = select_map_resource_exec_events(runner.events)
+        map_resource_exec_summary = summarize_map_resource_exec_events(map_resource_exec_events)
         dma_events = select_dma_register_write_events(runner.events)
         ppu_config_events = select_ppu_layout_register_write_events(runner.events)
         vram_data_events = select_vram_data_port_write_events(runner.events)
@@ -1311,6 +1359,8 @@ def main() -> int:
         report["memory_write_events"] = {
             "captured_event_count": len(runner.events),
             "dma_queue_buffer_write_event_count": len(dma_queue_events),
+            "map_resource_exec_event_count": len(map_resource_exec_events),
+            "map_resource_exec_unique_pc_count": map_resource_exec_summary["unique_pc_count"],
             "dma_register_event_count": len(dma_events),
             "ppu_layout_register_event_count": len(ppu_config_events),
             "vram_data_port_event_count": len(vram_data_events),
@@ -1325,11 +1375,14 @@ def main() -> int:
             "non_register_event_count": len(runner.events) - register_event_count,
             "raw_event_details_retained_once": True,
             "raw_event_details_fields": [
-                "dma_queue_buffer_write_events", "dma_register_write_events",
-                "ppu_layout_register_write_events", "vram_data_port_write_events",
+                "dma_queue_buffer_write_events", "map_resource_exec_events",
+                "dma_register_write_events", "ppu_layout_register_write_events",
+                "vram_data_port_write_events",
             ],
         }
         report["dma_queue_buffer_write_events"] = dma_queue_events
+        report["map_resource_exec_events"] = map_resource_exec_events
+        report["map_resource_exec_summary"] = map_resource_exec_summary
         report["dma_register_write_events"] = dma_events
         report["vram_data_port_write_events"] = vram_data_events
         report["vram_data_write_analysis"] = vram_data_analysis
@@ -1378,6 +1431,8 @@ def main() -> int:
             "ppu_layout_captures": len(runner.ppu_layout_captures),
             "memory_write_events": len(runner.events),
             "dma_queue_buffer_write_event_count": len(report["dma_queue_buffer_write_events"]),
+            "map_resource_exec_event_count": len(report["map_resource_exec_events"]),
+            "map_resource_exec_pc_counts": report["map_resource_exec_summary"]["pc_counts"],
             "dma_register_write_event_count": len(report["dma_register_write_events"]),
             "ppu_layout_register_write_event_count": len(report["ppu_layout_register_write_events"]),
             "vram_data_port_write_event_count": report["vram_data_write_analysis"]["vram_data_port_event_count"],
@@ -1407,19 +1462,25 @@ def main() -> int:
             report["ppu_layout_captures"] = runner.ppu_layout_captures
             report["wram_captures"] = runner.captures
             dma_queue_events = select_dma_queue_buffer_write_events(runner.events)
+            map_resource_exec_events = select_map_resource_exec_events(runner.events)
+            map_resource_exec_summary = summarize_map_resource_exec_events(map_resource_exec_events)
             dma_events = select_dma_register_write_events(runner.events)
             ppu_config_events = select_ppu_layout_register_write_events(runner.events)
             register_event_count = len(dma_events) + len(ppu_config_events)
             report["memory_write_events"] = {
                 "captured_event_count": len(runner.events),
                 "dma_queue_buffer_write_event_count": len(dma_queue_events),
+                "map_resource_exec_event_count": len(map_resource_exec_events),
+                "map_resource_exec_unique_pc_count": map_resource_exec_summary["unique_pc_count"],
                 "dma_register_event_count": len(dma_events),
                 "ppu_layout_register_event_count": len(ppu_config_events),
                 "non_register_event_count": len(runner.events) - register_event_count,
                 "raw_event_details_retained_once": True,
-                "raw_event_details_fields": ["dma_queue_buffer_write_events", "dma_register_write_events", "ppu_layout_register_write_events"],
+                "raw_event_details_fields": ["dma_queue_buffer_write_events", "map_resource_exec_events", "dma_register_write_events", "ppu_layout_register_write_events"],
             }
             report["dma_queue_buffer_write_events"] = dma_queue_events
+            report["map_resource_exec_events"] = map_resource_exec_events
+            report["map_resource_exec_summary"] = map_resource_exec_summary
             report["dma_register_write_events"] = dma_events
             report["ppu_layout_register_write_events"] = ppu_config_events
             report["flag_transitions"] = reconstruct_flag_transitions(
