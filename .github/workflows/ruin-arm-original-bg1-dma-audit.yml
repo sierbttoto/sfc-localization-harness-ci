@@ -238,6 +238,7 @@ jobs:
               "probe_status": report.get("probe_status", "no_trace_report"),
               "failure": report.get("failure"),
               "summary": report.get("summary", {}),
+              "dma0_launch_summary": report.get("dma0_launch_analysis", {}),
               "descriptor_table_reads": report.get("map_resource_descriptor_table_read_events", []),
               "map_resource_exec_pc_counts": report.get("map_resource_exec_summary", {}).get("pc_counts", {}),
               "dma_queue_writes": report.get("dma_queue_buffer_write_events", []),
