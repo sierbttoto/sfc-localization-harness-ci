@@ -356,6 +356,7 @@ jobs:
             echo "No Snes9x scene directory; preserving any available build and Mesen2-Diz evidence."
           fi
           cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-dbr7e-bg3-all-unlocked-visual-v1.json "private-project/$QA_DIR/snes9x/" 2>/dev/null || true
+          cp private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-dbr7e-natural-worldmap-dma-trace-v1.json "private-project/$QA_DIR/snes9x/" 2>/dev/null || true
           for evidence in mesen2-diz-ipc-probe.json mesen2-diz-name-entry-state-probe.json mesen2-diz-source-audit.json mesen2-diz-runtime.log mesen2-diz-launch-diagnostics.log; do
             if [ -s "$RUNNER_TEMP/$evidence" ]; then
               cp "$RUNNER_TEMP/$evidence" "private-project/$QA_DIR/"
