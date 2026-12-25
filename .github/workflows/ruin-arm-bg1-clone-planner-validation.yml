@@ -1,0 +1,67 @@
+name: Ruin Arm BG1 Clone Planner Validation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/dispatch-ruin-arm-bg1-clone-planner"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bg1-clone-planner:
+    name: BG1 clone planner tests (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - name: Check out public CI runner
+        uses: actions/checkout@v4
+
+      - name: Require private Harness read token
+        shell: bash
+        env:
+          PRIVATE_REPO_READ_TOKEN: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN }}
+        run: |
+          set +x
+          if [ -z "$PRIVATE_REPO_READ_TOKEN" ]; then
+            echo "::error::Missing private Harness token."
+            exit 1
+          fi
+          echo "::add-mask::$PRIVATE_REPO_READ_TOKEN"
+
+      - name: Check out exact private BG1 planner branch
+        uses: actions/checkout@v4
+        with:
+          repository: sierbttoto/sfc-localization-harness
+          ref: fix/ruin-arm-clone-payload-bounds-2026-12-23
+          token: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN }}
+          path: private-project
+          persist-credentials: false
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install private NextGen test dependencies
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e "private-project/nextgen[dev]"
+
+      - name: Run BG1 tile reuse and 133-tile clone planner tests
+        shell: bash
+        run: |
+          python -m pytest -q private-project/nextgen/tests/test_ruin_arm_scene_tile_reuse.py
+
+      - name: Report tested private source revision
+        shell: bash
+        run: |
+          git -C private-project rev-parse HEAD
+          git -C private-project status --short
