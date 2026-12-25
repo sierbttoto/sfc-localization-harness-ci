@@ -57,6 +57,8 @@ jobs:
 
       - name: Run BG1 tile reuse and 133-tile clone planner tests
         shell: bash
+        env:
+          PYTHONPATH: private-project/nextgen/games/ruin-arm-zhTW/tools
         run: |
           python -m pytest -q private-project/nextgen/tests/test_ruin_arm_scene_tile_reuse.py
 
