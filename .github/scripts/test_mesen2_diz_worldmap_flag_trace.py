@@ -19,6 +19,10 @@ TraceRunner = MODULE.TraceRunner
 select_vram_data_port_write_events = MODULE.select_vram_data_port_write_events
 select_dma_queue_buffer_write_events = MODULE.select_dma_queue_buffer_write_events
 select_map_resource_exec_events = MODULE.select_map_resource_exec_events
+select_dma_queue_buffer_read_events = MODULE.select_dma_queue_buffer_read_events
+select_map_resource_data_read_events = MODULE.select_map_resource_data_read_events
+select_resource_interval_access_events = MODULE.select_resource_interval_access_events
+reconstruct_channel0_dma_launches = MODULE.reconstruct_channel0_dma_launches
 reconstruct_vram_data_write_analysis = MODULE.reconstruct_vram_data_write_analysis
 
 
@@ -115,6 +119,128 @@ class FakeIpcClient:
         return {"success": True, "data": data}
 
 
+class OriginalBg1AuditTests(unittest.TestCase):
+    def test_channel0_dma_launch_reconstruction_reports_source_vram_and_length(self) -> None:
+        events = [
+            {"address": "$002115", "value": "80", "opType": "Write", "masterClock": 1},
+            {"address": "$002116", "value": "00", "opType": "Write", "masterClock": 2},
+            {"address": "$002117", "value": "3C", "opType": "Write", "masterClock": 3},
+            {"address": "$004300", "value": "01", "opType": "Write", "masterClock": 4},
+            {"address": "$004301", "value": "18", "opType": "Write", "masterClock": 5},
+            {"address": "$004302", "value": "00", "opType": "Write", "masterClock": 6},
+            {"address": "$004303", "value": "18", "opType": "Write", "masterClock": 7},
+            {"address": "$004304", "value": "7F", "opType": "Write", "masterClock": 8},
+            {"address": "$004305", "value": "00", "opType": "Write", "masterClock": 9},
+            {"address": "$004306", "value": "0C", "opType": "Write", "masterClock": 10},
+            {"address": "$00420B", "value": "01", "opType": "Write", "masterClock": 11,
+             "frame_after_step_chunk": 120, "scene": "natural_world_map_open"},
+        ]
+        result = reconstruct_channel0_dma_launches(events)
+        self.assertEqual(result["channel0_launch_count"], 1)
+        self.assertEqual(result["channel0_vram_data_launch_count"], 1)
+        launch = result["launches"][0]
+        self.assertEqual(launch["source_address"], "$7F1800")
+        self.assertEqual(launch["source_bank"], 0x7F)
+        self.assertEqual(launch["bbus_port"], "$2118")
+        self.assertEqual(launch["vmain"], 0x80)
+        self.assertEqual(launch["vmadd_word"], 0x3C00)
+        self.assertEqual(launch["remapped_vmadd_word"], 0x3C00)
+        self.assertEqual(launch["vram_start_byte"], "0x7800")
+        self.assertEqual(launch["length_bytes"], 0x0C00)
+        self.assertEqual(launch["scene"], "natural_world_map_open")
+
+    def test_channel0_dma_launch_reconstruction_handles_alternate_bank_and_second_vram_range(self) -> None:
+        events = [
+            {"address": "$2115", "value": "80", "opType": "Write"},
+            {"address": "$2116", "value": "C0", "opType": "Write"},
+            {"address": "$2117", "value": "34", "opType": "Write"},
+            {"address": "$4300", "value": "01", "opType": "Write"},
+            {"address": "$4301", "value": "18", "opType": "Write"},
+            {"address": "$4302", "value": "80", "opType": "Write"},
+            {"address": "$4303", "value": "81", "opType": "Write"},
+            {"address": "$4304", "value": "7E", "opType": "Write"},
+            {"address": "$4305", "value": "80", "opType": "Write"},
+            {"address": "$4306", "value": "06", "opType": "Write"},
+            {"address": "$420B", "value": "01", "opType": "Write"},
+        ]
+        launch = reconstruct_channel0_dma_launches(events)["launches"][0]
+        self.assertEqual(launch["source_address"], "$7E8180")
+        self.assertEqual(launch["bbus_port"], "$2118")
+        self.assertEqual(launch["vmadd_word"], 0x34C0)
+        self.assertEqual(launch["vram_start_byte"], "0x6980")
+        self.assertEqual(launch["length_bytes"], 0x0680)
+
+    def test_original_bg1_audit_watch_ranges_cover_descriptor_tables_queue_and_appended_wram(self) -> None:
+        ranges = MODULE.ALL_WATCH_RANGES
+        self.assertIn(
+            {"start": "$00C4E0", "end": "$00C520", "ops": ["read"], "sampleRate": 1},
+            ranges,
+        )
+        self.assertIn(
+            {"start": "$7F35A8", "end": "$7F4647",
+             "ops": ["read", "write", "dmaread", "dmawrite"], "sampleRate": 1},
+            ranges,
+        )
+        self.assertIn(
+            {"start": "$7F2BB0", "end": "$7F35A7",
+             "ops": ["read", "write", "dmaread", "dmawrite"], "sampleRate": 1},
+            ranges,
+        )
+        self.assertIn(
+            {"start": "$7E0120", "end": "$7E021F", "ops": ["read"], "sampleRate": 1},
+            ranges,
+        )
+        self.assertIn(
+            {"start": "$008F01", "end": "$00900D",
+             "ops": ["exec", "execoperand"], "sampleRate": 1},
+            ranges,
+        )
+        self.assertIn("$7F35A8", MODULE.ALLOWED_WRAM_ADDRESSES)
+        self.assertIn("$7F2BB0", MODULE.ALLOWED_WRAM_ADDRESSES)
+
+    def test_queue_read_selector_keeps_only_descriptor_queue_reads(self) -> None:
+        events = [
+            {"address": "$7E0120", "opType": "Read"},
+            {"address": "$800121", "opType": "Read"},
+            {"address": "$7E021F", "opType": "Read"},
+            {"address": "$7E0220", "opType": "Read"},
+            {"address": "$7E0120", "opType": "Write"},
+            {"address": "$004300", "opType": "Read"},
+        ]
+        self.assertEqual(
+            [item["address"] for item in select_dma_queue_buffer_read_events(events)],
+            ["$7E0120", "$800121", "$7E021F"],
+        )
+
+    def test_map_descriptor_table_read_selector_captures_c501_and_c50b_area(self) -> None:
+        events = [
+            {"address": "$80C4F7", "opType": "Read"},
+            {"address": "$80C501", "opType": "Read"},
+            {"address": "$80C50B", "opType": "Read"},
+            {"address": "$80C521", "opType": "Read"},
+            {"address": "$80C501", "opType": "ExecOpCode"},
+            {"address": "$7FC501", "opType": "Read"},
+        ]
+        self.assertEqual(
+            [item["address"] for item in select_map_resource_data_read_events(events)],
+            ["$80C4F7", "$80C501", "$80C50B"],
+        )
+
+    def test_resource_interval_access_selector_requires_bank7f_and_exact_bounds(self) -> None:
+        events = [
+            {"address": "$7F35A8", "opType": "Write"},
+            {"address": "$7F4647", "opType": "DmaRead"},
+            {"address": "$7F4648", "opType": "Write"},
+            {"address": "$7E35A8", "opType": "Read"},
+            {"address": "$7F35A7", "opType": "Read"},
+            {"address": "$7F3788", "opType": "Read"},
+        ]
+        selected = select_resource_interval_access_events(events, 0x35A8, 0x4647)
+        self.assertEqual(
+            [(item["address"], item["opType"]) for item in selected],
+            [("$7F35A8", "Write"), ("$7F4647", "DmaRead"), ("$7F3788", "Read")],
+        )
+
 class MesenFrameSynchronizationTests(unittest.TestCase):
     def test_memory_watch_ring_validation_accepts_actual_ipc_data_shape(self) -> None:
         response = {"success": True, "data": {"size": 1 << 20}}
@@ -207,6 +333,7 @@ class MesenFrameSynchronizationTests(unittest.TestCase):
             {"start": "$00C4E0", "end": "$00C643", "ops": ["exec", "execoperand"], "sampleRate": 1},
             {"start": "$00C860", "end": "$00C87F", "ops": ["exec", "execoperand"], "sampleRate": 1},
             {"start": "$00EB00", "end": "$00EB26", "ops": ["exec", "execoperand"], "sampleRate": 1},
+            {"start": "$008F01", "end": "$00900D", "ops": ["exec", "execoperand"], "sampleRate": 1},
         ]
         for item in expected:
             self.assertIn(item, MODULE.MAP_RESOURCE_EXEC_WATCH_RANGES)
@@ -222,6 +349,8 @@ class MesenFrameSynchronizationTests(unittest.TestCase):
             {"address": "$00EB00", "opType": "ExecOpCode"},
             {"address": "$80C644", "opType": "ExecOpCode"},
             {"address": "$80C87F", "opType": "ExecOpCode"},
+            {"address": "$808F01", "opType": "ExecOpCode"},
+            {"address": "$80900D", "opType": "ExecOperand"},
             {"address": "$7EC620", "opType": "ExecOpCode"},
             {"address": "$80C620", "opType": "Write"},
             {"address": "$80EB27", "opType": "ExecOpCode"},
@@ -230,7 +359,7 @@ class MesenFrameSynchronizationTests(unittest.TestCase):
         self.assertEqual([item["address"] for item in selected], [
             "$80C620", "$80C62A", "$80EB00",
             "$00C501", "$80C860", "$00EB00",
-            "$80C87F", "$7EC620",
+            "$80C87F", "$808F01", "$80900D", "$7EC620",
         ])
 
     def test_map_resource_exec_summary_counts_exact_cpu_addresses(self) -> None:
@@ -496,6 +625,12 @@ class MesenFrameSynchronizationTests(unittest.TestCase):
         self.assertEqual(capture["resource_source_buffer_readback"]["address"], "$7F1E00")
         self.assertEqual(capture["resource_source_buffer_readback"]["length"], 0x100)
         self.assertEqual(len(capture["resource_source_buffer_readback"]["hex"]), 0x200)
+        self.assertEqual(capture["original_resource_tail_readback"]["address"], "$7F2BB0")
+        self.assertEqual(capture["original_resource_tail_readback"]["length"], 0x0DF8)
+        self.assertEqual(capture["proposed_append_buffer_readback"]["address"], "$7F35A8")
+        self.assertEqual(capture["proposed_append_buffer_readback"]["length"], 0x10A0)
+        self.assertEqual(capture["proposed_append_buffer_readback"]["end_inclusive"], "$7F4647")
+        self.assertEqual(len(capture["proposed_append_buffer_readback"]["hex"]), 0x2140)
         self.assertEqual(capture["vram_word_count"], 32768)
         self.assertEqual(len(capture["vram_bytes"]), 65536)
         self.assertEqual(len(capture["oam_state"]["raw"]), 544)
