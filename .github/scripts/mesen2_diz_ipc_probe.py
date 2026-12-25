@@ -17,6 +17,39 @@ NAME_ENTRY_STATE_JUMP_TABLE_ADDRESS = "0x829612"
 NAME_ENTRY_STATE_JUMP_TABLE_EXPECTED = (
     "0x82961A", "0x829694", "0x8296DD", "0x828547",
 )
+DMA_QUEUE_ROUTINE_PROBES = (
+    {
+        "label": "dma_queue_slot_allocator",
+        "cpu_address": "0x8089D6",
+        "rows": 40,
+        "purpose": "read-only exact-PC decode of queue slot allocation, capacity, wrap and full behavior",
+    },
+    {
+        "label": "dma_descriptor_enqueue_helper",
+        "cpu_address": "0x80C860",
+        "rows": 64,
+        "purpose": "read-only exact-PC decode of zero-terminated descriptor copy into $7E:0120 queue",
+    },
+    {
+        "label": "dma_descriptor_queue_consumer",
+        "cpu_address": "0x8086C0",
+        "rows": 64,
+        "purpose": "read-only exact-PC decode of DMA channel 0 descriptor execution",
+    },
+    {
+        "label": "dbr7e_map_resource_hook",
+        "cpu_address": "0x80462A",
+        "rows": 24,
+        "purpose": "read-only exact-PC decode of the DBR7E map-resource JSL hook and following bytes",
+    },
+    {
+        "label": "map_resource_loader",
+        "cpu_address": "0x80C620",
+        "rows": 48,
+        "purpose": "read-only exact-PC decode of decompressed map resource loader and descriptor list selection",
+    },
+)
+
 NAME_ENTRY_ROUTINE_PROBES = (
     {
         "label": "name_entry_grid_entry_primary_boundary",
@@ -610,6 +643,63 @@ def main() -> int:
                 "M/X register width at these entries has not been captured, so immediate operands "
                 "and branch alignment must not be interpreted as final 65816 semantics. "
                 "The state pointer table is a candidate structural map, not proof of LEFT/RIGHT/SELECT dispatch."
+            ),
+        }
+
+        # Exact-PC, read-only probes for the map DMA descriptor queue.
+        # These establish instruction bytes only; queue capacity and runtime
+        # execution still require control-flow/event evidence.
+        report["dma_queue_routine_disassembly"] = []
+        for probe in DMA_QUEUE_ROUTINE_PROBES:
+            cpu_address = probe["cpu_address"]
+            mapping = record(
+                client, "getAbsoluteAddress",
+                address=cpu_address, memoryType="SnesMemory",
+            )
+            report["commands"].append(mapping)
+            report["safety"]["commands_sent"].append("getAbsoluteAddress")
+            mapped_address = None
+            if mapping.get("ok"):
+                mapped_address = mapping["response"].get("data", {}).get("address")
+            item: dict[str, Any] = {
+                **probe,
+                "mapping_ok": bool(mapped_address),
+                "absolute_rom_address": mapped_address,
+                "disassembly_address_space": "Snes CPU bus address",
+            }
+            if mapped_address:
+                dis = record(
+                    client, "getDisassembly",
+                    cpuType="Snes", address=cpu_address, rows=int(probe["rows"]),
+                )
+                verification = verify_disassembly_target(cpu_address, dis)
+                item["ipc_ok"] = bool(dis.get("ok"))
+                item["verified"] = bool(verification["verified"])
+                item["disassembly_verification"] = verification
+                item["disassembly"] = dis.get("response", {}).get("data", [])
+                report["commands"].append(dis)
+                report["safety"]["commands_sent"].append("getDisassembly")
+            else:
+                item["ipc_ok"] = False
+                item["verified"] = False
+                item["disassembly"] = []
+                item["disassembly_verification"] = {
+                    "verified": False,
+                    "reason": "cpu_address_did_not_map_to_rom",
+                    "requested_cpu_address": cpu_address,
+                }
+            report["dma_queue_routine_disassembly"].append(item)
+
+        report["dma_queue_routine_disassembly_summary"] = {
+            "expected_routine_count": len(DMA_QUEUE_ROUTINE_PROBES),
+            "mapping_count": sum(1 for item in report["dma_queue_routine_disassembly"] if item["mapping_ok"]),
+            "exact_pc_decoded_count": sum(1 for item in report["dma_queue_routine_disassembly"] if item["verified"]),
+            "queue_capacity_semantics_proven": False,
+            "runtime_descriptor_enqueue_proven": False,
+            "semantic_note": (
+                "The probe captures exact instruction bytes and mapping for the DBR7E hook, "
+                "LZSS loader, descriptor enqueuer, queue allocator and DMA consumer. "
+                "It does not infer runtime execution or queue capacity from static disassembly."
             ),
         }
 
