@@ -17,6 +17,7 @@ MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
 TraceRunner = MODULE.TraceRunner
 select_vram_data_port_write_events = MODULE.select_vram_data_port_write_events
+select_dma_queue_buffer_write_events = MODULE.select_dma_queue_buffer_write_events
 reconstruct_vram_data_write_analysis = MODULE.reconstruct_vram_data_write_analysis
 
 
@@ -172,6 +173,33 @@ class MesenFrameSynchronizationTests(unittest.TestCase):
             "Numeric overlap alone is not a glyph match",
             MODULE.select_translated_cjk_font_numeric_oam_matches.__doc__,
         )
+
+
+    def test_dma_queue_buffer_watches_cover_bank_7e_and_bank_80_mirrors(self) -> None:
+        ranges = MODULE.DMA_QUEUE_BUFFER_WATCH_RANGES
+        self.assertIn(
+            {"start": "$7E0120", "end": "$7E021F", "ops": ["write"], "sampleRate": 1},
+            ranges,
+        )
+        self.assertIn(
+            {"start": "$800120", "end": "$80021F", "ops": ["write"], "sampleRate": 1},
+            ranges,
+        )
+        self.assertTrue(all(item in MODULE.ALL_WATCH_RANGES for item in ranges))
+
+    def test_dma_queue_buffer_filter_keeps_only_writes_in_queue_window(self) -> None:
+        events = [
+            {"address": "$7E0120", "value": "80", "opType": "Write"},
+            {"address": "$800121", "value": "E8", "opType": "Write"},
+            {"address": "$7E021F", "value": "00", "opType": "Write"},
+            {"address": "$7E0220", "value": "AA", "opType": "Write"},
+            {"address": "$7E0120", "value": "80", "opType": "Read"},
+            {"address": "$004300", "value": "01", "opType": "Write"},
+        ]
+        selected = select_dma_queue_buffer_write_events(events)
+        self.assertEqual([item["address"] for item in selected], [
+            "$7E0120", "$800121", "$7E021F",
+        ])
 
     def test_dma_register_watch_ranges_cover_launch_channel_vram_address_and_data(self) -> None:
         ranges = MODULE.ALL_WATCH_RANGES
