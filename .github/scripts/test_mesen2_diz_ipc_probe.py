@@ -6,8 +6,8 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from mesen2_diz_ipc_probe import (  # noqa: E402
-    IpcTransport, NAME_ENTRY_ROUTINE_PROBES, NAME_ENTRY_STATE_JUMP_TABLE_EXPECTED,
-    parse_cpu_address, verify_disassembly_target,
+    DMA_QUEUE_ROUTINE_PROBES, IpcTransport, NAME_ENTRY_ROUTINE_PROBES,
+    NAME_ENTRY_STATE_JUMP_TABLE_EXPECTED, parse_cpu_address, verify_disassembly_target,
 )
 
 
@@ -205,4 +205,18 @@ def test_ipc_transport_sets_socket_timeout_and_bounds_unresponsive_reader():
     transport.close()
     stream.close.assert_called_once()
     fake_socket.close.assert_called_once()
+
+
+def test_dma_queue_routine_probe_inventory_targets_exact_read_only_entry_points():
+    expected = {
+        "dma_queue_slot_allocator": "0x8089D6",
+        "dma_descriptor_enqueue_helper": "0x80C860",
+        "dma_descriptor_queue_consumer": "0x8086C0",
+        "dbr7e_map_resource_hook": "0x80462A",
+        "map_resource_loader": "0x80C620",
+    }
+    actual = {item["label"]: item["cpu_address"] for item in DMA_QUEUE_ROUTINE_PROBES}
+    assert actual == expected
+    assert len({item["cpu_address"] for item in DMA_QUEUE_ROUTINE_PROBES}) == len(expected)
+    assert all(item["rows"] > 0 and item["purpose"] for item in DMA_QUEUE_ROUTINE_PROBES)
 
