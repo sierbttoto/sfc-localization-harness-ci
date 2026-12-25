@@ -1,2 +1,2 @@
-Validate the private Ruin Arm BG1 133-tile clone planner branch fix/ruin-arm-clone-payload-bounds-2026-12-23 with Python 3.11, 3.12, and 3.13; set PYTHONPATH to the game's tools directory.
+Validate private Ruin Arm BG1 clone planner branch fix/ruin-arm-clone-payload-bounds-2026-12-23. PYTHONPATH includes the game's tools directory so snes9x_state imports correctly.
 Dispatch revision: 2
