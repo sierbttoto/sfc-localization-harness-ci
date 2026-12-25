@@ -513,17 +513,17 @@ def reconstruct_channel0_dma_launches(events: list[dict[str, Any]]) -> dict[str,
                     "channel": 0,
                     "dmap": dmap,
                     "bbad": bbad,
-                    "bbus_port": None if bbus_port is None else f"${ bbus_port:04X }".replace(" ", ""),
+                    "bbus_port": None if bbus_port is None else f"${bbus_port:04X}",
                     "a1t": a1t,
                     "a1b": a1b,
-                    "source_address": None if source is None else f"${ source:06X }".replace(" ", ""),
+                    "source_address": None if source is None else f"${source:06X}",
                     "source_bank": a1b,
                     "das_register": das,
                     "length_bytes": length,
                     "vmain": vmain,
                     "vmadd_word": vmadd,
                     "remapped_vmadd_word": remapped_vmadd,
-                    "vram_start_byte": None if remapped_vmadd is None else f"0x{ (remapped_vmadd * 2):04X }".replace(" ", ""),
+                    "vram_start_byte": None if remapped_vmadd is None else f"0x{(remapped_vmadd * 2):04X}",
                     "destination_kind": (
                         "VRAM data port" if bbad in {0x18, 0x19}
                         else "non-VRAM or other B-bus destination"
@@ -534,7 +534,7 @@ def reconstruct_channel0_dma_launches(events: list[dict[str, Any]]) -> dict[str,
     destination_port_counts: dict[str, int] = {}
     for item in launches:
         if item.get("source_bank") is not None:
-            bank = f"${ int(item['source_bank']):02X }".replace(" ", "")
+            bank = f"${int(item['source_bank']):02X}"
             source_bank_counts[bank] = source_bank_counts.get(bank, 0) + 1
         if item.get("bbus_port") is not None:
             port = str(item["bbus_port"])
