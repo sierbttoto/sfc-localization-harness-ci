@@ -22,6 +22,7 @@ select_map_resource_exec_events = MODULE.select_map_resource_exec_events
 select_dma_queue_buffer_read_events = MODULE.select_dma_queue_buffer_read_events
 select_map_resource_data_read_events = MODULE.select_map_resource_data_read_events
 select_resource_interval_access_events = MODULE.select_resource_interval_access_events
+reconstruct_channel0_dma_launches = MODULE.reconstruct_channel0_dma_launches
 reconstruct_vram_data_write_analysis = MODULE.reconstruct_vram_data_write_analysis
 
 
@@ -119,6 +120,56 @@ class FakeIpcClient:
 
 
 class OriginalBg1AuditTests(unittest.TestCase):
+    def test_channel0_dma_launch_reconstruction_reports_source_vram_and_length(self) -> None:
+        events = [
+            {"address": "$002115", "value": "80", "opType": "Write", "masterClock": 1},
+            {"address": "$002116", "value": "00", "opType": "Write", "masterClock": 2},
+            {"address": "$002117", "value": "3C", "opType": "Write", "masterClock": 3},
+            {"address": "$004300", "value": "01", "opType": "Write", "masterClock": 4},
+            {"address": "$004301", "value": "18", "opType": "Write", "masterClock": 5},
+            {"address": "$004302", "value": "00", "opType": "Write", "masterClock": 6},
+            {"address": "$004303", "value": "18", "opType": "Write", "masterClock": 7},
+            {"address": "$004304", "value": "7F", "opType": "Write", "masterClock": 8},
+            {"address": "$004305", "value": "00", "opType": "Write", "masterClock": 9},
+            {"address": "$004306", "value": "0C", "opType": "Write", "masterClock": 10},
+            {"address": "$00420B", "value": "01", "opType": "Write", "masterClock": 11,
+             "frame_after_step_chunk": 120, "scene": "natural_world_map_open"},
+        ]
+        result = reconstruct_channel0_dma_launches(events)
+        self.assertEqual(result["channel0_launch_count"], 1)
+        self.assertEqual(result["channel0_vram_data_launch_count"], 1)
+        launch = result["launches"][0]
+        self.assertEqual(launch["source_address"], "$7F1800")
+        self.assertEqual(launch["source_bank"], 0x7F)
+        self.assertEqual(launch["bbus_port"], "$2118")
+        self.assertEqual(launch["vmain"], 0x80)
+        self.assertEqual(launch["vmadd_word"], 0x3C00)
+        self.assertEqual(launch["remapped_vmadd_word"], 0x3C00)
+        self.assertEqual(launch["vram_start_byte"], "0x7800")
+        self.assertEqual(launch["length_bytes"], 0x0C00)
+        self.assertEqual(launch["scene"], "natural_world_map_open")
+
+    def test_channel0_dma_launch_reconstruction_handles_alternate_bank_and_second_vram_range(self) -> None:
+        events = [
+            {"address": "$2115", "value": "80", "opType": "Write"},
+            {"address": "$2116", "value": "C0", "opType": "Write"},
+            {"address": "$2117", "value": "34", "opType": "Write"},
+            {"address": "$4300", "value": "01", "opType": "Write"},
+            {"address": "$4301", "value": "18", "opType": "Write"},
+            {"address": "$4302", "value": "80", "opType": "Write"},
+            {"address": "$4303", "value": "81", "opType": "Write"},
+            {"address": "$4304", "value": "7E", "opType": "Write"},
+            {"address": "$4305", "value": "80", "opType": "Write"},
+            {"address": "$4306", "value": "06", "opType": "Write"},
+            {"address": "$420B", "value": "01", "opType": "Write"},
+        ]
+        launch = reconstruct_channel0_dma_launches(events)["launches"][0]
+        self.assertEqual(launch["source_address"], "$7E8180")
+        self.assertEqual(launch["bbus_port"], "$2118")
+        self.assertEqual(launch["vmadd_word"], 0x34C0)
+        self.assertEqual(launch["vram_start_byte"], "0x6980")
+        self.assertEqual(launch["length_bytes"], 0x0680)
+
     def test_original_bg1_audit_watch_ranges_cover_descriptor_tables_queue_and_appended_wram(self) -> None:
         ranges = MODULE.ALL_WATCH_RANGES
         self.assertIn(
