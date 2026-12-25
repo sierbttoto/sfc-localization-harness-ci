@@ -61,7 +61,11 @@ DMA_QUEUE_BUFFER_WATCH_RANGES = [
 # Capture instruction fetches from the DBR7E map-resource loader and its wrapper.
 # This distinguishes "hook never called" from "hook called but descriptors not copied".
 MAP_RESOURCE_EXEC_WATCH_RANGES = [
+    # LoROM upper-bank addresses and their low-bank mirrors must both be watched:
+    # v1 memory-watch events do not include a resolved physical ROM address.
+    {"start": "$00C620", "end": "$00C643", "ops": ["exec"], "sampleRate": 1},
     {"start": "$80C620", "end": "$80C643", "ops": ["exec"], "sampleRate": 1},
+    {"start": "$00EB00", "end": "$00EB26", "ops": ["exec"], "sampleRate": 1},
     {"start": "$80EB00", "end": "$80EB26", "ops": ["exec"], "sampleRate": 1},
 ]
 PPU_LAYOUT_REGISTER_WINDOWS = (
@@ -303,7 +307,8 @@ def select_map_resource_exec_events(events: list[dict[str, Any]]) -> list[dict[s
             address = parse_number(event.get("address", 0))
         except (TypeError, ValueError):
             continue
-        if address <= 0xFFFF or ((address >> 16) & 0xFF) != 0x80:
+        bank = (address >> 16) & 0xFF if address > 0xFFFF else 0
+        if bank not in {0x00, 0x80}:
             continue
         offset = address & 0xFFFF
         op_type = _normalize_op_type(event.get("opType"))
