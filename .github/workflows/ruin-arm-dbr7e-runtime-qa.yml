@@ -277,7 +277,7 @@ jobs:
           MESEN2_DIZ_EXPECTED_SHA256: 4d2aa5c56882e08528ee8a85be9a4dc1ecdae517fc13e74bebdc3e76629c1f93
           MESEN2_DIZ_SCENARIO_PATH: private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-dbr7e-natural-worldmap-dma-trace-v1.json
           MESEN2_DIZ_SKIP_NAME_ENTRY_PROBE: "1"
-          MESEN2_DIZ_FRAME_CHUNK: "60"
+          MESEN2_DIZ_FRAME_CHUNK: "300"
           MESEN2_DIZ_TRACE_TIMEOUT_SECONDS: "900"
         run: |
           set -euo pipefail
