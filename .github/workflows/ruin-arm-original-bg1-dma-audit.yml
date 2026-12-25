@@ -304,7 +304,7 @@ jobs:
           echo "::add-mask::$PRIVATE_REPO_WRITE_TOKEN"
           dest="projects/ruin-arm/qa_runs/${{ github.run_id }}-original-rom-bg1-dma-audit"
           mkdir -p "private-evidence/$dest"
-          for file in ruin-arm-original-bg1-dma-audit-summary.json mesen2-diz-ipc-probe.json mesen2-diz-source-audit.json mesen2-diz-launch-diagnostics.log mesen2-diz-runtime.log ruin-arm-original-rom-natural-worldmap-trace.json; do
+          for file in ruin-arm-original-bg1-dma-audit-summary.json mesen2-diz-ipc-probe.json mesen2-diz-source-audit.json mesen2-diz-launch-diagnostics.log mesen2-diz-runtime.log; do
             src="$RUNNER_TEMP/$file"
             if [ -s "$src" ]; then cp "$src" "private-evidence/$dest/"; fi
           done
