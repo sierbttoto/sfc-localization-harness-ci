@@ -17,6 +17,8 @@ from pathlib import Path
 from typing import Any
 
 APPROVED_CANDIDATE = "8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92"
+DBR7E_CANDIDATE = "4d2aa5c56882e08528ee8a85be9a4dc1ecdae517fc13e74bebdc3e76629c1f93"
+APPROVED_CANDIDATES = {APPROVED_CANDIDATE, DBR7E_CANDIDATE}
 APPROVED_BASE = "5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364"
 
 ALLOWED_COMMANDS = {
@@ -1146,8 +1148,8 @@ def main() -> int:
     actual_sha = sha256_file(args.rom)
     if actual_sha.lower() != args.expected_sha256.lower():
         raise SystemExit(f"ROM SHA-256 mismatch: {actual_sha}")
-    if actual_sha != APPROVED_CANDIDATE:
-        raise SystemExit("Natural world-map trace is restricted to the approved combined candidate ROM.")
+    if actual_sha.lower() not in APPROVED_CANDIDATES:
+        raise SystemExit("Natural world-map trace is restricted to the two approved combined candidate ROMs.")
     sandbox = args.save_data_sandbox.resolve()
     runner_temp = Path(os.environ.get("RUNNER_TEMP", "")).resolve()
     if not runner_temp.is_dir() or not sandbox.is_relative_to(runner_temp):
