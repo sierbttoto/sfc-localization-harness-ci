@@ -118,6 +118,7 @@ class FakeIpcClient:
         return {"success": True, "data": data}
 
 
+class OriginalBg1AuditTests(unittest.TestCase):
     def test_original_bg1_audit_watch_ranges_cover_descriptor_tables_queue_and_appended_wram(self) -> None:
         ranges = MODULE.ALL_WATCH_RANGES
         self.assertIn(
