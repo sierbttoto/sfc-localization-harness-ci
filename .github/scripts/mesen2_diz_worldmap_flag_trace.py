@@ -58,15 +58,14 @@ DMA_QUEUE_BUFFER_WATCH_RANGES = [
     {"start": "$7E0120", "end": "$7E021F", "ops": ["write"], "sampleRate": 1},
     {"start": "$800120", "end": "$80021F", "ops": ["write"], "sampleRate": 1},
 ]
-# Capture instruction fetches from the DBR7E map-resource loader and its wrapper.
-# This distinguishes "hook never called" from "hook called but descriptors not copied".
+# Capture instruction fetches from both the original BG1 resource-loader path,
+# the DMA queue enqueuer, and the experimental DBR7E loader/wrapper.
+# 16-bit offsets deliberately match across LoROM bank mirrors; event addresses
+# retain the actual CPU bank for the final PC histogram.
 MAP_RESOURCE_EXEC_WATCH_RANGES = [
-    # LoROM upper-bank addresses and their low-bank mirrors must both be watched:
-    # v1 memory-watch events do not include a resolved physical ROM address.
-    {"start": "$00C620", "end": "$00C643", "ops": ["exec"], "sampleRate": 1},
-    {"start": "$80C620", "end": "$80C643", "ops": ["exec"], "sampleRate": 1},
-    {"start": "$00EB00", "end": "$00EB26", "ops": ["exec"], "sampleRate": 1},
-    {"start": "$80EB00", "end": "$80EB26", "ops": ["exec"], "sampleRate": 1},
+    {"start": "$00C4E0", "end": "$00C643", "ops": ["exec", "execoperand"], "sampleRate": 1},
+    {"start": "$00C860", "end": "$00C87F", "ops": ["exec", "execoperand"], "sampleRate": 1},
+    {"start": "$00EB00", "end": "$00EB26", "ops": ["exec", "execoperand"], "sampleRate": 1},
 ]
 PPU_LAYOUT_REGISTER_WINDOWS = (
     (0x2101, 0x2101),  # OBSEL: OBJ character base and sprite sizes
@@ -307,13 +306,12 @@ def select_map_resource_exec_events(events: list[dict[str, Any]]) -> list[dict[s
             address = parse_number(event.get("address", 0))
         except (TypeError, ValueError):
             continue
-        bank = (address >> 16) & 0xFF if address > 0xFFFF else 0
-        if bank not in {0x00, 0x80}:
-            continue
         offset = address & 0xFFFF
         op_type = _normalize_op_type(event.get("opType"))
         if op_type in {"execopcode", "execoperand"} and (
-            0xC620 <= offset <= 0xC643 or 0xEB00 <= offset <= 0xEB26
+            0xC4E0 <= offset <= 0xC643
+            or 0xC860 <= offset <= 0xC87F
+            or 0xEB00 <= offset <= 0xEB26
         ):
             selected.append(event)
     return selected
