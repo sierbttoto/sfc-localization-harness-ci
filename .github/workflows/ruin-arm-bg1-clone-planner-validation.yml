@@ -60,7 +60,9 @@ jobs:
         env:
           PYTHONPATH: private-project/nextgen/games/ruin-arm-zhTW/tools
         run: |
-          python -m pytest -q private-project/nextgen/tests/test_ruin_arm_scene_tile_reuse.py
+          python -m pytest -q \
+            private-project/nextgen/tests/test_ruin_arm_scene_tile_reuse.py \
+            private-project/nextgen/tests/test_worldmap_label_assets.py
 
       - name: Report tested private source revision
         shell: bash
