@@ -315,6 +315,8 @@ jobs:
               "failure":d.get("failure"),
               "candidate_sha256":d.get("rom",{}).get("sha256"),
               "frames_stepped":d.get("summary",{}).get("frames_stepped"),
+              "dma_queue_buffer_write_events":len(d.get("dma_queue_buffer_write_events",[])),
+              "dma_queue_buffer_write_sample":d.get("dma_queue_buffer_write_events",[])[:24],
               "dma_register_write_events":len(d.get("dma_register_write_events",[])),
               "vram_data_port_write_events":len(d.get("vram_data_port_write_events",[])),
               "vram_write_trace_status":d.get("vram_write_trace_status"),
