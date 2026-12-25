@@ -18,6 +18,7 @@ SPEC.loader.exec_module(MODULE)
 TraceRunner = MODULE.TraceRunner
 select_vram_data_port_write_events = MODULE.select_vram_data_port_write_events
 select_dma_queue_buffer_write_events = MODULE.select_dma_queue_buffer_write_events
+select_map_resource_exec_events = MODULE.select_map_resource_exec_events
 reconstruct_vram_data_write_analysis = MODULE.reconstruct_vram_data_write_analysis
 
 
@@ -200,6 +201,41 @@ class MesenFrameSynchronizationTests(unittest.TestCase):
         self.assertEqual([item["address"] for item in selected], [
             "$7E0120", "$800121", "$7E021F",
         ])
+
+    def test_map_resource_exec_watches_cover_loader_and_wrapper(self) -> None:
+        expected = [
+            {"start": "$80C620", "end": "$80C643", "ops": ["exec"], "sampleRate": 1},
+            {"start": "$80EB00", "end": "$80EB26", "ops": ["exec"], "sampleRate": 1},
+        ]
+        for item in expected:
+            self.assertIn(item, MODULE.MAP_RESOURCE_EXEC_WATCH_RANGES)
+            self.assertIn(item, MODULE.ALL_WATCH_RANGES)
+
+    def test_map_resource_exec_filter_keeps_only_loader_and_wrapper_execution(self) -> None:
+        events = [
+            {"address": "$80C620", "opType": "ExecOpCode"},
+            {"address": "$80C62A", "opType": "ExecOperand"},
+            {"address": "$80EB00", "opType": "ExecOpCode"},
+            {"address": "$80C644", "opType": "ExecOpCode"},
+            {"address": "$7EC620", "opType": "ExecOpCode"},
+            {"address": "$80C620", "opType": "Write"},
+            {"address": "$80EB27", "opType": "ExecOpCode"},
+        ]
+        selected = select_map_resource_exec_events(events)
+        self.assertEqual([item["address"] for item in selected], [
+            "$80C620", "$80C62A", "$80EB00",
+        ])
+
+    def test_map_resource_exec_summary_counts_exact_cpu_addresses(self) -> None:
+        events = [
+            {"address": "$80C620", "opType": "ExecOpCode"},
+            {"address": "$80C620", "opType": "ExecOpCode"},
+            {"address": "$80EB00", "opType": "ExecOpCode"},
+        ]
+        summary = MODULE.summarize_map_resource_exec_events(events)
+        self.assertEqual(summary["event_count"], 3)
+        self.assertEqual(summary["unique_pc_count"], 2)
+        self.assertEqual(summary["pc_counts"], {"$80:C620": 2, "$80:EB00": 1})
 
     def test_dma_register_watch_ranges_cover_launch_channel_vram_address_and_data(self) -> None:
         ranges = MODULE.ALL_WATCH_RANGES
