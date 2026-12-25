@@ -230,6 +230,7 @@ class MesenFrameSynchronizationTests(unittest.TestCase):
         self.assertEqual([item["address"] for item in selected], [
             "$80C620", "$80C62A", "$80EB00",
             "$00C501", "$80C860", "$00EB00",
+            "$7EC620",
         ])
 
     def test_map_resource_exec_summary_counts_exact_cpu_addresses(self) -> None:
