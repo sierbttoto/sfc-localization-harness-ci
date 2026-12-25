@@ -18,7 +18,7 @@ from typing import Any
 
 APPROVED_CANDIDATE = "8e09cd827a19c7b8dccdbd41adeda3b8ef3213acf26c98a40e1fefa0694e3c92"
 DBR7E_CANDIDATE = "4d2aa5c56882e08528ee8a85be9a4dc1ecdae517fc13e74bebdc3e76629c1f93"
-APPROVED_CANDIDATES = {APPROVED_CANDIDATE, DBR7E_CANDIDATE}
+APPROVED_CANDIDATES = {APPROVED_CANDIDATE, DBR7E_CANDIDATE, APPROVED_BASE}
 APPROVED_BASE = "5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364"
 
 ALLOWED_COMMANDS = {
@@ -37,6 +37,7 @@ BUTTON_KEYS = {
 ALLOWED_WRAM_ADDRESSES = {
     "$7E0380", "$7E8000", "$7E800C", "$7E008A", "$7E03E8",
     "$7E1CB1", "$7E1CB2", "$7E1CB3", "$7E1CB4", "$7F1E00",
+    "$7F2BB0", "$7F35A8",
 }
 FLAG_START = 0x1CB1
 FLAG_END = 0x1CB4
@@ -58,6 +59,23 @@ DMA_QUEUE_BUFFER_WATCH_RANGES = [
     {"start": "$7E0120", "end": "$7E021F", "ops": ["write"], "sampleRate": 1},
     {"start": "$800120", "end": "$80021F", "ops": ["write"], "sampleRate": 1},
 ]
+DMA_QUEUE_BUFFER_READ_WATCH_RANGES = [
+    {"start": "$7E0120", "end": "$7E021F", "ops": ["read"], "sampleRate": 1},
+    {"start": "$800120", "end": "$80021F", "ops": ["read"], "sampleRate": 1},
+]
+# The four descriptor lists around $80:C4E0 contain the original $C501 and
+# alternate $C50B records. Read watches prove which table bytes are fetched.
+MAP_RESOURCE_DATA_READ_WATCH_RANGES = [
+    {"start": "$00C4E0", "end": "$00C520", "ops": ["read"], "sampleRate": 1},
+]
+# Track accesses to both the proposed appended payload and original resource tail.
+# Full 24-bit bank-$7F matching avoids accidental low-16-bit aliases.
+RESOURCE_APPEND_ACCESS_WATCH_RANGES = [
+    {"start": "$7F35A8", "end": "$7F4647", "ops": ["read", "write", "dmaread", "dmawrite"], "sampleRate": 1},
+]
+RESOURCE_TAIL_ACCESS_WATCH_RANGES = [
+    {"start": "$7F2BB0", "end": "$7F35A7", "ops": ["read", "write", "dmaread", "dmawrite"], "sampleRate": 1},
+]
 # Capture instruction fetches from both the original BG1 resource-loader path,
 # the DMA queue enqueuer, and the experimental DBR7E loader/wrapper.
 # 16-bit offsets deliberately match across LoROM bank mirrors; event addresses
@@ -66,6 +84,7 @@ MAP_RESOURCE_EXEC_WATCH_RANGES = [
     {"start": "$00C4E0", "end": "$00C643", "ops": ["exec", "execoperand"], "sampleRate": 1},
     {"start": "$00C860", "end": "$00C87F", "ops": ["exec", "execoperand"], "sampleRate": 1},
     {"start": "$00EB00", "end": "$00EB26", "ops": ["exec", "execoperand"], "sampleRate": 1},
+    {"start": "$008F01", "end": "$00900D", "ops": ["exec", "execoperand"], "sampleRate": 1},
 ]
 PPU_LAYOUT_REGISTER_WINDOWS = (
     (0x2101, 0x2101),  # OBSEL: OBJ character base and sprite sizes
@@ -95,7 +114,9 @@ DMA_VRAM_DATA_WATCH_RANGES = [
     {"start": "$002118", "end": "$002119", "ops": ["dmawrite"], "sampleRate": 1},
 ]
 ALL_WATCH_RANGES = (
-    FLAG_WATCH_RANGES + DMA_QUEUE_BUFFER_WATCH_RANGES + MAP_RESOURCE_EXEC_WATCH_RANGES
+    FLAG_WATCH_RANGES + DMA_QUEUE_BUFFER_WATCH_RANGES + DMA_QUEUE_BUFFER_READ_WATCH_RANGES
+    + MAP_RESOURCE_DATA_READ_WATCH_RANGES + MAP_RESOURCE_EXEC_WATCH_RANGES
+    + RESOURCE_APPEND_ACCESS_WATCH_RANGES + RESOURCE_TAIL_ACCESS_WATCH_RANGES
     + DMA_REGISTER_WATCH_RANGES + DMA_VRAM_DATA_WATCH_RANGES
     + PPU_LAYOUT_REGISTER_WATCH_RANGES
 )
@@ -281,6 +302,57 @@ def select_dma_queue_buffer_write_events(events: list[dict[str, Any]]) -> list[d
     return selected
 
 
+def select_dma_queue_buffer_read_events(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Keep CPU reads from either mirror of the 8-byte DMA descriptor queue."""
+    selected: list[dict[str, Any]] = []
+    for event in events or []:
+        try:
+            address = parse_number(event.get("address", 0))
+        except (TypeError, ValueError):
+            continue
+        op_type = _normalize_op_type(event.get("opType"))
+        bank = (address >> 16) & 0xFF if address > 0xFFFF else None
+        offset = address & 0xFFFF
+        if (
+            op_type == "read"
+            and 0x0120 <= offset <= 0x021F
+            and bank in {None, 0x00, 0x7E, 0x80, 0x7F}
+        ):
+            selected.append(event)
+    return selected
+
+
+def select_map_resource_data_read_events(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Keep data reads from the original and alternate map descriptor table region."""
+    selected: list[dict[str, Any]] = []
+    for event in events or []:
+        try:
+            address = parse_number(event.get("address", 0)) & 0xFFFF
+        except (TypeError, ValueError):
+            continue
+        if 0xC4E0 <= address <= 0xC520 and _normalize_op_type(event.get("opType")) == "read":
+            selected.append(event)
+    return selected
+
+
+def select_resource_interval_access_events(
+    events: list[dict[str, Any]], start: int, end: int
+) -> list[dict[str, Any]]:
+    """Keep CPU and DMA accesses to an exact bank-$7F resource interval."""
+    selected: list[dict[str, Any]] = []
+    for event in events or []:
+        try:
+            address = parse_number(event.get("address", 0))
+        except (TypeError, ValueError):
+            continue
+        op_type = _normalize_op_type(event.get("opType"))
+        if (address >> 16) == 0x7F and start <= (address & 0xFFFF) <= end and op_type in {
+            "read", "write", "dmaread", "dmawrite"
+        }:
+            selected.append(event)
+    return selected
+
+
 def select_dma_register_write_events(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Keep writes to DMA launch/channel and VRAM-address registers, preserving raw event fields."""
     selected: list[dict[str, Any]] = []
@@ -312,6 +384,7 @@ def select_map_resource_exec_events(events: list[dict[str, Any]]) -> list[dict[s
             0xC4E0 <= offset <= 0xC643
             or 0xC860 <= offset <= 0xC87F
             or 0xEB00 <= offset <= 0xEB26
+            or 0x8F01 <= offset <= 0x900D
         ):
             selected.append(event)
     return selected
@@ -1001,6 +1074,22 @@ class TraceRunner:
                 "hex": "".join(f"{value:02X}" for value in source_buffer["bytes"]),
                 "interpretation": "Current WRAM contents only; compare with the pristine decompressed ROM resource to detect post-decompression changes.",
             }
+            resource_tail = self.read_wram("$7F2BB0", 0x0DF8)
+            capture["original_resource_tail_readback"] = {
+                "address": resource_tail["address"],
+                "length": resource_tail["width"],
+                "sha256": hashlib.sha256(bytes(resource_tail["bytes"])).hexdigest(),
+                "hex": "".join(f"{value:02X}" for value in resource_tail["bytes"]),
+            }
+            append_buffer = self.read_wram("$7F35A8", 0x10A0)
+            capture["proposed_append_buffer_readback"] = {
+                "address": append_buffer["address"],
+                "length": append_buffer["width"],
+                "end_inclusive": "$7F4647",
+                "sha256": hashlib.sha256(bytes(append_buffer["bytes"])).hexdigest(),
+                "hex": "".join(f"{value:02X}" for value in append_buffer["bytes"]),
+                "interpretation": "Original-ROM live WRAM snapshot only; this region is not claimed free merely because the stock decompressor outputs 0x35A8 bytes.",
+            }
             normalized = capture["bg_state_hardware_normalized"]
             for layer in normalized.get("layers", []):
                 layer_id = int(layer.get("layer", 0) or 0)
@@ -1111,7 +1200,11 @@ class TraceRunner:
             },
             "flag_bytes": flags,
         })
-        if scene in {"natural_world_map_open", "natural_arff_info_card_open", "natural_map_after_card_cancel"}:
+        if scene in {
+            "natural_world_map_open", "natural_arff_info_card_open", "natural_map_after_card_cancel",
+            "natural_map_after_up", "natural_map_after_right", "natural_map_after_down",
+            "natural_map_after_left", "natural_current_location_card_after_directions",
+        }:
             self.capture_ppu_layout(scene, ppu)
 
     def run_scenario(self, scenario: dict[str, Any]) -> None:
@@ -1226,7 +1319,7 @@ def main() -> int:
     if actual_sha.lower() != args.expected_sha256.lower():
         raise SystemExit(f"ROM SHA-256 mismatch: {actual_sha}")
     if actual_sha.lower() not in APPROVED_CANDIDATES:
-        raise SystemExit("Natural world-map trace is restricted to the two approved combined candidate ROMs.")
+        raise SystemExit("Natural world-map trace is restricted to the pristine Japanese base or two approved combined candidates.")
     sandbox = args.save_data_sandbox.resolve()
     runner_temp = Path(os.environ.get("RUNNER_TEMP", "")).resolve()
     if not runner_temp.is_dir() or not sandbox.is_relative_to(runner_temp):
@@ -1350,6 +1443,10 @@ def main() -> int:
         report["ppu_layout_captures"] = runner.ppu_layout_captures
         report["wram_captures"] = runner.captures
         dma_queue_events = select_dma_queue_buffer_write_events(runner.events)
+        dma_queue_read_events = select_dma_queue_buffer_read_events(runner.events)
+        map_resource_data_reads = select_map_resource_data_read_events(runner.events)
+        append_access_events = select_resource_interval_access_events(runner.events, 0x35A8, 0x4647)
+        tail_access_events = select_resource_interval_access_events(runner.events, 0x2BB0, 0x35A7)
         map_resource_exec_events = select_map_resource_exec_events(runner.events)
         map_resource_exec_summary = summarize_map_resource_exec_events(map_resource_exec_events)
         dma_events = select_dma_register_write_events(runner.events)
@@ -1362,6 +1459,10 @@ def main() -> int:
         report["memory_write_events"] = {
             "captured_event_count": len(runner.events),
             "dma_queue_buffer_write_event_count": len(dma_queue_events),
+            "dma_queue_buffer_read_event_count": len(dma_queue_read_events),
+            "map_resource_descriptor_table_read_event_count": len(map_resource_data_reads),
+            "proposed_append_range_access_event_count": len(append_access_events),
+            "original_resource_tail_access_event_count": len(tail_access_events),
             "map_resource_exec_event_count": len(map_resource_exec_events),
             "map_resource_exec_unique_pc_count": map_resource_exec_summary["unique_pc_count"],
             "dma_register_event_count": len(dma_events),
@@ -1378,12 +1479,18 @@ def main() -> int:
             "non_register_event_count": len(runner.events) - register_event_count,
             "raw_event_details_retained_once": True,
             "raw_event_details_fields": [
-                "dma_queue_buffer_write_events", "map_resource_exec_events",
+                "dma_queue_buffer_write_events", "dma_queue_buffer_read_events",
+                "map_resource_descriptor_table_read_events", "proposed_append_range_access_events",
+                "original_resource_tail_access_events", "map_resource_exec_events",
                 "dma_register_write_events", "ppu_layout_register_write_events",
                 "vram_data_port_write_events",
             ],
         }
         report["dma_queue_buffer_write_events"] = dma_queue_events
+        report["dma_queue_buffer_read_events"] = dma_queue_read_events
+        report["map_resource_descriptor_table_read_events"] = map_resource_data_reads
+        report["proposed_append_range_access_events"] = append_access_events
+        report["original_resource_tail_access_events"] = tail_access_events
         report["map_resource_exec_events"] = map_resource_exec_events
         report["map_resource_exec_summary"] = map_resource_exec_summary
         report["dma_register_write_events"] = dma_events
@@ -1434,6 +1541,10 @@ def main() -> int:
             "ppu_layout_captures": len(runner.ppu_layout_captures),
             "memory_write_events": len(runner.events),
             "dma_queue_buffer_write_event_count": len(report["dma_queue_buffer_write_events"]),
+            "dma_queue_buffer_read_event_count": len(report["dma_queue_buffer_read_events"]),
+            "map_resource_descriptor_table_read_event_count": len(report["map_resource_descriptor_table_read_events"]),
+            "proposed_append_range_access_event_count": len(report["proposed_append_range_access_events"]),
+            "original_resource_tail_access_event_count": len(report["original_resource_tail_access_events"]),
             "map_resource_exec_event_count": len(report["map_resource_exec_events"]),
             "map_resource_exec_pc_counts": report["map_resource_exec_summary"]["pc_counts"],
             "dma_register_write_event_count": len(report["dma_register_write_events"]),
@@ -1465,6 +1576,10 @@ def main() -> int:
             report["ppu_layout_captures"] = runner.ppu_layout_captures
             report["wram_captures"] = runner.captures
             dma_queue_events = select_dma_queue_buffer_write_events(runner.events)
+            dma_queue_read_events = select_dma_queue_buffer_read_events(runner.events)
+            map_resource_data_reads = select_map_resource_data_read_events(runner.events)
+            append_access_events = select_resource_interval_access_events(runner.events, 0x35A8, 0x4647)
+            tail_access_events = select_resource_interval_access_events(runner.events, 0x2BB0, 0x35A7)
             map_resource_exec_events = select_map_resource_exec_events(runner.events)
             map_resource_exec_summary = summarize_map_resource_exec_events(map_resource_exec_events)
             dma_events = select_dma_register_write_events(runner.events)
@@ -1473,15 +1588,28 @@ def main() -> int:
             report["memory_write_events"] = {
                 "captured_event_count": len(runner.events),
                 "dma_queue_buffer_write_event_count": len(dma_queue_events),
+                "dma_queue_buffer_read_event_count": len(dma_queue_read_events),
+                "map_resource_descriptor_table_read_event_count": len(map_resource_data_reads),
+                "proposed_append_range_access_event_count": len(append_access_events),
+                "original_resource_tail_access_event_count": len(tail_access_events),
                 "map_resource_exec_event_count": len(map_resource_exec_events),
                 "map_resource_exec_unique_pc_count": map_resource_exec_summary["unique_pc_count"],
                 "dma_register_event_count": len(dma_events),
                 "ppu_layout_register_event_count": len(ppu_config_events),
                 "non_register_event_count": len(runner.events) - register_event_count,
                 "raw_event_details_retained_once": True,
-                "raw_event_details_fields": ["dma_queue_buffer_write_events", "map_resource_exec_events", "dma_register_write_events", "ppu_layout_register_write_events"],
+                "raw_event_details_fields": [
+                    "dma_queue_buffer_write_events", "dma_queue_buffer_read_events",
+                    "map_resource_descriptor_table_read_events", "proposed_append_range_access_events",
+                    "original_resource_tail_access_events", "map_resource_exec_events",
+                    "dma_register_write_events", "ppu_layout_register_write_events",
+                ],
             }
             report["dma_queue_buffer_write_events"] = dma_queue_events
+            report["dma_queue_buffer_read_events"] = dma_queue_read_events
+            report["map_resource_descriptor_table_read_events"] = map_resource_data_reads
+            report["proposed_append_range_access_events"] = append_access_events
+            report["original_resource_tail_access_events"] = tail_access_events
             report["map_resource_exec_events"] = map_resource_exec_events
             report["map_resource_exec_summary"] = map_resource_exec_summary
             report["dma_register_write_events"] = dma_events
