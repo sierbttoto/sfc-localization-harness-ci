@@ -50,6 +50,14 @@ FLAG_WATCH_RANGES = [{
     "ops": ["write"],
     "sampleRate": 1,
 }]
+# The ROM's DMA descriptor enqueue helper writes zero-terminated 8-byte
+# descriptors into the bank-$80 WRAM mirror at $80:0120 (bank $7E mirror).
+# Watch both CPU-visible aliases so we can prove whether the 28-row DBR7E
+# table reached the queue before the DMA consumer runs.
+DMA_QUEUE_BUFFER_WATCH_RANGES = [
+    {"start": "$7E0120", "end": "$7E021F", "ops": ["write"], "sampleRate": 1},
+    {"start": "$800120", "end": "$80021F", "ops": ["write"], "sampleRate": 1},
+]
 PPU_LAYOUT_REGISTER_WINDOWS = (
     (0x2101, 0x2101),  # OBSEL: OBJ character base and sprite sizes
     (0x2107, 0x210C),  # BG1-4 tilemap base/size and BG1-4 character bases
@@ -78,7 +86,7 @@ DMA_VRAM_DATA_WATCH_RANGES = [
     {"start": "$002118", "end": "$002119", "ops": ["dmawrite"], "sampleRate": 1},
 ]
 ALL_WATCH_RANGES = (
-    FLAG_WATCH_RANGES + DMA_REGISTER_WATCH_RANGES
+    FLAG_WATCH_RANGES + DMA_QUEUE_BUFFER_WATCH_RANGES + DMA_REGISTER_WATCH_RANGES
     + DMA_VRAM_DATA_WATCH_RANGES + PPU_LAYOUT_REGISTER_WATCH_RANGES
 )
 MEMORY_WATCH_RING_SIZE = 1 << 20
@@ -241,6 +249,26 @@ def parse_number(value: Any) -> int:
     if text.lower().startswith("0x"):
         text = text[2:]
     return int(text, 16)
+
+
+def select_dma_queue_buffer_write_events(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Keep writes to the WRAM aliases used by the ROM DMA descriptor queue."""
+    selected: list[dict[str, Any]] = []
+    for event in events or []:
+        try:
+            address = parse_number(event.get("address", 0))
+        except (TypeError, ValueError):
+            continue
+        op_type = _normalize_op_type(event.get("opType"))
+        bank = (address >> 16) & 0xFF if address > 0xFFFF else None
+        offset = address & 0xFFFF
+        if (
+            op_type == "write"
+            and 0x0120 <= offset <= 0x021F
+            and bank in {None, 0x00, 0x7E, 0x80, 0x7F}
+        ):
+            selected.append(event)
+    return selected
 
 
 def select_dma_register_write_events(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -1272,6 +1300,7 @@ def main() -> int:
         report["checkpoints"] = runner.checkpoints
         report["ppu_layout_captures"] = runner.ppu_layout_captures
         report["wram_captures"] = runner.captures
+        dma_queue_events = select_dma_queue_buffer_write_events(runner.events)
         dma_events = select_dma_register_write_events(runner.events)
         ppu_config_events = select_ppu_layout_register_write_events(runner.events)
         vram_data_events = select_vram_data_port_write_events(runner.events)
@@ -1281,6 +1310,7 @@ def main() -> int:
         register_event_count = len(dma_events) + len(ppu_config_events)
         report["memory_write_events"] = {
             "captured_event_count": len(runner.events),
+            "dma_queue_buffer_write_event_count": len(dma_queue_events),
             "dma_register_event_count": len(dma_events),
             "ppu_layout_register_event_count": len(ppu_config_events),
             "vram_data_port_event_count": len(vram_data_events),
@@ -1295,10 +1325,11 @@ def main() -> int:
             "non_register_event_count": len(runner.events) - register_event_count,
             "raw_event_details_retained_once": True,
             "raw_event_details_fields": [
-                "dma_register_write_events", "ppu_layout_register_write_events",
-                "vram_data_port_write_events",
+                "dma_queue_buffer_write_events", "dma_register_write_events",
+                "ppu_layout_register_write_events", "vram_data_port_write_events",
             ],
         }
+        report["dma_queue_buffer_write_events"] = dma_queue_events
         report["dma_register_write_events"] = dma_events
         report["vram_data_port_write_events"] = vram_data_events
         report["vram_data_write_analysis"] = vram_data_analysis
@@ -1346,6 +1377,7 @@ def main() -> int:
             "wram_captures": len(runner.captures),
             "ppu_layout_captures": len(runner.ppu_layout_captures),
             "memory_write_events": len(runner.events),
+            "dma_queue_buffer_write_event_count": len(report["dma_queue_buffer_write_events"]),
             "dma_register_write_event_count": len(report["dma_register_write_events"]),
             "ppu_layout_register_write_event_count": len(report["ppu_layout_register_write_events"]),
             "vram_data_port_write_event_count": report["vram_data_write_analysis"]["vram_data_port_event_count"],
@@ -1374,17 +1406,20 @@ def main() -> int:
             report["checkpoints"] = runner.checkpoints
             report["ppu_layout_captures"] = runner.ppu_layout_captures
             report["wram_captures"] = runner.captures
+            dma_queue_events = select_dma_queue_buffer_write_events(runner.events)
             dma_events = select_dma_register_write_events(runner.events)
             ppu_config_events = select_ppu_layout_register_write_events(runner.events)
             register_event_count = len(dma_events) + len(ppu_config_events)
             report["memory_write_events"] = {
                 "captured_event_count": len(runner.events),
+                "dma_queue_buffer_write_event_count": len(dma_queue_events),
                 "dma_register_event_count": len(dma_events),
                 "ppu_layout_register_event_count": len(ppu_config_events),
                 "non_register_event_count": len(runner.events) - register_event_count,
                 "raw_event_details_retained_once": True,
                 "raw_event_details_fields": ["dma_register_write_events", "ppu_layout_register_write_events"],
             }
+            report["dma_queue_buffer_write_events"] = dma_queue_events
             report["dma_register_write_events"] = dma_events
             report["ppu_layout_register_write_events"] = ppu_config_events
             report["flag_transitions"] = reconstruct_flag_transitions(
@@ -1446,6 +1481,7 @@ def main() -> int:
         "rom_sha256": actual_sha,
         "frames_stepped": report.get("summary", {}).get("frames_stepped"),
         "memory_write_events": report.get("memory_write_events", {}).get("captured_event_count", 0),
+        "dma_queue_buffer_write_events": len(report.get("dma_queue_buffer_write_events", [])),
         "dma_register_write_events": len(report.get("dma_register_write_events", [])),
         "ppu_layout_register_write_events": len(report.get("ppu_layout_register_write_events", [])),
         "vram_data_port_write_event_count": report.get("summary", {}).get("vram_data_port_write_event_count", 0),
