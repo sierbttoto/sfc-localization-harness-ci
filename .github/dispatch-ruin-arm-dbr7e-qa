@@ -1,2 +1,2 @@
-Run DBR7E candidate 4d2aa5c56882e08528ee8a85be9a4dc1ecdae517fc13e74bebdc3e76629c1f93 through Google Drive source verification, Snes9x BG3 persistence QA, Mesen2-Diz queue-buffer writes, and exact CPU execution tracing for the DBR7E map loader and wrapper.
-Dispatch revision: 13
+Run DBR7E candidate 4d2aa5c56882e08528ee8a85be9a4dc1ecdae517fc13e74bebdc3e76629c1f93 with read-only Snes9x scenes, Mesen2-Diz DMA/queue traces, and widened CPU execution watches for original BG1 resource loader, queue enqueuer, DBR7E loader and wrapper.
+Dispatch revision: 14
