@@ -1,0 +1,321 @@
+name: Ruin Arm Original ROM BG1 DMA Audit
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/dispatch-ruin-arm-original-bg1-dma-audit"
+
+permissions:
+  contents: read
+
+jobs:
+  original-rom-bg1-dma-audit:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out public QA runner
+        uses: actions/checkout@v4
+
+      - name: Require private-project access
+        shell: bash
+        env:
+          PRIVATE_REPO_WRITE_TOKEN: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
+        run: |
+          set +x
+          if [ -z "$PRIVATE_REPO_WRITE_TOKEN" ]; then
+            echo "::error::Missing private localization-project token."
+            exit 1
+          fi
+          echo "::add-mask::$PRIVATE_REPO_WRITE_TOKEN"
+
+      - name: Validate Google Drive federation variables
+        shell: bash
+        env:
+          GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_SERVICE_ACCOUNT_EMAIL: ${{ vars.GCP_SERVICE_ACCOUNT_EMAIL }}
+          GDRIVE_FOLDER_ID: ${{ vars.GDRIVE_FOLDER_ID }}
+        run: |
+          set +x
+          python - <<'PY'
+          import os
+          import re
+          values = {
+              "GCP_WORKLOAD_IDENTITY_PROVIDER": os.environ.get("GCP_WORKLOAD_IDENTITY_PROVIDER", "").strip(),
+              "GCP_SERVICE_ACCOUNT_EMAIL": os.environ.get("GCP_SERVICE_ACCOUNT_EMAIL", "").strip(),
+              "GDRIVE_FOLDER_ID": os.environ.get("GDRIVE_FOLDER_ID", "").strip(),
+          }
+          missing = [key for key, value in values.items() if not value]
+          if missing:
+              raise SystemExit("Missing GitHub Actions Variables: " + ", ".join(missing))
+          if not re.fullmatch(r"projects/[^/]+/locations/global/workloadIdentityPools/[^/]+/providers/[^/]+", values["GCP_WORKLOAD_IDENTITY_PROVIDER"]):
+              raise SystemExit("Invalid GCP_WORKLOAD_IDENTITY_PROVIDER format.")
+          if not values["GCP_SERVICE_ACCOUNT_EMAIL"].endswith(".iam.gserviceaccount.com"):
+              raise SystemExit("Invalid GCP_SERVICE_ACCOUNT_EMAIL format.")
+          if not re.fullmatch(r"[A-Za-z0-9_-]{10,}", values["GDRIVE_FOLDER_ID"]):
+              raise SystemExit("Invalid GDRIVE_FOLDER_ID format.")
+          print("Google Drive federation variables are present.")
+          PY
+
+      - name: Check out the pinned private Ruin Arm QA inputs
+        uses: actions/checkout@v4
+        with:
+          repository: sierbttoto/sfc-localization-harness
+          ref: 1c639609a74fe902256c5b1fa7f9f8d154e5c827
+          token: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
+          path: private-project
+          persist-credentials: false
+
+      - id: google-auth
+        name: Authenticate to Google Drive using GitHub OIDC
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT_EMAIL }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/drive.readonly
+
+      - name: Download and verify pristine Japanese ROM from Google Drive
+        shell: bash
+        env:
+          GOOGLE_ACCESS_TOKEN: ${{ steps.google-auth.outputs.access_token }}
+          GDRIVE_FOLDER_ID: ${{ vars.GDRIVE_FOLDER_ID }}
+          EXPECTED_BASE_SHA256: "5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364"
+        run: |
+          set +x
+          python - <<'PY'
+          import hashlib
+          import json
+          import os
+          import urllib.parse
+          import urllib.request
+          import zipfile
+          from pathlib import Path
+
+          token = os.environ["GOOGLE_ACCESS_TOKEN"]
+          folder = os.environ["GDRIVE_FOLDER_ID"]
+          expected = os.environ["EXPECTED_BASE_SHA256"].lower()
+          out = Path(os.environ["RUNNER_TEMP"]) / "ruin-arm-pristine-japanese.sfc"
+
+          def get(url):
+              request = urllib.request.Request(
+                  url, headers={"Authorization": "Bearer " + token, "Accept": "application/json"}
+              )
+              with urllib.request.urlopen(request, timeout=90) as response:
+                  return response.read()
+
+          files = []
+          page = None
+          while True:
+              params = {
+                  "q": f"'{folder}' in parents and trashed = false",
+                  "pageSize": "100",
+                  "fields": "nextPageToken,files(id,name,mimeType,size)",
+                  "supportsAllDrives": "true",
+                  "includeItemsFromAllDrives": "true",
+              }
+              if page:
+                  params["pageToken"] = page
+              payload = json.loads(get("https://www.googleapis.com/drive/v3/files?" + urllib.parse.urlencode(params)))
+              files.extend(payload.get("files", []))
+              page = payload.get("nextPageToken")
+              if not page:
+                  break
+
+          aliases = {"ruin-arm-base-jp.sfc", "Ruin Arm (Japan).sfc", "Ruin Arm (Japan).zip"}
+          matches = [item for item in files if item.get("name") in aliases]
+          if len(matches) != 1:
+              raise SystemExit(f"Expected exactly one original ROM entry in Drive folder; found {len(matches)}.")
+          entry = matches[0]
+          if entry.get("mimeType") == "application/vnd.google-apps.folder":
+              raise SystemExit("Original ROM Drive entry is a folder.")
+          url = (
+              "https://www.googleapis.com/drive/v3/files/" + urllib.parse.quote(entry["id"], safe="")
+              + "?" + urllib.parse.urlencode({"alt": "media", "supportsAllDrives": "true"})
+          )
+          request = urllib.request.Request(url, headers={"Authorization": "Bearer " + token})
+          downloaded = out.with_suffix(".download")
+          with urllib.request.urlopen(request, timeout=180) as response, downloaded.open("wb") as target:
+              while True:
+                  chunk = response.read(1024 * 1024)
+                  if not chunk:
+                      break
+                  target.write(chunk)
+
+          if entry["name"].lower().endswith(".zip"):
+              with zipfile.ZipFile(downloaded, "r") as archive:
+                  members = [item for item in archive.infolist() if Path(item.filename).name == "Ruin Arm (Japan).sfc"]
+                  if len(members) != 1 or members[0].file_size != 2_621_440 or members[0].flag_bits & 1:
+                      raise SystemExit("Base ROM ZIP must contain exactly one unencrypted 2,621,440-byte Japanese ROM.")
+                  with archive.open(members[0], "r") as source, out.open("wb") as target:
+                      while chunk := source.read(1024 * 1024):
+                          target.write(chunk)
+              downloaded.unlink()
+          else:
+              downloaded.replace(out)
+
+          digest = hashlib.sha256(out.read_bytes()).hexdigest()
+          if out.stat().st_size != 2_621_440 or digest != expected:
+              raise SystemExit(f"Pristine ROM identity mismatch: {out.stat().st_size} bytes; SHA-256 {digest}")
+          print(f"Pristine Japanese ROM verified: {out.stat().st_size} bytes; SHA-256 {digest}")
+          PY
+
+      - name: Create natural-playthrough trace scenario bound to the pristine ROM
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          source = Path("private-project/nextgen/games/ruin-arm-zhTW/qa/ruin-arm-worldmap-natural-control-semantics-v3.json")
+          target = Path("${{ runner.temp }}") / "ruin-arm-original-rom-natural-worldmap-trace.json"
+          base_sha = "5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364"
+          scenario = json.loads(source.read_text(encoding="utf-8"))
+          if scenario.get("base_rom_sha256", "").lower() != base_sha:
+              raise SystemExit("Natural route scenario is not bound to the approved Japanese base ROM.")
+          if any(step.get("action") == "wram_write" for step in scenario.get("steps", [])):
+              raise SystemExit("Refusing a natural route scenario that writes WRAM.")
+          scenario["candidate_sha256"] = base_sha
+          scenario["label"] = "Original Japanese ROM — natural BG1 DMA and WRAM append-range audit"
+          target.write_text(json.dumps(scenario, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          print(f"Scenario prepared: {len(scenario['steps'])} steps; no WRAM writes.")
+          PY
+
+      - name: Validate trace source and run read-only unit tests
+        shell: bash
+        run: |
+          python -m py_compile .github/scripts/mesen2_diz_worldmap_flag_trace.py .github/scripts/test_mesen2_diz_worldmap_flag_trace.py
+          python .github/scripts/test_mesen2_diz_worldmap_flag_trace.py
+
+      - name: Set up .NET 8 for Mesen2-Diz
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Check out pinned Mesen2-Diz IPC source
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          repository: danielburgess/Mesen2-Diz
+          ref: v2.1.1g
+          path: mesen2-diz-source
+
+      - name: Install Mesen2-Diz runtime dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xdotool libSDL2-2.0-0 libfontconfig1 libfreetype6 libopenal1 unzip
+
+      - name: Run Mesen2-Diz on the pristine Japanese ROM
+        id: mesen-trace
+        continue-on-error: true
+        env:
+          MESEN2_DIZ_ROM_PATH: ${{ runner.temp }}/ruin-arm-pristine-japanese.sfc
+          MESEN2_DIZ_EXPECTED_SHA256: "5539832423c97a2a1be2d3e47403ca73a1d34c477d2b169508ce92a239eaf364"
+          MESEN2_DIZ_SCENARIO_PATH: ${{ runner.temp }}/ruin-arm-original-rom-natural-worldmap-trace.json
+          MESEN2_DIZ_SKIP_NAME_ENTRY_PROBE: "1"
+          MESEN2_DIZ_FRAME_CHUNK: "60"
+          MESEN2_DIZ_TRACE_TIMEOUT_SECONDS: "1800"
+        run: |
+          bash .github/scripts/run_mesen2diz_ipc_probe.sh
+
+      - name: Build compact original-ROM DMA and append-range summary
+        if: always()
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path("${{ runner.temp }}")
+          trace_path = root / "mesen2-diz-worldmap-flag-trace.json"
+          report = json.loads(trace_path.read_text(encoding="utf-8")) if trace_path.exists() else {}
+          summary = {
+              "audit": "Ruin Arm original Japanese ROM BG1 DMA and WRAM append-range audit",
+              "rom": report.get("rom", {}),
+              "scenario": report.get("scenario", {}),
+              "probe_status": report.get("probe_status", "no_trace_report"),
+              "failure": report.get("failure"),
+              "summary": report.get("summary", {}),
+              "descriptor_table_reads": report.get("map_resource_descriptor_table_read_events", []),
+              "map_resource_exec_pc_counts": report.get("map_resource_exec_summary", {}).get("pc_counts", {}),
+              "dma_queue_writes": report.get("dma_queue_buffer_write_events", []),
+              "dma_queue_reads": report.get("dma_queue_buffer_read_events", []),
+              "append_range_access_events": report.get("proposed_append_range_access_events", []),
+              "original_tail_access_events": report.get("original_resource_tail_access_events", []),
+              "ppu_checkpoints": [
+                  {
+                      "scene": item.get("scene"),
+                      "frame": item.get("ppu_state", {}).get("frame_count"),
+                      "bg_state": item.get("bg_state_hardware_normalized", {}),
+                      "resource_tail": item.get("original_resource_tail_readback", {}),
+                      "append_buffer": item.get("proposed_append_buffer_readback", {}),
+                  }
+                  for item in report.get("ppu_layout_captures", [])
+              ],
+              "rom_modified": report.get("safety", {}).get("rom_modified") is False,
+              "wram_write_commands_sent": report.get("safety", {}).get("wram_write_commands_sent", False),
+              "sram_ipc_commands_sent": report.get("safety", {}).get("sram_ipc_commands_sent", False),
+              "persistent_sram_untouched": report.get("safety", {}).get("persistent_sram_untouched", False),
+          }
+          (root / "ruin-arm-original-bg1-dma-audit-summary.json").write_text(
+              json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+          )
+          PY
+          if [ -f "${{ runner.temp }}/mesen2-diz-worldmap-flag-trace.json" ]; then
+            gzip -9 -c "${{ runner.temp }}/mesen2-diz-worldmap-flag-trace.json" > "${{ runner.temp }}/mesen2-diz-worldmap-flag-trace.json.gz"
+          fi
+
+      - name: Upload original-ROM audit bundle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ruin-arm-original-bg1-dma-audit-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/ruin-arm-original-bg1-dma-audit-summary.json
+            ${{ runner.temp }}/mesen2-diz-worldmap-flag-trace.json.gz
+            ${{ runner.temp }}/mesen2-diz-ipc-probe.json
+            ${{ runner.temp }}/mesen2-diz-source-audit.json
+            ${{ runner.temp }}/mesen2-diz-launch-diagnostics.log
+            ${{ runner.temp }}/mesen2-diz-runtime.log
+            ${{ runner.temp }}/ruin-arm-original-rom-natural-worldmap-trace.json
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Check out private evidence branch
+        if: always()
+        uses: actions/checkout@v4
+        with:
+          repository: sierbttoto/sfc-localization-harness
+          ref: audit/ruin-arm-bg1-dma-runtime-2026-12-25
+          token: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
+          path: private-evidence
+          persist-credentials: true
+
+      - name: Save original-ROM audit evidence to private Harness branch
+        if: always()
+        shell: bash
+        env:
+          PRIVATE_REPO_WRITE_TOKEN: ${{ secrets.PRIVATE_REPO_WRITE_TOKEN || secrets.PRIVATE_REPO_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          set +x
+          echo "::add-mask::$PRIVATE_REPO_WRITE_TOKEN"
+          dest="projects/ruin-arm/qa_runs/${{ github.run_id }}-original-rom-bg1-dma-audit"
+          mkdir -p "private-evidence/$dest"
+          for file in ruin-arm-original-bg1-dma-audit-summary.json mesen2-diz-ipc-probe.json mesen2-diz-source-audit.json mesen2-diz-launch-diagnostics.log mesen2-diz-runtime.log ruin-arm-original-rom-natural-worldmap-trace.json; do
+            src="$RUNNER_TEMP/$file"
+            if [ -s "$src" ]; then cp "$src" "private-evidence/$dest/"; fi
+          done
+          if [ -s "$RUNNER_TEMP/mesen2-diz-worldmap-flag-trace.json.gz" ]; then
+            cp "$RUNNER_TEMP/mesen2-diz-worldmap-flag-trace.json.gz" "private-evidence/$dest/"
+          fi
+          cd private-evidence
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          branch="qa/ruin-arm-original-bg1-dma-${{ github.run_id }}"
+          git checkout -b "$branch"
+          git add "$dest"
+          git commit -m "Record original ROM BG1 DMA audit ${{ github.run_number }}"
+          git push origin "$branch"
