@@ -238,7 +238,7 @@ class OriginalBg1AuditTests(unittest.TestCase):
         selected = select_resource_interval_access_events(events, 0x35A8, 0x4647)
         self.assertEqual(
             [(item["address"], item["opType"]) for item in selected],
-            [("$7F35A8", "Write"), ("$7F4647", "DmaRead")],
+            [("$7F35A8", "Write"), ("$7F4647", "DmaRead"), ("$7F3788", "Read")],
         )
 
 class MesenFrameSynchronizationTests(unittest.TestCase):
