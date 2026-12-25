@@ -459,6 +459,101 @@ def remap_snes_vram_word_address(vmadd: int, vmain: int) -> int:
     )
 
 
+def reconstruct_channel0_dma_launches(events: list[dict[str, Any]]) -> dict[str, Any]:
+    """Reconstruct channel-0 DMA source, B-bus destination, length and VRAM start at each $420B launch."""
+    registers: dict[int, int] = {}
+    vmain: int | None = None
+    vmadd_low: int | None = None
+    vmadd_high: int | None = None
+    launches: list[dict[str, Any]] = []
+
+    for event in events or []:
+        try:
+            address = parse_number(event.get("address", 0)) & 0xFFFF
+            value = parse_number(event.get("value", 0))
+            width = max(1, min(int(event.get("accessWidth", 1) or 1), 2))
+        except (TypeError, ValueError):
+            continue
+
+        for byte_index in range(width):
+            register = address + byte_index
+            byte_value = (value >> (8 * byte_index)) & 0xFF
+            if register == 0x2115:
+                vmain = byte_value
+            elif register == 0x2116:
+                vmadd_low = byte_value
+            elif register == 0x2117:
+                vmadd_high = byte_value
+            elif 0x4300 <= register <= 0x4307:
+                registers[register] = byte_value
+            elif register == 0x420B and (byte_value & 0x01):
+                dmap = registers.get(0x4300)
+                bbad = registers.get(0x4301)
+                a1t_low = registers.get(0x4302)
+                a1t_high = registers.get(0x4303)
+                a1b = registers.get(0x4304)
+                das_low = registers.get(0x4305)
+                das_high = registers.get(0x4306)
+                a1t = None if a1t_low is None or a1t_high is None else a1t_low | (a1t_high << 8)
+                source = None if a1t is None or a1b is None else (a1b << 16) | a1t
+                das = None if das_low is None or das_high is None else das_low | (das_high << 8)
+                length = None if das is None else (das if das else 0x10000)
+                vmadd = None if vmadd_low is None or vmadd_high is None else vmadd_low | (vmadd_high << 8)
+                remapped_vmadd = (
+                    None if vmadd is None or vmain is None
+                    else remap_snes_vram_word_address(vmadd, vmain)
+                )
+                bbus_port = None if bbad is None else 0x2100 + bbad
+                launches.append({
+                    "masterClock": event.get("masterClock"),
+                    "frame": event.get("frame_after_step_chunk"),
+                    "scene": event.get("scene"),
+                    "scenario_step_index": event.get("scenario_step_index"),
+                    "launch_mask": byte_value,
+                    "channel": 0,
+                    "dmap": dmap,
+                    "bbad": bbad,
+                    "bbus_port": None if bbus_port is None else f"${ bbus_port:04X }".replace(" ", ""),
+                    "a1t": a1t,
+                    "a1b": a1b,
+                    "source_address": None if source is None else f"${ source:06X }".replace(" ", ""),
+                    "source_bank": a1b,
+                    "das_register": das,
+                    "length_bytes": length,
+                    "vmain": vmain,
+                    "vmadd_word": vmadd,
+                    "remapped_vmadd_word": remapped_vmadd,
+                    "vram_start_byte": None if remapped_vmadd is None else f"0x{ (remapped_vmadd * 2):04X }".replace(" ", ""),
+                    "destination_kind": (
+                        "VRAM data port" if bbad in {0x18, 0x19}
+                        else "non-VRAM or other B-bus destination"
+                    ) if bbad is not None else "unknown",
+                })
+
+    source_bank_counts: dict[str, int] = {}
+    destination_port_counts: dict[str, int] = {}
+    for item in launches:
+        if item.get("source_bank") is not None:
+            bank = f"${ int(item['source_bank']):02X }".replace(" ", "")
+            source_bank_counts[bank] = source_bank_counts.get(bank, 0) + 1
+        if item.get("bbus_port") is not None:
+            port = str(item["bbus_port"])
+            destination_port_counts[port] = destination_port_counts.get(port, 0) + 1
+    graphics = [
+        item for item in launches
+        if item.get("bbad") in {0x18, 0x19} and item.get("source_address") is not None
+    ]
+    return {
+        "status": "reconstructed_from_live_register_writes",
+        "channel0_launch_count": len(launches),
+        "channel0_vram_data_launch_count": len(graphics),
+        "source_bank_counts": dict(sorted(source_bank_counts.items())),
+        "destination_port_counts": dict(sorted(destination_port_counts.items())),
+        "launches": launches,
+        "vram_data_launches": graphics,
+    }
+
+
 def reconstruct_vram_data_write_analysis(
     events: list[dict[str, Any]],
     initial_registers: dict[str, Any] | None = None,
@@ -1456,6 +1551,7 @@ def main() -> int:
         map_resource_exec_events = select_map_resource_exec_events(runner.events)
         map_resource_exec_summary = summarize_map_resource_exec_events(map_resource_exec_events)
         dma_events = select_dma_register_write_events(runner.events)
+        dma0_launch_analysis = reconstruct_channel0_dma_launches(dma_events)
         ppu_config_events = select_ppu_layout_register_write_events(runner.events)
         vram_data_events = select_vram_data_port_write_events(runner.events)
         vram_data_analysis = reconstruct_vram_data_write_analysis(
@@ -1500,6 +1596,7 @@ def main() -> int:
         report["map_resource_exec_events"] = map_resource_exec_events
         report["map_resource_exec_summary"] = map_resource_exec_summary
         report["dma_register_write_events"] = dma_events
+        report["dma0_launch_analysis"] = dma0_launch_analysis
         report["vram_data_port_write_events"] = vram_data_events
         report["vram_data_write_analysis"] = vram_data_analysis
         report["ppu_layout_register_write_events"] = ppu_config_events
@@ -1554,6 +1651,8 @@ def main() -> int:
             "map_resource_exec_event_count": len(report["map_resource_exec_events"]),
             "map_resource_exec_pc_counts": report["map_resource_exec_summary"]["pc_counts"],
             "dma_register_write_event_count": len(report["dma_register_write_events"]),
+            "dma0_channel0_launch_count": report["dma0_launch_analysis"]["channel0_launch_count"],
+            "dma0_vram_data_launch_count": report["dma0_launch_analysis"]["channel0_vram_data_launch_count"],
             "ppu_layout_register_write_event_count": len(report["ppu_layout_register_write_events"]),
             "vram_data_port_write_event_count": report["vram_data_write_analysis"]["vram_data_port_event_count"],
             "dma_vram_data_write_event_count": report["vram_data_write_analysis"]["dma_vram_data_write_event_count"],
@@ -1589,6 +1688,7 @@ def main() -> int:
             map_resource_exec_events = select_map_resource_exec_events(runner.events)
             map_resource_exec_summary = summarize_map_resource_exec_events(map_resource_exec_events)
             dma_events = select_dma_register_write_events(runner.events)
+            dma0_launch_analysis = reconstruct_channel0_dma_launches(dma_events)
             ppu_config_events = select_ppu_layout_register_write_events(runner.events)
             register_event_count = len(dma_events) + len(ppu_config_events)
             report["memory_write_events"] = {
@@ -1619,6 +1719,7 @@ def main() -> int:
             report["map_resource_exec_events"] = map_resource_exec_events
             report["map_resource_exec_summary"] = map_resource_exec_summary
             report["dma_register_write_events"] = dma_events
+            report["dma0_launch_analysis"] = dma0_launch_analysis
             report["ppu_layout_register_write_events"] = ppu_config_events
             report["flag_transitions"] = reconstruct_flag_transitions(
                 report.get("initial_flag_bytes", {}), runner.events
