@@ -1417,7 +1417,7 @@ def main() -> int:
                 "ppu_layout_register_event_count": len(ppu_config_events),
                 "non_register_event_count": len(runner.events) - register_event_count,
                 "raw_event_details_retained_once": True,
-                "raw_event_details_fields": ["dma_register_write_events", "ppu_layout_register_write_events"],
+                "raw_event_details_fields": ["dma_queue_buffer_write_events", "dma_register_write_events", "ppu_layout_register_write_events"],
             }
             report["dma_queue_buffer_write_events"] = dma_queue_events
             report["dma_register_write_events"] = dma_events
