@@ -204,10 +204,9 @@ class MesenFrameSynchronizationTests(unittest.TestCase):
 
     def test_map_resource_exec_watches_cover_loader_and_wrapper(self) -> None:
         expected = [
-            {"start": "$00C620", "end": "$00C643", "ops": ["exec"], "sampleRate": 1},
-            {"start": "$80C620", "end": "$80C643", "ops": ["exec"], "sampleRate": 1},
-            {"start": "$00EB00", "end": "$00EB26", "ops": ["exec"], "sampleRate": 1},
-            {"start": "$80EB00", "end": "$80EB26", "ops": ["exec"], "sampleRate": 1},
+            {"start": "$00C4E0", "end": "$00C643", "ops": ["exec", "execoperand"], "sampleRate": 1},
+            {"start": "$00C860", "end": "$00C87F", "ops": ["exec", "execoperand"], "sampleRate": 1},
+            {"start": "$00EB00", "end": "$00EB26", "ops": ["exec", "execoperand"], "sampleRate": 1},
         ]
         for item in expected:
             self.assertIn(item, MODULE.MAP_RESOURCE_EXEC_WATCH_RANGES)
@@ -218,10 +217,11 @@ class MesenFrameSynchronizationTests(unittest.TestCase):
             {"address": "$80C620", "opType": "ExecOpCode"},
             {"address": "$80C62A", "opType": "ExecOperand"},
             {"address": "$80EB00", "opType": "ExecOpCode"},
-            {"address": "$00C620", "opType": "ExecOpCode"},
-            {"address": "$00C62A", "opType": "ExecOperand"},
+            {"address": "$00C501", "opType": "ExecOpCode"},
+            {"address": "$80C860", "opType": "ExecOpCode"},
             {"address": "$00EB00", "opType": "ExecOpCode"},
             {"address": "$80C644", "opType": "ExecOpCode"},
+            {"address": "$80C87F", "opType": "ExecOpCode"},
             {"address": "$7EC620", "opType": "ExecOpCode"},
             {"address": "$80C620", "opType": "Write"},
             {"address": "$80EB27", "opType": "ExecOpCode"},
@@ -229,7 +229,7 @@ class MesenFrameSynchronizationTests(unittest.TestCase):
         selected = select_map_resource_exec_events(events)
         self.assertEqual([item["address"] for item in selected], [
             "$80C620", "$80C62A", "$80EB00",
-            "$00C620", "$00C62A", "$00EB00",
+            "$00C501", "$80C860", "$00EB00",
         ])
 
     def test_map_resource_exec_summary_counts_exact_cpu_addresses(self) -> None:
