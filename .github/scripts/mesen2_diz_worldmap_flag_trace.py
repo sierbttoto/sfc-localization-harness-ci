@@ -327,10 +327,16 @@ def select_map_resource_data_read_events(events: list[dict[str, Any]]) -> list[d
     selected: list[dict[str, Any]] = []
     for event in events or []:
         try:
-            address = parse_number(event.get("address", 0)) & 0xFFFF
+            full_address = parse_number(event.get("address", 0))
+            address = full_address & 0xFFFF
         except (TypeError, ValueError):
             continue
-        if 0xC4E0 <= address <= 0xC520 and _normalize_op_type(event.get("opType")) == "read":
+        bank = (full_address >> 16) & 0xFF if full_address > 0xFFFF else None
+        if (
+            bank not in {0x7E, 0x7F}
+            and 0xC4E0 <= address <= 0xC520
+            and _normalize_op_type(event.get("opType")) == "read"
+        ):
             selected.append(event)
     return selected
 
