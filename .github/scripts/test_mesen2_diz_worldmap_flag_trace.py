@@ -204,7 +204,9 @@ class MesenFrameSynchronizationTests(unittest.TestCase):
 
     def test_map_resource_exec_watches_cover_loader_and_wrapper(self) -> None:
         expected = [
+            {"start": "$00C620", "end": "$00C643", "ops": ["exec"], "sampleRate": 1},
             {"start": "$80C620", "end": "$80C643", "ops": ["exec"], "sampleRate": 1},
+            {"start": "$00EB00", "end": "$00EB26", "ops": ["exec"], "sampleRate": 1},
             {"start": "$80EB00", "end": "$80EB26", "ops": ["exec"], "sampleRate": 1},
         ]
         for item in expected:
@@ -216,6 +218,9 @@ class MesenFrameSynchronizationTests(unittest.TestCase):
             {"address": "$80C620", "opType": "ExecOpCode"},
             {"address": "$80C62A", "opType": "ExecOperand"},
             {"address": "$80EB00", "opType": "ExecOpCode"},
+            {"address": "$00C620", "opType": "ExecOpCode"},
+            {"address": "$00C62A", "opType": "ExecOperand"},
+            {"address": "$00EB00", "opType": "ExecOpCode"},
             {"address": "$80C644", "opType": "ExecOpCode"},
             {"address": "$7EC620", "opType": "ExecOpCode"},
             {"address": "$80C620", "opType": "Write"},
@@ -224,6 +229,7 @@ class MesenFrameSynchronizationTests(unittest.TestCase):
         selected = select_map_resource_exec_events(events)
         self.assertEqual([item["address"] for item in selected], [
             "$80C620", "$80C62A", "$80EB00",
+            "$00C620", "$00C62A", "$00EB00",
         ])
 
     def test_map_resource_exec_summary_counts_exact_cpu_addresses(self) -> None:
@@ -231,11 +237,12 @@ class MesenFrameSynchronizationTests(unittest.TestCase):
             {"address": "$80C620", "opType": "ExecOpCode"},
             {"address": "$80C620", "opType": "ExecOpCode"},
             {"address": "$80EB00", "opType": "ExecOpCode"},
+            {"address": "$00C620", "opType": "ExecOpCode"},
         ]
         summary = MODULE.summarize_map_resource_exec_events(events)
-        self.assertEqual(summary["event_count"], 3)
-        self.assertEqual(summary["unique_pc_count"], 2)
-        self.assertEqual(summary["pc_counts"], {"$80:C620": 2, "$80:EB00": 1})
+        self.assertEqual(summary["event_count"], 4)
+        self.assertEqual(summary["unique_pc_count"], 3)
+        self.assertEqual(summary["pc_counts"], {"$00:C620": 1, "$80:C620": 2, "$80:EB00": 1})
 
     def test_dma_register_watch_ranges_cover_launch_channel_vram_address_and_data(self) -> None:
         ranges = MODULE.ALL_WATCH_RANGES
