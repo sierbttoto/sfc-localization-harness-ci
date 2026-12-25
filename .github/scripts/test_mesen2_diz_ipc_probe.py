@@ -212,7 +212,7 @@ def test_dma_queue_routine_probe_inventory_targets_exact_read_only_entry_points(
         "dma_queue_slot_allocator": "0x8089D6",
         "dma_descriptor_enqueue_helper": "0x80C860",
         "dma_descriptor_queue_consumer": "0x8086C0",
-        "dbr7e_map_resource_hook": "0x80462A",
+        "dbr7e_map_resource_hook": "0x80C62A",
         "map_resource_loader": "0x80C620",
     }
     actual = {item["label"]: item["cpu_address"] for item in DMA_QUEUE_ROUTINE_PROBES}
