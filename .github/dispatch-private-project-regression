@@ -16,3 +16,5 @@ Retry after separating the immutable NextGen checkout from the Sugoro trace-tool
 NextGen stays pinned to daf05e0bca74c45e660d4a9cfb22579e525e32dd.
 Sugoro mock-test source stays pinned to 0698430e0c92e393f953e18df846c0fcfac06018.
 Scope remains mock-only: no commercial ROM, no real game screen, no ROM artifact.
+
+Retry: ensure the Sugoro source checkout and SHA verification complete before executing its Lua mock smoke test.
