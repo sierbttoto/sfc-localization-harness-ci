@@ -47,6 +47,15 @@ jobs:
           echo "MESEN_BIN=$MESEN_BIN" >> "$GITHUB_ENV"
           ldd "$MESEN_BIN" || true
 
+      - name: Initialize isolated MesenCE settings (skip first-run GUI wizard)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.config/MesenCE"
+          printf '{}\\n' > "$HOME/.config/MesenCE/settings.json"
+          echo "XDG_CONFIG_HOME=$HOME/.config" >> "$GITHUB_ENV"
+          test -s "$HOME/.config/MesenCE/settings.json"
+
       - name: Create synthetic SNES probe cartridge
         run: python3 tools/mesence/create_synthetic_snes_rom.py
 
