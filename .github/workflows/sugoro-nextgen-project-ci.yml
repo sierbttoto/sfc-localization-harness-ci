@@ -1,0 +1,86 @@
+name: Sugoro NextGen Project CI (ROM-free)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/dispatch-sugoro-nextgen-project"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sugoro-nextgen-project-ci
+  cancel-in-progress: true
+
+jobs:
+  nextgen-synthetic-regression:
+    name: Sugoro profile + NextGen synthetic tests (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - name: Require read-only private repository credential
+        shell: bash
+        env:
+          PRIVATE_REPO_READ_TOKEN: ${{ secrets.PRIVATE_REPO_READ_TOKEN }}
+        run: |
+          set +x
+          if [ -z "$PRIVATE_REPO_READ_TOKEN" ]; then
+            echo "::error::Missing PRIVATE_REPO_READ_TOKEN."
+            exit 1
+          fi
+          echo "::add-mask::$PRIVATE_REPO_READ_TOKEN"
+
+      - name: Checkout pinned private NextGen + Sugoro project revision
+        uses: actions/checkout@v4
+        with:
+          repository: sierbttoto/sfc-localization-harness
+          ref: 2995b4f74fe9979f35dad3f4ecc0b5deb09ab616
+          token: ${{ secrets.PRIVATE_REPO_READ_TOKEN }}
+          path: private-project
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: private-project/nextgen/pyproject.toml
+
+      - name: Install private NextGen package and test dependencies
+        working-directory: private-project/nextgen
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+
+      - name: Validate ROM-free Sugoro project profile
+        working-directory: private-project/nextgen
+        run: python tools/check_sugoro_project_profile.py
+
+      - name: Verify pipeline stages are discoverable
+        working-directory: private-project/nextgen
+        run: python -m sfcloc stages
+
+      - name: Run full NextGen synthetic regression suite
+        working-directory: private-project/nextgen
+        run: python -m pytest -q
+
+      - name: Assert no commercial ROM or patch is tracked in the Sugoro profile
+        working-directory: private-project
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git ls-files 'nextgen/games/sugoro-quest-dicenics/*.sfc' \
+              'nextgen/games/sugoro-quest-dicenics/*.smc' \
+              'nextgen/games/sugoro-quest-dicenics/*.srm' \
+              'nextgen/games/sugoro-quest-dicenics/*.bps' \
+              'nextgen/games/sugoro-quest-dicenics/*.ips' | grep -q .; then
+            echo "::error::A ROM/save/patch file was tracked in the Sugoro project profile."
+            exit 1
+          fi
+          echo "PASS: no ROM, save, SRAM, savestate, or patch is tracked."
