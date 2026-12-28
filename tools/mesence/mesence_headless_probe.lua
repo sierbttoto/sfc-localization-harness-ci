@@ -21,6 +21,21 @@ if not romName:find("synthetic%-sugoro%-mesence%-probe") then
   return
 end
 
+local dataFolderOk, scriptDataFolder = pcall(emu.getScriptDataFolder)
+if not dataFolderOk or type(scriptDataFolder) ~= "string" or scriptDataFolder == "" then
+  writeText("probe-result.txt", "FAIL: emu.getScriptDataFolder unavailable; enable script I/O\n")
+  emu.stop(11)
+  return
+end
+local scriptDataFile, scriptDataError = io.open(scriptDataFolder .. "/headless-probe-write-check.txt", "w")
+if not scriptDataFile then
+  writeText("probe-result.txt", "FAIL: cannot write to Mesen LuaScriptData folder: " .. tostring(scriptDataError) .. "\n")
+  emu.stop(12)
+  return
+end
+scriptDataFile:write("MesenCE LuaScriptData I/O PASS\\n")
+scriptDataFile:close()
+
 local size = emu.getScreenSize()
 local state = emu.getState()
 local cpu = emu.getCpuState(emu.cpuType.snes)
@@ -124,6 +139,7 @@ local function onEndFrame()
       "PASS\n" ..
       "rom=" .. romName .. "\n" ..
       "sha1=" .. tostring(info.fileSha1Hash or "") .. "\n" ..
+      "script_data_folder_io=PASS\n" ..
       "screen=" .. tostring(size.width) .. "x" .. tostring(size.height) .. "\n" ..
       "start_frames=" .. tostring(startFrames) .. "\n" ..
       "end_frames=" .. tostring(endFrames) .. "\n" ..
