@@ -40,7 +40,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: sierbttoto/sfc-localization-harness
-          ref: 99067322bce3b60215e2baf93134f4febdc7ecb4
+          ref: bf6ea2065cfcf73941891a4378bcbe6f0c997f5c
           token: ${{ secrets.PRIVATE_REPO_READ_TOKEN }}
           path: private-project
           persist-credentials: false
@@ -65,6 +65,21 @@ jobs:
       - name: Verify pipeline stages are discoverable
         working-directory: private-project/nextgen
         run: python -m sfcloc stages
+
+      - name: Install Lua 5.4 for MesenCE trace mock
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lua5.4
+
+      - name: Validate read-only MesenCE trace syntax and mocked behavior
+        working-directory: private-project/nextgen/games/sugoro-quest-dicenics
+        shell: bash
+        run: |
+          set -euo pipefail
+          luac5.4 -p runtime/mesence_opening_trace.lua
+          lua5.4 tests/mesence_opening_trace_smoke.lua \
+            runtime/mesence_opening_trace.lua \
+            "$RUNNER_TEMP/sugoro-mesence-trace-smoke"
 
       - name: Run full NextGen synthetic regression suite
         working-directory: private-project/nextgen
