@@ -53,7 +53,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: sierbttoto/sfc-localization-harness
-          ref: 0698430e0c92e393f953e18df846c0fcfac06018
+          ref: 1fdb16425e561f817a06baa426b1557afff650a3
           token: ${{ secrets.PRIVATE_REPO_READ_TOKEN }}
           path: sugoro-project
           persist-credentials: false
@@ -63,7 +63,7 @@ jobs:
         run: |
           set -euo pipefail
           actual="$(git -C sugoro-project rev-parse HEAD)"
-          expected="0698430e0c92e393f953e18df846c0fcfac06018"
+          expected="1fdb16425e561f817a06baa426b1557afff650a3"
           if [ "$actual" != "$expected" ]; then
             echo "::error::Sugoro project checkout mismatch."
             exit 1
@@ -87,6 +87,17 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.13"
+
+      - name: Run Sugoro read-only ROM verifier and evidence collector tests (synthetic only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROJECT="sugoro-project/projects/sugoro-quest-dicenics"
+          python -m py_compile \
+            "$PROJECT/tools/verify_sugoro_rom.py" \
+            "$PROJECT/tools/collect_sugoro_trace_evidence.py"
+          python "$PROJECT/tests/test_sugoro_trace_evidence_collector.py"
+          echo "Sugoro Python verifier/collector tests passed; only synthetic fixtures were used."
 
       - name: Install private NextGen test dependencies
         working-directory: private-project/nextgen
