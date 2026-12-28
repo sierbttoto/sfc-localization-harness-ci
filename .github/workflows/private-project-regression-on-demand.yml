@@ -48,18 +48,6 @@ jobs:
           fi
           echo "Private Harness revision verified: $actual"
 
-      - name: Run Sugoro MesenCE trace mock smoke test (no ROM)
-        shell: bash
-        run: |
-          set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq lua5.4
-          PROJECT="sugoro-project/projects/sugoro-quest-dicenics"
-          luac5.4 -p "$PROJECT/tools/mesence_opening_trace.lua"
-          lua5.4 "$PROJECT/tests/mesence_opening_trace_smoke.lua" \
-            "$PROJECT/tools/mesence_opening_trace.lua" \
-            "$RUNNER_TEMP/sugoro-mesence-trace-smoke"
-          echo "Sugoro trace mock smoke passed; no commercial ROM was loaded."
 
       - name: Check out Sugoro trace tools at immutable revision
         uses: actions/checkout@v4
@@ -81,6 +69,19 @@ jobs:
             exit 1
           fi
           echo "Sugoro trace tools revision verified: $actual"
+
+      - name: Run Sugoro MesenCE trace mock smoke test (no ROM)
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lua5.4
+          PROJECT="sugoro-project/projects/sugoro-quest-dicenics"
+          luac5.4 -p "$PROJECT/tools/mesence_opening_trace.lua"
+          lua5.4 "$PROJECT/tests/mesence_opening_trace_smoke.lua" \
+            "$PROJECT/tools/mesence_opening_trace.lua" \
+            "$RUNNER_TEMP/sugoro-mesence-trace-smoke"
+          echo "Sugoro trace mock smoke passed; no commercial ROM was loaded."
 
       - name: Set up Python
         uses: actions/setup-python@v5
