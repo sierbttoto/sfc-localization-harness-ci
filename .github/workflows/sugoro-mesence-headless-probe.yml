@@ -1,0 +1,90 @@
+name: Sugoro Quest MesenCE Headless Runtime Probe
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/sugoro-mesence-headless-probe.yml"
+      - "tools/mesence/create_synthetic_snes_rom.py"
+      - "tools/mesence/mesence_headless_probe.lua"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mesence-linux-headless:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Checkout public CI tools
+        uses: actions/checkout@v4
+
+      - name: Install MesenCE Linux runtime dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y curl unzip libsdl2-2.0-0 libgtk-3-0 libgl1 libfontconfig1
+
+      - name: Download and verify official MesenCE 2.2.1 Linux x64 release
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/mesence"
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "https://github.com/nesdev-org/MesenCE/releases/download/2.2.1/Mesen_2.2.1_Linux_x64.zip" \
+            -o "$RUNNER_TEMP/mesence/mesence.zip"
+          echo "c88ff4d251b407515c43d3332d641927655cd69fb538996b6a21da4509dbb58f  $RUNNER_TEMP/mesence/mesence.zip" \
+            | sha256sum --check -
+          unzip -q "$RUNNER_TEMP/mesence/mesence.zip" -d "$RUNNER_TEMP/mesence/app"
+          echo "MesenCE package files:"
+          find "$RUNNER_TEMP/mesence/app" -maxdepth 2 -type f -printf '%p\n' | head -80
+          MESEN_BIN="$(find "$RUNNER_TEMP/mesence/app" -maxdepth 3 -type f -executable \
+            \( -name 'Mesen' -o -name 'MesenCE' \) -print -quit)"
+          if [ -z "$MESEN_BIN" ]; then
+            MESEN_BIN="$(find "$RUNNER_TEMP/mesence/app" -maxdepth 3 -type f -executable -print -quit)"
+          fi
+          test -n "$MESEN_BIN"
+          echo "MESEN_BIN=$MESEN_BIN" >> "$GITHUB_ENV"
+          ldd "$MESEN_BIN" || true
+
+      - name: Create synthetic SNES probe cartridge
+        run: python3 tools/mesence/create_synthetic_snes_rom.py
+
+      - name: Run MesenCE in testrunner mode and capture screenshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/artifacts/mesence-runtime"
+          export SUGORO_PROBE_OUT="$GITHUB_WORKSPACE/artifacts/mesence-runtime"
+          set +e
+          "$MESEN_BIN" --testRunner --enableStdout --doNotSaveSettings \
+            --debug.scriptWindow.allowIoOsAccess=true --timeout=30 \
+            "$GITHUB_WORKSPACE/tools/mesence/mesence_headless_probe.lua" \
+            "$GITHUB_WORKSPACE/artifacts/mesence-runtime/synthetic-sugoro-mesence-probe.sfc" \
+            > "$GITHUB_WORKSPACE/artifacts/mesence-runtime/mesence-stdout.log" 2>&1
+          status=$?
+          set -e
+          cat "$GITHUB_WORKSPACE/artifacts/mesence-runtime/mesence-stdout.log"
+          test "$status" -eq 0
+          grep -q '^PASS$' "$GITHUB_WORKSPACE/artifacts/mesence-runtime/probe-result.txt"
+          test -s "$GITHUB_WORKSPACE/artifacts/mesence-runtime/mesence-synthetic-frame.png"
+          python3 - <<'PY'
+          from pathlib import Path
+          import struct
+          p = Path("artifacts/mesence-runtime/mesence-synthetic-frame.png")
+          data = p.read_bytes()
+          assert data[:8] == b"\x89PNG\r\n\x1a\n", "invalid PNG signature"
+          assert data[12:16] == b"IHDR", "missing PNG IHDR"
+          width, height = struct.unpack(">II", data[16:24])
+          assert width >= 224 and height >= 200, (width, height)
+          print(f"MesenCE PNG validated: {width}x{height}, {len(data)} bytes")
+          PY
+
+      - name: Upload MesenCE runtime probe evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mesence-headless-runtime-probe
+          path: artifacts/mesence-runtime/
+          if-no-files-found: warn
+          retention-days: 7
