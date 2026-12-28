@@ -1,4 +1,4 @@
--- MesenCE 2.2.1 headless CI probe. Synthetic ROM only; no user ROM is included.
+-- MesenCE 2.2.1 headless trace probe. Synthetic ROM only.
 local outputDir = os.getenv("SUGORO_PROBE_OUT")
 if type(outputDir) ~= "string" or outputDir == "" then
   emu.log("PROBE_FAIL: SUGORO_PROBE_OUT is missing")
@@ -30,59 +30,78 @@ local memory = {
   cgram = emu.getMemorySize(emu.memType.snesCgRam)
 }
 
+local messageIds = { [0x7000] = true }
+local seenMessage = false
 local wramWriteEvents = 0
 local lastWramWriteAddress = -1
 local lastWramWriteValue = -1
 local execEvents = 0
-local lastExecAddress = -1
+local watchedExec = {
+  [0x088073] = true,
+  [0x088281] = true,
+  [0x0883EA] = true,
+  [0x0089E9] = true
+}
+local seenExec = {}
 
--- The synthetic SNES program writes $42 to $18B3 and $17 to $18B5.
--- snesWorkRam callbacks should report WRAM-relative addresses.
 emu.addMemoryCallback(function(address, value)
   wramWriteEvents = wramWriteEvents + 1
   lastWramWriteAddress = address
   lastWramWriteValue = value
-end, emu.callbackType.write, 0x18B3, 0x18B5,
+end, emu.callbackType.write, 0x18B3, 0x18C5,
    emu.cpuType.snes, emu.memType.snesWorkRam)
 
--- The reset stub starts executing at absolute S-CPU address $00:8000.
-emu.addMemoryCallback(function(address, opcode)
-  execEvents = execEvents + 1
-  lastExecAddress = address
-end, emu.callbackType.exec, 0x008000, 0x008000,
-   emu.cpuType.snes, emu.memType.snesMemory)
+for address in pairs(watchedExec) do
+  emu.addMemoryCallback(function(pc)
+    execEvents = execEvents + 1
+    seenExec[pc] = (seenExec[pc] or 0) + 1
+  end, emu.callbackType.exec, address, address,
+     emu.cpuType.snes, emu.memType.snesMemory)
+end
 
+local startFrames = 0
 local endFrames = 0
 local screenshotSaved = false
+local lastSnapshot = {}
+
+local function onStartFrame()
+  startFrames = startFrames + 1
+  local snapshot = {
+    messageId = emu.read16(0x18B3, emu.memType.snesWorkRam),
+    style = emu.read(0x18B5, emu.memType.snesWorkRam),
+    cell = emu.read(0x18B7, emu.memType.snesWorkRam),
+    glyphSpecial = emu.read16(0x18C3, emu.memType.snesWorkRam),
+    glyphNormal = emu.read16(0x18C5, emu.memType.snesWorkRam)
+  }
+  lastSnapshot = snapshot
+  if messageIds[snapshot.messageId] then seenMessage = true end
+end
 
 local function onEndFrame()
   endFrames = endFrames + 1
   if not screenshotSaved and endFrames >= 2 then
-    if wramWriteEvents < 2 then
-      writeText("probe-result.txt",
-        "FAIL: expected two WRAM callbacks, got " .. tostring(wramWriteEvents) .. "\n" ..
-        "last_wram_address=" .. tostring(lastWramWriteAddress) .. "\n" ..
-        "last_wram_value=" .. tostring(lastWramWriteValue) .. "\n")
+    if not seenMessage or lastSnapshot.messageId ~= 0x7000 then
+      writeText("probe-result.txt", "FAIL: target message $7000 not detected\n")
+      emu.stop(10)
+      return
+    end
+    if wramWriteEvents < 6 then
+      writeText("probe-result.txt", "FAIL: expected at least six WRAM writes, got " .. tostring(wramWriteEvents) .. "\n")
       emu.stop(8)
       return
     end
-    if execEvents < 1 or lastExecAddress ~= 0x008000 then
-      writeText("probe-result.txt",
-        "FAIL: expected CPU exec callback at $008000, got " .. tostring(lastExecAddress) .. "\n" ..
-        "exec_events=" .. tostring(execEvents) .. "\n")
-      emu.stop(9)
-      return
+    for address in pairs(watchedExec) do
+      if not seenExec[address] then
+        writeText("probe-result.txt", "FAIL: missing CPU exec callback at $" .. string.format("%06X", address) .. "\n")
+        emu.stop(9)
+        return
+      end
     end
 
     local png = emu.takeScreenshot()
-    if type(png) ~= "string" or #png < 32 then
-      writeText("probe-result.txt", "FAIL: takeScreenshot returned no PNG bytes\n")
+    if type(png) ~= "string" or #png < 32 or string.sub(png, 1, 8) ~= "\137PNG\r\n\26\n" then
+      writeText("probe-result.txt", "FAIL: takeScreenshot returned invalid PNG bytes\n")
       emu.stop(4)
-      return
-    end
-    if string.sub(png, 1, 8) ~= "\137PNG\r\n\26\n" then
-      writeText("probe-result.txt", "FAIL: screenshot data does not have a PNG signature\n")
-      emu.stop(5)
       return
     end
     local f, err = io.open(outputDir .. "/mesence-synthetic-frame.png", "wb")
@@ -94,12 +113,25 @@ local function onEndFrame()
     f:write(png)
     f:close()
     screenshotSaved = true
+
+    local execLines = {}
+    for address in pairs(watchedExec) do
+      execLines[#execLines + 1] = string.format("%06X:%d", address, seenExec[address] or 0)
+    end
+    table.sort(execLines)
+
     writeText("probe-result.txt",
       "PASS\n" ..
       "rom=" .. romName .. "\n" ..
       "sha1=" .. tostring(info.fileSha1Hash or "") .. "\n" ..
       "screen=" .. tostring(size.width) .. "x" .. tostring(size.height) .. "\n" ..
-      "frames=" .. tostring(endFrames) .. "\n" ..
+      "start_frames=" .. tostring(startFrames) .. "\n" ..
+      "end_frames=" .. tostring(endFrames) .. "\n" ..
+      "message_id=" .. string.format("%04X", lastSnapshot.messageId) .. "\n" ..
+      "style=" .. string.format("%02X", lastSnapshot.style) .. "\n" ..
+      "cell=" .. tostring(lastSnapshot.cell) .. "\n" ..
+      "glyph_special=" .. string.format("%04X", lastSnapshot.glyphSpecial) .. "\n" ..
+      "glyph_normal=" .. string.format("%04X", lastSnapshot.glyphNormal) .. "\n" ..
       "wram=" .. tostring(memory.wram) .. "\n" ..
       "vram=" .. tostring(memory.vram) .. "\n" ..
       "cgram=" .. tostring(memory.cgram) .. "\n" ..
@@ -108,17 +140,14 @@ local function onEndFrame()
       "last_wram_write_address=" .. string.format("%06X", lastWramWriteAddress) .. "\n" ..
       "last_wram_write_value=" .. string.format("%02X", lastWramWriteValue) .. "\n" ..
       "exec_events=" .. tostring(execEvents) .. "\n" ..
-      "last_exec_address=" .. string.format("%06X", lastExecAddress) .. "\n" ..
+      "watched_exec=" .. table.concat(execLines, ",") .. "\n" ..
       "png_bytes=" .. tostring(#png) .. "\n")
-    emu.log("MESENCE_PROBE_PASS: " .. tostring(size.width) .. "x" .. tostring(size.height) ..
-            ", WRAM callbacks=" .. tostring(wramWriteEvents) ..
-            ", exec callbacks=" .. tostring(execEvents) ..
-            ", screenshot=" .. tostring(#png) .. " bytes")
+    emu.log("MESENCE_PROBE_PASS: message=7000, WRAM callbacks=" .. tostring(wramWriteEvents) ..
+            ", exec callbacks=" .. tostring(execEvents) .. ", screenshot=" .. tostring(#png) .. " bytes")
   end
-  if endFrames >= 4 then
-    emu.stop(screenshotSaved and 0 or 7)
-  end
+  if endFrames >= 4 then emu.stop(screenshotSaved and 0 or 7) end
 end
 
+emu.addEventCallback(onStartFrame, emu.eventType.startFrame)
 emu.addEventCallback(onEndFrame, emu.eventType.endFrame)
 emu.log("MESENCE_PROBE_START: " .. romName .. " frame=" .. tostring(state.frameCount))
