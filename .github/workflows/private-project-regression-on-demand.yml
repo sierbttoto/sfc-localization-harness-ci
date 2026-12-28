@@ -30,7 +30,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: sierbttoto/sfc-localization-harness
-          ref: 0698430e0c92e393f953e18df846c0fcfac06018
+          ref: daf05e0bca74c45e660d4a9cfb22579e525e32dd
           token: ${{ secrets.PRIVATE_REPO_READ_TOKEN }}
           path: private-project
           submodules: recursive
@@ -41,7 +41,7 @@ jobs:
         run: |
           set -euo pipefail
           actual="$(git -C private-project rev-parse HEAD)"
-          expected="0698430e0c92e393f953e18df846c0fcfac06018"
+          expected="daf05e0bca74c45e660d4a9cfb22579e525e32dd"
           if [ "$actual" != "$expected" ]; then
             echo "::error::Private Harness checkout mismatch: $actual != $expected"
             exit 1
@@ -54,12 +54,33 @@ jobs:
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y -qq lua5.4
-          PROJECT="private-project/projects/sugoro-quest-dicenics"
+          PROJECT="sugoro-project/projects/sugoro-quest-dicenics"
           luac5.4 -p "$PROJECT/tools/mesence_opening_trace.lua"
           lua5.4 "$PROJECT/tests/mesence_opening_trace_smoke.lua" \
             "$PROJECT/tools/mesence_opening_trace.lua" \
             "$RUNNER_TEMP/sugoro-mesence-trace-smoke"
           echo "Sugoro trace mock smoke passed; no commercial ROM was loaded."
+
+      - name: Check out Sugoro trace tools at immutable revision
+        uses: actions/checkout@v4
+        with:
+          repository: sierbttoto/sfc-localization-harness
+          ref: 0698430e0c92e393f953e18df846c0fcfac06018
+          token: ${{ secrets.PRIVATE_REPO_READ_TOKEN }}
+          path: sugoro-project
+          persist-credentials: false
+
+      - name: Verify Sugoro project revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git -C sugoro-project rev-parse HEAD)"
+          expected="0698430e0c92e393f953e18df846c0fcfac06018"
+          if [ "$actual" != "$expected" ]; then
+            echo "::error::Sugoro project checkout mismatch."
+            exit 1
+          fi
+          echo "Sugoro trace tools revision verified: $actual"
 
       - name: Set up Python
         uses: actions/setup-python@v5
