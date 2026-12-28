@@ -4,3 +4,9 @@ Revision under test: feat/ruin-arm-nextgen-adapter
 Scope: Python tests only; no commercial ROM is loaded by this workflow. No ROM/candidate modifications, checksum update or release BPS.
  
 Validate private Harness world-map auxiliary WRAM reference audit (2026-12-23). Immutable private commit: daf05e0bca74c45e660d4a9cfb22579e525e32dd. Run the full private NextGen synthetic regression suite; no ROM inputs or Google Drive downloads are needed.
+
+
+Run the Sugoro Quest++ trace mock smoke after correcting WRAM selector watch coverage.
+Private source snapshot: 0698430e0c92e393f953e18df846c0fcfac06018.
+Expected scope: Lua syntax + mocked MesenCE callbacks + WRAM $18C6 event logging only.
+Safety: no commercial ROM input, no game screenshots, no ROM upload, no candidate ROM or patch.
