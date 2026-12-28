@@ -18,3 +18,9 @@ Sugoro mock-test source stays pinned to 0698430e0c92e393f953e18df846c0fcfac06018
 Scope remains mock-only: no commercial ROM, no real game screen, no ROM artifact.
 
 Retry: ensure the Sugoro source checkout and SHA verification complete before executing its Lua mock smoke test.
+
+
+Run Sugoro Python ROM-identity verifier and evidence-collector regression tests.
+Private source snapshot: 1fdb16425e561f817a06baa426b1557afff650a3.
+Scope: synthetic 2 MiB hash fixture + synthetic trace CSV/PNG only; Lua mock smoke; private NextGen synthetic suite.
+Safety: no commercial ROM input, no Google Drive download, no game screenshots or savestates, no ROM artifact or candidate modification.
