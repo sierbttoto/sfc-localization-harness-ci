@@ -10,3 +10,9 @@ Run the Sugoro Quest++ trace mock smoke after correcting WRAM selector watch cov
 Private source snapshot: 0698430e0c92e393f953e18df846c0fcfac06018.
 Expected scope: Lua syntax + mocked MesenCE callbacks + WRAM $18C6 event logging only.
 Safety: no commercial ROM input, no game screenshots, no ROM upload, no candidate ROM or patch.
+
+
+Retry after separating the immutable NextGen checkout from the Sugoro trace-tools checkout.
+NextGen stays pinned to daf05e0bca74c45e660d4a9cfb22579e525e32dd.
+Sugoro mock-test source stays pinned to 0698430e0c92e393f953e18df846c0fcfac06018.
+Scope remains mock-only: no commercial ROM, no real game screen, no ROM artifact.
