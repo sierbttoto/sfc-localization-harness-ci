@@ -47,18 +47,6 @@ jobs:
           echo "MESEN_BIN=$MESEN_BIN" >> "$GITHUB_ENV"
           ldd "$MESEN_BIN" || true
 
-      - name: Seed isolated MesenCE settings to bypass first-run GUI wizard
-        shell: bash
-        run: |
-          set -euo pipefail
-          MESEN_DIR="$(dirname "$MESEN_BIN")"
-          # Program.Main checks for settings.json before dispatching --testRunner.
-          # An empty valid JSON object deserializes to MesenCE's initialized defaults.
-          printf '{\n  "Version": "2.2.1",\n  "ConfigUpgrade": 6,\n  "DataMigrated": true\n}\n' > "$MESEN_DIR/settings.json"
-          python3 -m json.tool "$MESEN_DIR/settings.json" >/dev/null
-          test -s "$MESEN_DIR/settings.json"
-          echo "Seeded isolated portable settings at $MESEN_DIR/settings.json"
-
       - name: Initialize isolated MesenCE settings (skip first-run GUI wizard)
         shell: bash
         run: |
