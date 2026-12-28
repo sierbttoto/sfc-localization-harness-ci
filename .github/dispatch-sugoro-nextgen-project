@@ -3,3 +3,5 @@ Trigger the pinned, ROM-free Sugoro NextGen project profile regression workflow.
 Run: 2026-12-28 — Japanese table and bank-aware main-message extraction integration.
 
 Retry: fix table byte literal checks; pin corrected Sugoro extraction tests.
+
+Runtime trace update: group-7 message watch and delayed capture policy; Lua mock regression enabled.
