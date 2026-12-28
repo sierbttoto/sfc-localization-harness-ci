@@ -30,12 +30,50 @@ local memory = {
   cgram = emu.getMemorySize(emu.memType.snesCgRam)
 }
 
+local wramWriteEvents = 0
+local lastWramWriteAddress = -1
+local lastWramWriteValue = -1
+local execEvents = 0
+local lastExecAddress = -1
+
+-- The synthetic SNES program writes $42 to $18B3 and $17 to $18B5.
+-- snesWorkRam callbacks should report WRAM-relative addresses.
+emu.addMemoryCallback(function(address, value)
+  wramWriteEvents = wramWriteEvents + 1
+  lastWramWriteAddress = address
+  lastWramWriteValue = value
+end, emu.callbackType.write, 0x18B3, 0x18B5,
+   emu.cpuType.snes, emu.memType.snesWorkRam)
+
+-- The reset stub starts executing at absolute S-CPU address $00:8000.
+emu.addMemoryCallback(function(address, opcode)
+  execEvents = execEvents + 1
+  lastExecAddress = address
+end, emu.callbackType.exec, 0x008000, 0x008000,
+   emu.cpuType.snes, emu.memType.snesMemory)
+
 local endFrames = 0
 local screenshotSaved = false
 
 local function onEndFrame()
   endFrames = endFrames + 1
   if not screenshotSaved and endFrames >= 2 then
+    if wramWriteEvents < 2 then
+      writeText("probe-result.txt",
+        "FAIL: expected two WRAM callbacks, got " .. tostring(wramWriteEvents) .. "\n" ..
+        "last_wram_address=" .. tostring(lastWramWriteAddress) .. "\n" ..
+        "last_wram_value=" .. tostring(lastWramWriteValue) .. "\n")
+      emu.stop(8)
+      return
+    end
+    if execEvents < 1 or lastExecAddress ~= 0x008000 then
+      writeText("probe-result.txt",
+        "FAIL: expected CPU exec callback at $008000, got " .. tostring(lastExecAddress) .. "\n" ..
+        "exec_events=" .. tostring(execEvents) .. "\n")
+      emu.stop(9)
+      return
+    end
+
     local png = emu.takeScreenshot()
     if type(png) ~= "string" or #png < 32 then
       writeText("probe-result.txt", "FAIL: takeScreenshot returned no PNG bytes\n")
@@ -66,8 +104,15 @@ local function onEndFrame()
       "vram=" .. tostring(memory.vram) .. "\n" ..
       "cgram=" .. tostring(memory.cgram) .. "\n" ..
       "cpu_state_fields=" .. tostring((function() local n=0 for _ in pairs(cpu) do n=n+1 end return n end)()) .. "\n" ..
+      "wram_write_events=" .. tostring(wramWriteEvents) .. "\n" ..
+      "last_wram_write_address=" .. string.format("%06X", lastWramWriteAddress) .. "\n" ..
+      "last_wram_write_value=" .. string.format("%02X", lastWramWriteValue) .. "\n" ..
+      "exec_events=" .. tostring(execEvents) .. "\n" ..
+      "last_exec_address=" .. string.format("%06X", lastExecAddress) .. "\n" ..
       "png_bytes=" .. tostring(#png) .. "\n")
     emu.log("MESENCE_PROBE_PASS: " .. tostring(size.width) .. "x" .. tostring(size.height) ..
+            ", WRAM callbacks=" .. tostring(wramWriteEvents) ..
+            ", exec callbacks=" .. tostring(execEvents) ..
             ", screenshot=" .. tostring(#png) .. " bytes")
   end
   if endFrames >= 4 then
