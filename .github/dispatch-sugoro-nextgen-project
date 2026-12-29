@@ -9,3 +9,5 @@ Runtime trace update: group-7 message watch and delayed capture policy; Lua mock
 Runtime glyph audit: verify 49 sampled opening OBJ glyph cells map back to the native Japanese 2bpp font; run new synthetic regression.
 
 Four-message runtime glyph mapping: 99 nonblank cells / 99 native glyph matches; add syntax validation for opt-in isolated input-assist trace.
+
+Native glyph loader static disassembly audit: verify normal/special glyph selector, even MVN copies, odd 4px shift, compositor overlap and channel-7 DMA queue signatures.
