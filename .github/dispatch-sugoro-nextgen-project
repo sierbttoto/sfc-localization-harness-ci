@@ -7,3 +7,5 @@ Retry: fix table byte literal checks; pin corrected Sugoro extraction tests.
 Runtime trace update: group-7 message watch and delayed capture policy; Lua mock regression enabled.
 
 Runtime glyph audit: verify 49 sampled opening OBJ glyph cells map back to the native Japanese 2bpp font; run new synthetic regression.
+
+Four-message runtime glyph mapping: 99 nonblank cells / 99 native glyph matches; add syntax validation for opt-in isolated input-assist trace.
