@@ -5,3 +5,5 @@ Run: 2026-12-28 — Japanese table and bank-aware main-message extraction integr
 Retry: fix table byte literal checks; pin corrected Sugoro extraction tests.
 
 Runtime trace update: group-7 message watch and delayed capture policy; Lua mock regression enabled.
+
+Runtime glyph audit: verify 49 sampled opening OBJ glyph cells map back to the native Japanese 2bpp font; run new synthetic regression.
